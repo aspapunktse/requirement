@@ -228,4 +228,4 @@ So a time series is: **SSP v1 → AP → AR (result 1) → POA&M v1 → SSP v2 �
 **Could not verify**
 - `github.com/GSA/fedramp-automation` returned 404 on 2026-11-26, and `automate.fedramp.gov` did not resolve. A search snippet says the site was halted in early 2025 and archived, and NIST's April 2026 workshop deck points to the OSCAL Foundation as the new home. Neither claim was checked at the source, so this document leans on the OSCAL Foundation repository and RFC-0024 only.
 - Whether OSCAL is required or merely accepted under FedRAMP 20x: RFC-0024 excludes 20x, and the 20x pages fetched did not settle it.
-- Whether trestle 5.x accepts OSCAL 1.2.3 documents, given that its docs say 1.2.1: untested.
+- Whether trestle 5.x accepts OSCAL 1.2.3 documents, given that its docs say 1.2.1: checked on 2026-11-28, trestle 5.2.1 accepts all six documents of a Release, see [`oscal-trestle-check.md`](oscal-trestle-check.md).
