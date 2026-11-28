@@ -11,9 +11,8 @@ import { Prisma, type OnboardingStatus, type OscalReleaseTrigger } from "@prisma
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { logChangeEvent } from "@/lib/change-events";
-import { buildOscalPackage, loadOscalSnapshot, type OscalSnapshot } from "@/lib/oscal/package-builder";
 import { unzipSync } from "fflate";
-import { PACKAGE_FILES } from "@/lib/oscal/package-builder";
+import { buildOscalPackage, loadOscalSnapshot, PACKAGE_FILES, type OscalSnapshot } from "@/lib/oscal/package-builder";
 import { jsonBytes, packageFileBytes, zipFiles } from "@/lib/oscal/package-zip";
 
 export const MANIFEST_FILE = "manifest.json";
