@@ -347,6 +347,16 @@ describe("rows", () => {
   });
 });
 
+describe("Download OSCAL Catalog (#471)", () => {
+  it("links to the catalog download for a Published Framework only", () => {
+    renderLedger();
+    expect(screen.getByRole("link", { name: "Download OSCAL Catalog" })).toHaveAttribute("href", "/api/frameworks/f1/oscal-catalog");
+    cleanup();
+    renderLedger({ framework: { ...view().framework, status: "DRAFT" } });
+    expect(screen.queryByRole("link", { name: "Download OSCAL Catalog" })).toBeNull();
+  });
+});
+
 describe("Download CSV", () => {
   const download = () => {
     const [text, filename] = vi.mocked(downloadCsv).mock.calls[0];
