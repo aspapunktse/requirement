@@ -149,6 +149,7 @@ model User {
   internalAuditsCreated              InternalAudit[]                     @relation("InternalAuditCreator")
   internalAuditsLaunched             InternalAudit[]                     @relation("InternalAuditLauncher")
   internalAuditsClosed               InternalAudit[]                     @relation("InternalAuditCloser")
+  recurringInternalAudits            RecurringInternalAudit[]            @relation("RecurringInternalAuditCreator")
   checkUpResponsesGiven              CheckUpResponse[]                   @relation("CheckUpResponder")
   checkUpResponsesChanged            CheckUpResponse[]                   @relation("CheckUpResponseChanger")
   checkUpsEvaluated                  CheckUpEvaluation[]                 @relation("CheckUpEvaluator")
@@ -628,16 +629,17 @@ model Control {
   // How many months evidence on this Control stays valid after it was collected (#455); null = evidence on it doesn't expire.
   evidenceValidityMonths Int?
 
-  assessments          ControlAssessment[]
+  assessments             ControlAssessment[]
   // Where a Change Review added this Control to a group's remit (#334). Cascade: deleting a Control never blocks on it.
-  changeReviewControls ChangeReviewControl[]
-  internalAudits       InternalAuditControl[]
+  changeReviewControls    ChangeReviewControl[]
+  internalAudits          InternalAuditControl[]
+  recurringInternalAudits RecurringInternalAuditControl[]
   // The Control Packs this Control is in (#394). Cascade: deleting a Control drops it out of every pack.
-  controlPacks         ControlPackControl[]
+  controlPacks            ControlPackControl[]
   // The Audit Questions an Internal Auditor can verify this Control with (#404), in `position` order. Cascade: deleting a Control deletes them.
-  auditQuestions       ControlAuditQuestion[]
+  auditQuestions          ControlAuditQuestion[]
   // Check-ups generated for this Control (#154). Restrict: a Control with Check-ups can't be deleted.
-  checkUps             CheckUp[]
+  checkUps                CheckUp[]
 
   // Deployment Facets this Control is scoped to. Empty means "applies
   // regardless of facet" (how the Annex A seed ships). Must stay empty for
@@ -1297,6 +1299,12 @@ enum ChangeEventAction {
   BOUNDARY_MEMBERSHIP_CHANGED
   // An OSCAL Release was made for a System (#453). System-scoped, actor the person; the detail names the release number and its trigger.
   OSCAL_RELEASE_MADE
+  // System-less (#475): an Internal Auditor created, changed, paused, resumed or deleted a Recurring Internal Audit
+  // template. Actor the person; the detail names the template and what changed.
+  RECURRING_AUDIT_TEMPLATE_CHANGED
+  // System-less (#475): the schedule made a draft Internal Audit (a run) from a template. Actor "system"; the detail
+  // names the template, the period and the audit.
+  RECURRING_AUDIT_RUN_CREATED
 }
 
 // A curated, System-lifecycle-relevant mutation record — feeds the landing
@@ -1377,15 +1385,88 @@ model InternalAudit {
   closedById          String?
   closedBy            User?               @relation("InternalAuditCloser", fields: [closedById], references: [id], onDelete: Restrict)
 
+  // Set when the audit is a run of a Recurring Internal Audit (#475): the template, the first day of the calendar
+  // period it covers, and the template's frequency as it was then (so a later change to the template never
+  // changes a run already made). One run per template and period: the unique pair is what makes the cron safe to
+  // fire twice. SetNull on the template: deleting a template leaves its runs as ordinary audits.
+  recurringTemplateId String?
+  recurringTemplate   RecurringInternalAudit? @relation(fields: [recurringTemplateId], references: [id], onDelete: SetNull)
+  periodStart         DateTime?               @db.Date
+  frequency           AuditFrequency?
+
   controls      InternalAuditControl[]
   systems       InternalAuditSystem[]
   // OSCAL Releases made when the audit closed (#453).
   oscalReleases OscalRelease[]
   checkUps      CheckUp[]
 
+  @@unique([recurringTemplateId, periodStart])
   @@index([createdById])
   @@index([launchedById])
   @@index([closedById])
+}
+
+// How often a Recurring Internal Audit makes a run (#475). Calendar periods: a month, a quarter, a half-year, a year.
+enum AuditFrequency {
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+}
+
+// The template of a Recurring Internal Audit (#475): Controls with their questions, a System filter and a frequency.
+// Each period the daily cron makes one draft Internal Audit from it (a run), which the Internal Auditor launches. The
+// filter is re-evaluated at every run, so a System that joins later is picked up; it is stored as the four
+// criteria of `SystemFilter`, not as a list of Systems. The filter's ids are plain columns, not foreign keys: a
+// Framework that is gone makes the run refuse rather than silently widen the selection.
+model RecurringInternalAudit {
+  id                   String            @id @default(cuid())
+  title                String
+  scopeDescription     String            @default("")
+  frequency            AuditFrequency
+  // The run's due date is its creation day plus this many days.
+  dueAfterDays         Int               @default(30)
+  includeOrganization  Boolean           @default(false)
+  filterFrameworkId    String?
+  filterFacetId        String?
+  filterBusinessUnitId String?
+  filterStatus         OnboardingStatus?
+  // A paused template makes no new runs.
+  active               Boolean           @default(true)
+  // The Internal Auditor who created it, and so the creator of every run. Restrict, like an audit's creator.
+  createdById          String
+  createdBy            User              @relation("RecurringInternalAuditCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  controls RecurringInternalAuditControl[]
+  runs     InternalAudit[]
+
+  @@index([createdById])
+}
+
+// A Control of a template, with the questions every run starts with (copied into the run when it is made).
+model RecurringInternalAuditControl {
+  id         String                           @id @default(cuid())
+  templateId String
+  template   RecurringInternalAudit           @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  controlId  String
+  control    Control                          @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  questions  RecurringInternalAuditQuestion[]
+
+  @@unique([templateId, controlId])
+  @@index([controlId])
+}
+
+model RecurringInternalAuditQuestion {
+  id                String                        @id @default(cuid())
+  templateControlId String
+  templateControl   RecurringInternalAuditControl @relation(fields: [templateControlId], references: [id], onDelete: Cascade)
+  position          Int
+  text              String
+  guidance          String?
+
+  @@unique([templateControlId, position])
 }
 
 // A target Control of an Internal Audit. An explicit join model, not an implicit many-to-many:

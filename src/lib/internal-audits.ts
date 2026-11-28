@@ -9,6 +9,7 @@ import {
   validateInternalAudit,
 } from "@/lib/internal-audit-rules";
 import { matchesSystemFilter, type SystemFilter } from "@/lib/internal-audit-system-filter";
+import { loadOpenRuns, recurringRunInfo, type RecurringRunInfo } from "@/lib/recurring-audit-flags";
 import { EFFECTIVE_SCOPE_SELECT, withEffectiveScope } from "@/lib/effective-framework-scope";
 
 /**
@@ -46,6 +47,8 @@ export type InternalAuditDetail = {
   /** Set once closed (#158). */
   closedAt: string | null;
   closedBy: { id: string; name: string } | null;
+  /** Set when the audit is a run of a Recurring Internal Audit (#475), with the flag for an earlier run still open. */
+  recurring: RecurringRunInfo | null;
   /**
    * `questions`: the draft's questions for the Control, in order (empty once launched: each Check-up has its own copy);
    * `guidance` is each one's optional guidance note (#405), the same length and order as `questions`.
@@ -118,9 +121,11 @@ export async function readInternalAudit(tx: Prisma.TransactionClient, id: string
       createdBy: { select: { id: true, name: true } },
       launchedBy: { select: { id: true, name: true } },
       closedBy: { select: { id: true, name: true } },
+      recurringTemplate: { select: { title: true } },
     },
   });
   if (!audit) return null;
+  const openRuns = audit.recurringTemplateId ? await loadOpenRuns(tx, [audit.recurringTemplateId]) : [];
   const [controlRows, systemRows] = await Promise.all([
     tx.internalAuditControl.findMany({
       where: { internalAuditId: id },
@@ -154,6 +159,7 @@ export async function readInternalAudit(tx: Prisma.TransactionClient, id: string
     launchedBy: audit.launchedBy,
     closedAt: audit.closedAt?.toISOString() ?? null,
     closedBy: audit.closedBy,
+    recurring: recurringRunInfo(audit, openRuns),
     controls: controls.sort(byCode).map((control) => {
       const questions = questionsByControlId.get(control.id) ?? [];
       return { ...control, questions: questions.map((q) => q.text), guidance: questions.map((q) => q.guidance) };
@@ -203,19 +209,22 @@ export type SystemFilterMatch = SystemChoice & { deploymentFacets: string[]; bus
  * The Systems (any status) matching `filter`, by name, resolved now. Nothing is stored: the form adds
  * the result to the draft's picked Systems, and the audit keeps only those. Loads every System once and
  * applies the pure rule (`matchesSystemFilter`), so there is no second, database-side definition to keep
- * in step. A Framework that doesn't exist or is a Draft is refused with the same 400, so the response
+ * in step. Pass a transaction client as `client` to read inside the caller's transaction (the schedule's run creation does, #475). A Framework that doesn't exist or is a Draft is refused with the same 400, so the response
  * doesn't reveal a Draft Framework.
  */
-export async function resolveSystemFilter(filter: SystemFilter): Promise<SystemFilterMatch[]> {
+export async function resolveSystemFilter(
+  filter: SystemFilter,
+  client: Pick<Prisma.TransactionClient, "framework" | "system"> = prisma,
+): Promise<SystemFilterMatch[]> {
   const framework = filter.frameworkId
-    ? await prisma.framework.findFirst({
+    ? await client.framework.findFirst({
         where: { id: filter.frameworkId, status: "PUBLISHED" },
         select: { id: true, status: true, isBase: true },
       })
     : null;
   if (filter.frameworkId && !framework) throw new InternalAuditError(400, "That Framework doesn't exist");
 
-  const systems = (await prisma.system.findMany({
+  const systems = (await client.system.findMany({
     // Closed Systems (rejected at OG3, #330) are left out: no Check-up is launched for them.
     where: { evaluationClosedAt: null },
     orderBy: [{ name: "asc" }, { id: "asc" }],

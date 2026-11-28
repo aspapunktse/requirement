@@ -1,0 +1,13 @@
+/* Recurring Internal Audits (#475). Builds on the Home look and the Control Packs editor (`control-packs.css`, `pk-`). Prefix `rc-`. Register tokens (--rg-*). */
+
+.rc-row-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; grid-column: 2 / -1; }
+.rc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.pk-field select, .pk-field textarea { font: inherit; font-weight: 400; color: var(--rg-ink); background: var(--rg-surface); border: 1px solid var(--rg-line); border-radius: 10px; padding: 8px 10px; }
+.pk-field select:focus-visible, .pk-field textarea:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: 1px; }
+.rc-fieldset { border: 1px solid var(--rg-line); border-radius: 12px; padding: 10px 12px 12px; display: grid; gap: 10px; }
+.rc-fieldset legend { font-size: 0.86rem; font-weight: 650; padding: 0 6px; }
+.rc-hint { color: var(--rg-muted); font-size: 0.8rem; margin: 0; }
+.rc-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 0.84rem; }
+.rc-questions { display: grid; gap: 8px; }
+.rc-questions textarea { min-height: 70px; resize: vertical; }
+.rc-flag { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; font-size: 0.84rem; border: 1px solid var(--rg-warn); color: var(--rg-ink); background: color-mix(in srgb, var(--rg-warn) 12%, transparent); }
