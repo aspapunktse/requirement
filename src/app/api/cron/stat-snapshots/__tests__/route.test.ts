@@ -7,17 +7,22 @@ import { NextRequest } from "next/server";
 // never reaching it is what "writes nothing" means.
 const record = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/stat-snapshots", () => ({ recordStatSnapshots: record }));
+const recordCompliance = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/compliance-snapshots", () => ({ recordComplianceSnapshots: recordCompliance }));
 
 import { GET } from "../route";
 
 const call = (authorization?: string) =>
   GET(new NextRequest("http://localhost/api/cron/stat-snapshots", { headers: authorization ? { authorization } : {} }));
 const original = process.env.CRON_SECRET;
+const complianceRun = { day: "2026-10-24", systemRows: 3, boundaryRows: 1, thinned: 0, failed: false };
 
 beforeEach(() => {
   process.env.CRON_SECRET = "test-cron-secret";
   record.mockReset();
   record.mockResolvedValue({ day: "2026-10-24", users: 2, recorded: 5, failedUsers: 0 });
+  recordCompliance.mockReset();
+  recordCompliance.mockResolvedValue(complianceRun);
 });
 
 afterEach(() => {
@@ -29,6 +34,7 @@ describe("GET /api/cron/stat-snapshots (#227)", () => {
   it("refuses a request without the secret and does not run the job", async () => {
     expect((await call()).status).toBe(401);
     expect(record).not.toHaveBeenCalled();
+    expect(recordCompliance).not.toHaveBeenCalled();
   });
 
   it("refuses a wrong secret and does not run the job", async () => {
@@ -48,7 +54,7 @@ describe("GET /api/cron/stat-snapshots (#227)", () => {
   it("runs the job once with the right secret and returns its summary", async () => {
     const response = await call("Bearer test-cron-secret");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ day: "2026-10-24", users: 2, recorded: 5, failedUsers: 0 });
+    expect(await response.json()).toEqual({ day: "2026-10-24", users: 2, recorded: 5, failedUsers: 0, compliance: complianceRun });
     expect(record).toHaveBeenCalledTimes(1);
   });
 
@@ -57,5 +63,21 @@ describe("GET /api/cron/stat-snapshots (#227)", () => {
     const response = await call("Bearer test-cron-secret");
     expect(response.status).toBe(500);
     expect((await response.json()).failedUsers).toBe(1);
+  });
+
+  it("answers 500 when the compliance snapshots failed, and still recorded the User snapshots (#466)", async () => {
+    recordCompliance.mockResolvedValue({ ...complianceRun, failed: true });
+    const response = await call("Bearer test-cron-secret");
+    expect(response.status).toBe(500);
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+
+  it("still records the compliance snapshots when the User snapshots throw, and answers 500 (#466)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    record.mockRejectedValue(new Error("boom"));
+    const response = await call("Bearer test-cron-secret");
+    expect(response.status).toBe(500);
+    expect(recordCompliance).toHaveBeenCalledTimes(1);
+    expect((await response.json()).compliance).toEqual(complianceRun);
   });
 });

@@ -344,6 +344,7 @@ model System {
   changeEvents         ChangeEvent[]
   // OSCAL Releases (#453). Restrict: a release is kept forever, so a System that has one can't be deleted.
   oscalReleases        OscalRelease[]
+  complianceSnapshots  ComplianceSnapshot[]
   statusChanges        StatusChange[]
 
   @@index([businessSystemOwnerId])
@@ -458,20 +459,23 @@ model Framework {
   supersededBy Framework[] @relation("FrameworkSupersedes")
 
   // This Framework's own line items.
-  requirements       Requirement[]
+  requirements                Requirement[]
   // Supplementary Controls authored because a Requirement of this
   // Framework had no covering base Control.
-  originatedControls Control[]                     @relation("ControlOriginFramework")
+  originatedControls          Control[]                     @relation("ControlOriginFramework")
   // Systems whose audit/certification boundary includes this Framework.
-  scopedSystems      System[]                      @relation("SystemFrameworkScope")
+  scopedSystems               System[]                      @relation("SystemFrameworkScope")
   // Compliance Boundaries that hold this Framework (#418). Restrict: a Framework a Boundary holds can't be deleted.
-  boundaries         ComplianceBoundaryFramework[]
+  boundaries                  ComplianceBoundaryFramework[]
+  // Daily compliance snapshots of Systems and Boundaries for this Framework (#466); deleting the Framework removes them.
+  complianceSnapshots         ComplianceSnapshot[]
+  boundaryComplianceSnapshots BoundaryComplianceSnapshot[]
   // Users assigned this Framework as (part of) their BUSINESS_RISK_OWNER
   // portfolio.
-  riskOwners         User[]                        @relation("FrameworkRiskOwner")
+  riskOwners                  User[]                        @relation("FrameworkRiskOwner")
   // Information Types that suggest this Framework, and the owners' decisions to leave it out (ADR 0013).
-  suggestedBy        InformationType[]             @relation("InformationTypeSuggestedFramework")
-  suggestionDeclines FrameworkSuggestionDecline[]
+  suggestedBy                 InformationType[]             @relation("InformationTypeSuggestedFramework")
+  suggestionDeclines          FrameworkSuggestionDecline[]
 
   // The Framework Owner (#319): the one User who decides which of this Framework's Controls are first round.
   // Any User, whatever their role; null means no owner (every existing Framework starts that way). Assigned by
@@ -1842,6 +1846,7 @@ model ComplianceBoundary {
   systems                 ComplianceBoundarySystem[]
   // Why a Requirement is not in this Boundary's Statement of Applicability (#420).
   exclusionJustifications BoundaryExclusionJustification[]
+  complianceSnapshots     BoundaryComplianceSnapshot[]
 
   @@index([businessUnitId])
   @@index([boundaryOwnerId])
@@ -1900,4 +1905,49 @@ model BoundaryExclusionJustification {
   @@unique([boundaryId, requirementId])
   @@index([requirementId])
   @@index([updatedById])
+}
+
+// The daily compliance snapshot of one System for one Framework (#466): the derived Requirement status counts and the
+// Compliance Percentage as the System page showed them that (UTC) day. Written by the stat-snapshots cron
+// (`src/lib/compliance-snapshots.ts`), once per System, Framework and day; closed Systems are skipped. Daily rows are kept
+// for 90 days, then thinned to one per month. Deleting the System or the Framework removes its rows.
+model ComplianceSnapshot {
+  id            String    @id @default(cuid())
+  systemId      String
+  system        System    @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  frameworkId   String
+  framework     Framework @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+  day           DateTime  @db.Date
+  met           Int
+  partiallyMet  Int
+  notMet        Int
+  notApplicable Int
+  // Met / applicable to one decimal; null when nothing is applicable.
+  percentage    Float?
+  createdAt     DateTime  @default(now())
+
+  @@unique([systemId, frameworkId, day])
+  @@index([frameworkId])
+  @@index([day])
+}
+
+// The same for a Compliance Boundary and one of its Frameworks (#466): the figures pooled over the Boundary's counted
+// Systems, as the Boundary page shows them. Retired Boundaries are not recorded.
+model BoundaryComplianceSnapshot {
+  id            String             @id @default(cuid())
+  boundaryId    String
+  boundary      ComplianceBoundary @relation(fields: [boundaryId], references: [id], onDelete: Cascade)
+  frameworkId   String
+  framework     Framework          @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+  day           DateTime           @db.Date
+  met           Int
+  partiallyMet  Int
+  notMet        Int
+  notApplicable Int
+  percentage    Float?
+  createdAt     DateTime           @default(now())
+
+  @@unique([boundaryId, frameworkId, day])
+  @@index([frameworkId])
+  @@index([day])
 }
