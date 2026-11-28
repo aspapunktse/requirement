@@ -3,6 +3,21 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "oscal-release-changes",
+    name: "OSCAL Release changes",
+    added: "2026-11-28",
+    question: "How should an auditor see what changed between two OSCAL Releases of a System: Controls in scope, implementation, Evidence, the latest assessment and open remediation, with the reason behind each status change, on screen and on paper?",
+    proposals: [
+      {
+        id: "oscal-release-changes-a",
+        label: "A",
+        title: "Changes page with five sections",
+        href: "/design/oscal-release-changes/proposal-a.html",
+        summary: "A hero with the two releases and a picker to compare against any other release, five stat cards that jump to Scope, Implementation, Evidence, Assessment and Remediation, one table per section, the status-history rows beside each change, and print styles that drop the chrome.",
+      },
+    ],
+  },
+  {
     id: "boundaries",
     name: "Compliance Boundaries",
     added: "2026-11-22",
