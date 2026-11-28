@@ -53,7 +53,7 @@ describe("the OSCAL Release page (#453)", () => {
     expect(screen.getByText("Elena Voss")).toBeInTheDocument();
     expect(screen.getByText("By hand")).toBeInTheDocument();
     expect(screen.getByText(HASH)).toBeInTheDocument();
-    expect(screen.getByText("ssp.json")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "ssp.json" })).toHaveAttribute("href", "/api/systems/s1/oscal-releases/2/ssp.json");
     expect(screen.getByText("d".repeat(64))).toBeInTheDocument();
     expect(screen.getByText("The policy")).toBeInTheDocument();
     expect(screen.getByText("No hash recorded")).toBeInTheDocument();
