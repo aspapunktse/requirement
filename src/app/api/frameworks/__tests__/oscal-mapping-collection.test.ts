@@ -262,4 +262,22 @@ describe("OSCAL Mapping Collection (#472)", () => {
       expect(body["mapping-collection"].provenance.status).toBe("not-complete");
     });
   });
+  describe("a large Framework", () => {
+    it("signs off about 50 mappings in one go, all reviewed and exported", async () => {
+      const big = await createFixtureFramework("472 Large");
+      await prisma.framework.update({ where: { id: big.id }, data: { ownerId: users.owner } });
+      const ids: string[] = [];
+      for (let i = 0; i < 50; i++) {
+        const c = await prisma.control.create({ data: { code: `TEST-472-L${i}-${SUFFIX}`, title: `Test 472 L${i}`, description: "d", category: "Test", applicability: "ORGANIZATIONAL", mandatory: false } });
+        controlIds.push(c.id);
+        ids.push(c.id);
+      }
+      await mapControlsToFramework(big.id, ids);
+      const response = await sign(big.id, users.owner);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ signedOff: 50 });
+      expect(await prisma.controlMapping.count({ where: { requirement: { frameworkId: big.id }, reviewedDigest: { not: null } } })).toBe(50);
+      expect(await status(big.id)).toMatchObject({ status: "current", reviewed: 50, total: 50 });
+    });
+  });
 });

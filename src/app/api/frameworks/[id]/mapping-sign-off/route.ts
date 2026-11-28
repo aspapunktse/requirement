@@ -25,7 +25,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/framewo
     return NextResponse.json({ error: "A Draft Framework's mappings can't be signed off until it is published" }, { status: 409 });
   }
 
-  const signed = await prisma.$transaction((tx) => signOffMappingCollection(tx, framework, auth.user.id, new Date()));
+  const signed = await prisma.$transaction((tx) => signOffMappingCollection(tx, framework, auth.user.id, new Date()), { timeout: 30_000, maxWait: 10_000 });
   if (signed === 0) return NextResponse.json({ error: "This Framework has no Control Mappings to sign off" }, { status: 409 });
   return NextResponse.json({ signedOff: signed });
 }

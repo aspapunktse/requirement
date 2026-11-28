@@ -571,10 +571,6 @@ enum ControlCoverage {
   PARTIAL
 }
 
-// A many-to-many link between one Requirement and one Control, carrying how
-// much of the Requirement the Control covers. A Requirement is covered only
-// when its mapped Controls together give FULL coverage; one with no
-// mappings, or only PARTIAL ones, is a Coverage Gap. See ADR 0005.
 // The OSCAL relationship of a Control Mapping (#472), a set-theoretic one between the Control (source) and the Requirement (target).
 // `no-relationship` is not offered: a mapping that says nothing relates is not a mapping.
 enum MappingRelationship {
@@ -585,6 +581,10 @@ enum MappingRelationship {
   INTERSECTS_WITH
 }
 
+// A many-to-many link between one Requirement and one Control, carrying how
+// much of the Requirement the Control covers. A Requirement is covered only
+// when its mapped Controls together give FULL coverage; one with no
+// mappings, or only PARTIAL ones, is a Coverage Gap. See ADR 0005.
 model ControlMapping {
   id                   String               @id @default(cuid())
   requirementId        String
