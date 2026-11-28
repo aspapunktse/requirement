@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>OSCAL Release changes</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<style>
+/* Proposal A: what changed between two OSCAL Releases of one System, read from the two stored releases and the status history.
+   Hero with the two releases and a picker, stat cards that jump to a section, then one card per section
+   (Scope, Implementation, Evidence, Assessment, Remediation). A print button; print styles drop the chrome. */
+.pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.pick label { font-size: .84rem; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.sec table { width: 100%; border-collapse: collapse; }
+.sec th { text-align: left; font-size: .72rem; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 8px 12px; background: var(--raised); border-bottom: 1px solid var(--line-soft); }
+.sec td { padding: 9px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; font-size: .88rem; }
+.sec .tablewrap { overflow-x: auto; }
+.arrow { color: var(--faint); padding: 0 4px; }
+.why { color: var(--muted); font-size: .8rem; }
+.empty { color: var(--faint); padding: 16px 18px; font-size: .88rem; }
+.diff del { background: var(--bad-soft); color: var(--bad); text-decoration: none; padding: 0 3px; border-radius: 4px; }
+.diff ins { background: var(--ok-soft); color: var(--ok); text-decoration: none; padding: 0 3px; border-radius: 4px; }
+.same { text-align: center; }
+@media print {
+  #appbar, .pick, .hero .actions, .stats, .kbd { display: none !important; }
+  body { background: #fff; }
+  .app { max-width: none; padding: 0; gap: 12px; }
+  .card, .hero { box-shadow: none; break-inside: avoid; }
+  .sec { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Payroll · OSCAL Releases</p>
+      <h1 id="pageH">Changes from Release 2 to Release 3</h1>
+      <p class="lede">What moved between two stored releases: Controls in scope, how each is implemented, Evidence, the latest assessment and open remediation. Read from the stored releases and the status history only, not from the live System.</p>
+      <div class="chips"><span class="chip plain">Release 2 · 4 Nov 2026 · by hand</span><span class="arrow">→</span><span class="chip plain">Release 3 · 24 Nov 2026 · Internal Audit closed</span></div>
+      <div class="pick">
+        <label>Compare Release 3 with
+          <select class="sel" aria-label="Compare with">
+            <option>Release 2 (previous)</option><option>Release 1</option>
+          </select>
+        </label>
+        <button class="btn" type="button" onclick="window.print()">Print this comparison</button>
+        <a class="btn" href="#">Open Release 3</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats" aria-label="Sections">
+    <a class="card stat" href="#scope"><span class="k">Scope</span><span class="v">1</span></a>
+    <a class="card stat warn" href="#implementation"><span class="k">Implementation</span><span class="v">3</span></a>
+    <a class="card stat" href="#evidence"><span class="k">Evidence</span><span class="v">2</span></a>
+    <a class="card stat" href="#assessment"><span class="k">Assessment</span><span class="v">2</span></a>
+    <a class="card stat danger" href="#remediation"><span class="k">Remediation</span><span class="v">3</span></a>
+  </section>
+
+  <section class="card sec" id="scope" aria-labelledby="scopeH">
+    <div class="card-h"><h2 id="scopeH">Scope</h2><p>Controls added to or removed from the System's Profile</p></div>
+    <div class="card-b tablewrap"><table>
+      <thead><tr><th>Control</th><th>Change</th></tr></thead>
+      <tbody><tr><td><b>A.8.16</b> Monitoring activities</td><td><span class="chip success">Added</span></td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section class="card sec" id="implementation" aria-labelledby="implH">
+    <div class="card-h"><h2 id="implH">Implementation</h2><p>Effective status, who carries it, and the description</p></div>
+    <div class="card-b tablewrap"><table>
+      <thead><tr><th>Control</th><th>What changed</th><th>Why (status history)</th></tr></thead>
+      <tbody>
+        <tr><td><b>A.5.15</b> Access control</td><td>Effective status <span class="chip warn">In progress</span><span class="arrow">→</span><span class="chip success">Fulfilled</span></td><td class="why">Fulfilled by Elena Voss, 18 Nov 2026</td></tr>
+        <tr><td><b>A.8.5</b> Secure authentication</td><td>By component: Organization <span class="arrow">→</span> Payroll (own work). Source changed from Organization to System.</td><td class="why">No status change recorded</td></tr>
+        <tr><td><b>A.5.30</b> ICT readiness</td><td>Description changed<br><span class="diff"><del>Backups run weekly.</del> <ins>Backups run nightly and are restored quarterly.</ins></span></td><td class="why">No status change recorded</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="card sec" id="evidence" aria-labelledby="evH">
+    <div class="card-h"><h2 id="evH">Evidence</h2><p>Added, removed, and changed by hash or expiry</p></div>
+    <div class="card-b tablewrap"><table>
+      <thead><tr><th>Evidence</th><th>Control</th><th>Change</th></tr></thead>
+      <tbody>
+        <tr><td>Access review 2026.pdf</td><td>A.5.15</td><td><span class="chip warn">Changed</span> file hash <code>3fa9…c1</code> <span class="arrow">→</span> <code>b07d…52</code></td></tr>
+        <tr><td>Backup restore log</td><td>A.5.30</td><td><span class="chip success">Added</span> expires 20 Nov 2027</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="card sec" id="assessment" aria-labelledby="asH">
+    <div class="card-h"><h2 id="asH">Assessment</h2><p>New results and findings that changed state</p></div>
+    <div class="card-b tablewrap"><table>
+      <thead><tr><th>Item</th><th>Change</th></tr></thead>
+      <tbody>
+        <tr><td>Internal Audit: Q4 2026 check-up</td><td><span class="chip success">New result</span> in Release 3, none in Release 2</td></tr>
+        <tr><td>A.8.5: Conforming</td><td>Finding <span class="chip warn">not satisfied</span><span class="arrow">→</span><span class="chip success">satisfied</span></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="card sec" id="remediation" aria-labelledby="remH">
+    <div class="card-h"><h2 id="remH">Remediation</h2><p>Plan of Action and Milestones: items opened or closed, deadlines, milestones</p></div>
+    <div class="card-b tablewrap"><table>
+      <thead><tr><th>Risk</th><th>Change</th><th>Why (status history)</th></tr></thead>
+      <tbody>
+        <tr><td>Shared admin account</td><td><span class="chip danger">Opened</span> deadline 31 Jan 2027</td><td class="why">Raised by Elena Voss, 20 Nov 2026</td></tr>
+        <tr><td>Unpatched build server</td><td><span class="chip success">Closed</span> left the plan as Mitigated</td><td class="why">Mitigated by Jon Berg, 12 Nov 2026</td></tr>
+        <tr><td>Weak password policy</td><td>Deadline moved 15 Dec 2026 <span class="arrow">→</span> 28 Feb 2027; milestone "Enforce MFA" completed</td><td class="why">No status change recorded</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+  <p class="why same">Comparing a release with itself shows "No changes" in every section; a release missing the Assessment or the POA&amp;M shows what the other one has as added or removed.</p>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script>
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'A', siblings: [] },
+  });
+</script>
+</body>
+</html>
