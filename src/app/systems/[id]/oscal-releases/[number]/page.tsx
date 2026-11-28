@@ -43,9 +43,14 @@ export default async function OscalReleasePage({ params }: PageProps<"/systems/[
           <h1 id="rel-h">
             OSCAL Release {release.number} of {system.name}
           </h1>
-          <a className="hc-btn" href={`/api/systems/${id}/oscal-releases/${release.number}`} download>
-            Download release {release.number}
-          </a>
+          <span className="hc-chips">
+            <Link className="hc-btn" href={`/systems/${id}/oscal-releases/${release.number}/changes`}>
+              Changes
+            </Link>
+            <a className="hc-btn" href={`/api/systems/${id}/oscal-releases/${release.number}`} download>
+              Download release {release.number}
+            </a>
+          </span>
         </div>
         <div className="hc-card-b">
           <dl className="sc-dl">
