@@ -55,6 +55,12 @@ describe("allowedValueErrors: closed lists the JSON Schema cannot hold", () => {
     expect(validateOscalPackage(p as never)).toEqual([]);
   });
 
+  it("catalog: a control's top-level assessment objective is allowed, in either spelling", () => {
+    const p = pkg();
+    p.catalog.catalog.controls[0].parts = [{ name: "assessment-objective", prose: "x" }, { name: "objective", prose: "x" }];
+    expect(validateOscalPackage(p as never)).toEqual([]);
+  });
+
   it("catalog: a group prop and a nested part's prop", () => {
     const p = pkg();
     p.catalog.catalog.groups[0].props = [{ name: "colour", value: "red" }];

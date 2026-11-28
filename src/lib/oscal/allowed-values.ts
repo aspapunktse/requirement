@@ -125,9 +125,10 @@ const PROP_VALUES: Record<string, Record<string, string[]>> = {
 
 /** Allowed names of a NIST-namespace `part`, per kind of node that holds the `parts`. Top-level parts only. */
 const PART_NAMES: Record<string, string[]> = {
-  // oscal_catalog_metaschema.xml
+  // oscal_catalog_metaschema.xml; a control's list is the union of `oscal-control-part-name` and `oscal-control-statement-part-name`,
+  // whose `.//part` target also takes a control's own parts (assessment objectives may sit at the top level)
   group: ["overview", "instruction"],
-  control: ["overview", "statement", "guidance", "example", "assessment", "assessment-method"],
+  control: ["overview", "statement", "guidance", "example", "assessment", "assessment-method", "assessment-objective", "objective"],
   // oscal_assessment-common_metaschema.xml (local-objective), oscal_assessment-plan_metaschema.xml (terms-and-conditions)
   "local-objective": ["objective", "assessment", "assessment-objective", "assessment-method"],
   "terms-and-conditions": ["rules-of-engagement", "disclosures", "assessment-inclusions", "assessment-exclusions", "results-delivery", "assumptions", "methodology"],
