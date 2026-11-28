@@ -6,6 +6,7 @@ import { visibleSystemsWhere } from "@/lib/system-visibility";
 import { canCurateBoundaries, canManageBoundaryMembers } from "@/lib/compliance-boundary";
 import { readBoundaryStatement } from "@/lib/boundary-statement";
 import { readBoundaryPerimeter } from "@/lib/boundary-perimeter";
+import { readBoundaryComplianceTrends } from "@/lib/compliance-snapshots";
 import { getBoundary, getBoundaryCompliance, loadMemberCandidates, loadPreparedCandidates } from "@/lib/compliance-boundary-data";
 import "@/app/home/home.css";
 import "../compliance-boundaries.css";
@@ -34,9 +35,10 @@ export default async function ComplianceBoundaryPage({ params }: PageProps<"/com
     // A retired Boundary is a read-only record: no Compliance Percentage, no candidates (#424).
     const active = boundary.retirement === null;
     const compliance = active ? await getBoundaryCompliance(id, boundary.frameworks.map((framework) => framework.id), tx) : [];
+    const trends = active ? await readBoundaryComplianceTrends(id, tx) : {};
     const statement = (await readBoundaryStatement(id, user, tx))!;
     const perimeter = active ? await readBoundaryPerimeter(id, user, tx) : null;
-    return { boundary, compliance, statement, perimeter, linkableSystemIds: visible.map((system) => system.id), candidates: manage && active ? await loadMemberCandidates(id, tx) : [], prepared: manage && active ? await loadPreparedCandidates(id, tx) : [] };
+    return { boundary, compliance, trends, statement, perimeter, linkableSystemIds: visible.map((system) => system.id), candidates: manage && active ? await loadMemberCandidates(id, tx) : [], prepared: manage && active ? await loadPreparedCandidates(id, tx) : [] };
   }, READ_SNAPSHOT);
 
   if (!data) {
@@ -52,7 +54,7 @@ export default async function ComplianceBoundaryPage({ params }: PageProps<"/com
     );
   }
 
-  const { boundary, compliance, statement, perimeter, linkableSystemIds, candidates, prepared } = data;
+  const { boundary, compliance, trends, statement, perimeter, linkableSystemIds, candidates, prepared } = data;
   const canManageMembers = canManageBoundaryMembers(user, { boundaryOwnerId: boundary.boundaryOwner?.id ?? null });
   // Keyed on the acting user, so switching user starts from a clean state; a refresh after a change keeps the open drawer.
   return (
@@ -60,6 +62,7 @@ export default async function ComplianceBoundaryPage({ params }: PageProps<"/com
       key={user.id}
       boundary={boundary}
       compliance={compliance}
+      trends={trends}
       statement={statement}
       linkableSystemIds={linkableSystemIds}
       candidates={candidates}

@@ -73,7 +73,7 @@ export function getComplianceForSystems(
 }
 
 /** What the derivation reads of a System: the classification and the effective Framework Scope (declared plus its Boundaries', #419), with its name. */
-const COMPLIANCE_SYSTEM_SELECT = {
+export const COMPLIANCE_SYSTEM_SELECT = {
   id: true,
   name: true,
   sensitivityLevel: true,
@@ -83,7 +83,7 @@ const COMPLIANCE_SYSTEM_SELECT = {
   ...EFFECTIVE_SCOPE_SELECT,
 } satisfies Prisma.SystemSelect;
 
-type ComplianceSystem = ReturnType<typeof withEffectiveScope<Prisma.SystemGetPayload<{ select: typeof COMPLIANCE_SYSTEM_SELECT }>>>;
+export type ComplianceSystem = ReturnType<typeof withEffectiveScope<Prisma.SystemGetPayload<{ select: typeof COMPLIANCE_SYSTEM_SELECT }>>>;
 
 /**
  * `getComplianceForSystems` for Systems the caller has already read (in the same snapshot, with at least
