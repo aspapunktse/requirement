@@ -72,7 +72,7 @@ export default async function OscalReleasePage({ params }: PageProps<"/systems/[
         <div className="hc-card-h">
           <h2 id="rel-files-h">Manifest</h2>
           <p>
-            The SHA-256 of each file in the zip (also stored in the zip as <code>manifest.json</code>)
+            The SHA-256 of each file in the zip (also stored in the zip as <code>manifest.json</code>); each file opens as JSON
           </p>
         </div>
         <div className="hc-card-b sc-tablewrap">
@@ -86,7 +86,11 @@ export default async function OscalReleasePage({ params }: PageProps<"/systems/[
             <tbody>
               {manifest.files.map((file) => (
                 <tr key={file.name}>
-                  <td>{file.name}</td>
+                  <td>
+                    <a className="sc-link" href={`/api/systems/${id}/oscal-releases/${release.number}/${file.name}`}>
+                      {file.name}
+                    </a>
+                  </td>
                   <td>
                     <code>{file.sha256}</code>
                   </td>

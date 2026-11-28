@@ -370,19 +370,22 @@ describe("recording the outcome while a Candidate is being added (#375)", { time
     const gate = new Promise<void>((resolve) => (release = resolve));
     let holding!: () => void;
     const held = new Promise<void>((resolve) => (holding = resolve));
+    let addingPid = 0;
 
     // One transaction adds the Candidate and keeps the Comparison row locked until the gate opens.
     const adding = prisma.$transaction(async (tx) => {
       const result = await addCandidateIn(tx, owner, id, added);
       expect(result.ok).toBe(true);
+      addingPid = (await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`)[0].pid;
       holding();
       await gate;
     });
     await held;
     const recording = recordOutcome(owner, id, { chosenSystemId: systems[0], comment: "Racing" });
     // Wait, without sleeping a fixed time, until the recording transaction is blocked on the row lock: its snapshot is then older than the add.
+    // Only a backend blocked by the adding transaction counts: other test files run their own FOR UPDATE waits on the same database.
     for (let tries = 0; tries < 500; tries++) {
-      const waiting = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*)::bigint AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE%'`;
+      const waiting = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*)::bigint AS n FROM pg_stat_activity WHERE datname = current_database() AND ${addingPid}::int = ANY(pg_blocking_pids(pid))`;
       if (Number(waiting[0].n) > 0) break;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
