@@ -21,6 +21,7 @@ function draft(blockers: { kind: string; message: string; controlIds: string[] }
       launchedBy: null,
       closedAt: null,
       closedBy: null,
+      recurring: null,
       controls: [{ id: "c1", code: "SEC-001", title: "Access", applicability: "PER_SYSTEM", questions: ["Is access reviewed?"], guidance: ["Check the quarterly review sheet"] }],
       systems: [{ id: "s1", name: "Payroll", status: "ONBOARDED" }],
     },

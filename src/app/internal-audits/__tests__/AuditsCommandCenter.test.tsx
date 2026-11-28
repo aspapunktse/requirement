@@ -15,6 +15,7 @@ const base = {
   findings: null,
   closedAt: null,
   closedBy: null,
+  recurring: null,
 };
 
 function launched(id: string, title: string, progress: CheckUpStateCounts, daysUntilDue: number, scopeDescription = ""): InternalAuditListItem {

@@ -59,6 +59,7 @@ function pageOf(checkUps: AuditCheckUp[], status: "LAUNCHED" | "CLOSED" = "LAUNC
       launchedBy: { id: "u9", name: "Ida Auditor" },
       closedAt: status === "CLOSED" ? "2026-11-10T11:00:00.000Z" : null,
       closedBy: status === "CLOSED" ? { id: "u9", name: "Ida Auditor" } : null,
+      recurring: null,
       controls: [],
       systems: [],
     },

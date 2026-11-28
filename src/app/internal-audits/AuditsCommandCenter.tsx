@@ -45,6 +45,12 @@ function AuditCard({ audit }: { audit: InternalAuditListItem }) {
         <h3>{audit.title}</h3>
         <StatusChip tone={internalAuditStatusTone(audit.status)}>{INTERNAL_AUDIT_STATUS_LABEL[audit.status]}</StatusChip>
       </div>
+      {audit.recurring && (
+        <div className="hc-chips">
+          <StatusChip tone="accent">Recurring · {audit.recurring.period}</StatusChip>
+          {audit.recurring.earlierRunOpen && <StatusChip tone="warn">Earlier run still open</StatusChip>}
+        </div>
+      )}
       <p className={`ia-scope${audit.scopeDescription.trim() ? "" : " none"}`}>{audit.scopeDescription.trim() || "No scope description"}</p>
       {progress && (
         <>
@@ -122,6 +128,7 @@ export function AuditsCommandCenter({ list, canWrite, canReadPacks = false }: { 
   const paletteItems: PaletteItem[] = useMemo(
     () => [
       ...(canWrite ? [{ group: "Actions", icon: "plus" as const, label: "New Internal Audit", meta: "plan a draft", href: "/internal-audits/new" }] : []),
+      { group: "Pages", icon: "audit" as const, label: "Recurring Internal Audits", meta: "templates the schedule makes drafts from", href: "/internal-audits/recurring" },
       ...(canReadPacks ? [{ group: "Pages", icon: "layers" as const, label: "Control Packs", meta: "named sets of Controls for planning", href: "/internal-audits/control-packs" }] : []),
       ...list.audits.map((audit) => ({ group: "Internal Audits", icon: "audit" as const, label: audit.title, meta: INTERNAL_AUDIT_STATUS_LABEL[audit.status], href: `/internal-audits/${audit.id}` })),
     ],
@@ -163,6 +170,9 @@ export function AuditsCommandCenter({ list, canWrite, canReadPacks = false }: { 
             ) : (
               <span className="ia-note">You can read Internal Audits; only an Internal Auditor plans and runs them.</span>
             )}
+            <Link href="/internal-audits/recurring" className="hc-btn">
+              Recurring
+            </Link>
             {canReadPacks && (
               <Link href="/internal-audits/control-packs" className="hc-btn">
                 Control Packs

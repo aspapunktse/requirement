@@ -55,6 +55,8 @@ export const CHANGE_EVENT_ACTION_LABEL: Record<ChangeEventAction, string> = {
   SYSTEM_NOT_SELECTED: "closed a System as Not selected",
   SYSTEM_REOPENED: "reopened a Not selected System",
   OSCAL_RELEASE_MADE: "made an OSCAL Release",
+  RECURRING_AUDIT_TEMPLATE_CHANGED: "changed a Recurring Internal Audit",
+  RECURRING_AUDIT_RUN_CREATED: "scheduled a draft Internal Audit",
 };
 
 export type ChangeEventTone = "ok" | "warn" | "danger" | "accent";
@@ -98,6 +100,8 @@ export const CHANGE_EVENT_ACTION_TONE: Record<ChangeEventAction, ChangeEventTone
   SYSTEM_NOT_SELECTED: "warn",
   SYSTEM_REOPENED: "accent",
   OSCAL_RELEASE_MADE: "ok",
+  RECURRING_AUDIT_TEMPLATE_CHANGED: "accent",
+  RECURRING_AUDIT_RUN_CREATED: "accent",
   EVALUATION_STAGE_CHANGED: "accent",
   TRACK_VERDICT_GIVEN: "accent",
   TRACK_VERDICT_REOPENED: "warn",

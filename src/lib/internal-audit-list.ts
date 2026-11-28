@@ -10,6 +10,7 @@ import {
   type CheckUpFindings,
   type CheckUpStateCounts,
 } from "@/lib/check-up-states";
+import { loadOpenRuns, recurringRunInfo, type RecurringRunInfo } from "@/lib/recurring-audit-flags";
 import { calendarDaysUntil, formatCalendarDate } from "@/lib/internal-audit-rules";
 
 /**
@@ -46,6 +47,8 @@ export type InternalAuditListItem = {
   findings: CheckUpFindings | null;
   closedAt: string | null;
   closedBy: string | null;
+  /** Set when the audit is a run of a Recurring Internal Audit (#475). */
+  recurring: RecurringRunInfo | null;
 };
 
 export type InternalAuditList = {
@@ -81,9 +84,15 @@ export async function loadInternalAuditList(now: Date = new Date()): Promise<Int
           createdAt: true,
           closedAt: true,
           closedBy: { select: { name: true } },
+          recurringTemplateId: true,
+          periodStart: true,
+          frequency: true,
+          recurringTemplate: { select: { title: true } },
           _count: { select: { controls: true, systems: true } },
         },
       });
+
+      const openRuns = await loadOpenRuns(tx, [...new Set(audits.flatMap((audit) => (audit.recurringTemplateId ? [audit.recurringTemplateId] : [])))]);
 
       const checkUps = await tx.checkUp.findMany({
         where: { internalAudit: { status: { in: ["LAUNCHED", "CLOSED"] } } },
@@ -142,6 +151,7 @@ export async function loadInternalAuditList(now: Date = new Date()): Promise<Int
           findings: audit.status === "CLOSED" ? (findings.get(audit.id) ?? emptyCheckUpFindings()) : null,
           closedAt: audit.closedAt ? formatCalendarDate(audit.closedAt) : null,
           closedBy: audit.closedBy?.name ?? null,
+          recurring: recurringRunInfo(audit, openRuns),
         };
       });
       return {
