@@ -1,0 +1,28 @@
+/* The Changes page of an OSCAL Release (#467): on screen in the cockpit look, on paper a plain document. */
+.rc-sections { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rc-sections a { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--rg-line); border-radius: 99px; padding: 3px 11px; font-size: 0.84rem; font-weight: 650; color: var(--rg-ink); text-decoration: none; }
+.rc-sections a:hover { border-color: var(--rg-accent); }
+.rc-sections b { font-variant-numeric: tabular-nums; color: var(--rg-accent); }
+.rc-picker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rc-picker select { border: 1px solid var(--rg-line); border-radius: 10px; padding: 6px 10px; background: var(--rg-surface); color: var(--rg-ink); font: inherit; font-size: 0.86rem; }
+.rc-kind { display: inline-block; border-radius: 99px; padding: 0 9px; font-size: 0.74rem; font-weight: 700; background: var(--hc-line-soft); color: var(--rg-muted); }
+.rc-kind.added { background: var(--rg-accent-soft); color: var(--rg-accent); }
+.rc-kind.removed { background: #fde8e8; color: #9b1c1c; }
+.rc-details, .rc-history { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.rc-history { color: var(--rg-muted); font-size: 0.82rem; }
+.rc-from { text-decoration: line-through; color: var(--rg-muted); overflow-wrap: anywhere; }
+.rc-to { font-weight: 650; overflow-wrap: anywhere; }
+.rc-arrow { color: var(--rg-muted); padding: 0 4px; }
+.rc-text { white-space: pre-wrap; display: block; }
+
+@media print {
+  /* The app's navigation bar and the on-screen controls are not part of the document. */
+  body:has(.rc-doc) header, .rc-screen-only { display: none !important; }
+  body:has(.rc-doc) .fixed { display: none !important; }
+  html:has(.rc-doc), body:has(.rc-doc) { background: #fff !important; color: #000 !important; }
+  .rc-doc .hc-card { box-shadow: none; break-inside: auto; border-color: #999; }
+  .rc-doc tr { break-inside: avoid; }
+  .rc-doc thead { display: table-header-group; }
+  .rc-kind.added, .rc-kind.removed { background: none; color: #000; border: 1px solid #666; }
+}
+@page { size: A4; margin: 16mm 14mm 18mm; }
