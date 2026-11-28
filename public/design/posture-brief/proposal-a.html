@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Posture brief</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<style>
+/* Proposal A: the posture brief of one System over a date range. Hero with the period picker, stat cards, then a Controls table
+   (status across the period, Evidence cover, Internal Audit verification), Risks, Compliance Percentage trend and OSCAL Releases.
+   A print button; print styles drop the chrome. */
+.pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.pick label { font-size: .84rem; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.sec table { width: 100%; border-collapse: collapse; }
+.sec th { text-align: left; font-size: .72rem; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 8px 12px; background: var(--raised); border-bottom: 1px solid var(--line-soft); }
+.sec td { padding: 9px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; font-size: .88rem; }
+.sec .tablewrap { overflow-x: auto; }
+.arrow { color: var(--faint); padding: 0 4px; }
+.why { color: var(--muted); font-size: .8rem; }
+.empty { color: var(--faint); padding: 16px 18px; font-size: .88rem; }
+.diff del { background: var(--bad-soft); color: var(--bad); text-decoration: none; padding: 0 3px; border-radius: 4px; }
+.diff ins { background: var(--ok-soft); color: var(--ok); text-decoration: none; padding: 0 3px; border-radius: 4px; }
+.same { text-align: center; }
+.pick input { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: .86rem; background: var(--surface, #fff); color: inherit; }
+.sec ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.spark { color: var(--accent); }
+@media print {
+  #appbar, .pick, .hero .actions, .stats, .kbd { display: none !important; }
+  body { background: #fff; }
+  .app { max-width: none; padding: 0; gap: 12px; }
+  .card, .hero { box-shadow: none; break-inside: avoid; }
+  .sec { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Payroll &middot; Posture brief</p>
+      <h1 id="pageH">Posture brief, 1 Sep to 30 Nov 2026</h1>
+      <p class="lede">Was each Control Fulfilled, and verified, across the period, not just today. Computed from the records when you open it, never stored. &ldquo;Verified&rdquo; means an Internal Audit finding in the period; the System Owner&rsquo;s self-assessment is shown apart and does not count.</p>
+      <div class="pick">
+        <label>From <input type="date" value="2026-09-01"></label>
+        <label>To <input type="date" value="2026-11-30"></label>
+        <button class="btn" type="button">Show brief</button>
+        <button class="btn" type="button" onclick="window.print()">Print / Save as PDF</button>
+      </div>
+      <p class="why" style="margin-top:10px">Status history for this System begins on 14 Oct 2026. A Control that did not change after that date shows no history, not an assumed status.</p>
+    </div>
+  </section>
+
+  <section class="stats" aria-label="Summary">
+    <div class="card stat"><span class="k">Fulfilled throughout</span><span class="v">31</span></div>
+    <div class="card stat warn"><span class="k">Not continuously Fulfilled</span><span class="v">6</span></div>
+    <div class="card stat"><span class="k">History not recorded</span><span class="v">9</span></div>
+    <div class="card stat"><span class="k">Verified by an audit finding</span><span class="v">12</span></div>
+    <div class="card stat warn"><span class="k">Evidence stale for part of it</span><span class="v">4</span></div>
+  </section>
+
+  <section class="card sec" id="controls" aria-labelledby="ctlH">
+    <div class="card-h"><h2 id="ctlH">Controls</h2><p>46 Controls of the System</p></div>
+    <div class="card-b tablewrap"><table>
+      <thead><tr><th>Control</th><th>Status across the period</th><th>Evidence</th><th>Verified</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>A.5.15</b> Access control</td>
+          <td><span class="chip warn">Not continuously Fulfilled: 60 days</span>
+            <ul class="why"><li>Started the period as Fulfilled.</li><li>Fulfilled <span class="arrow">&rarr;</span> In progress, Jon Berg, 10 Oct 2026</li><li>In progress <span class="arrow">&rarr;</span> Fulfilled, Elena Voss, 8 Nov 2026</li></ul></td>
+          <td><span class="chip warn">Stale or missing for 21 days</span>
+            <ul class="why"><li>Access review 2025: collected 3 Mar 2026, expires 3 Sep 2026</li><li>Access review 2026: collected 24 Sep 2026, does not expire</li></ul></td>
+          <td><span class="chip success">Conforming</span> Q4 audit, Ines Aho, 12 Nov 2026
+            <p class="why">Self-assessment (not counted as verified): Yes, last assessed 2 Nov 2026</p></td>
+        </tr>
+        <tr>
+          <td><b>A.8.5</b> Secure authentication</td>
+          <td><span class="chip success">Fulfilled throughout</span><p class="why">Fulfilled for the whole period.</p></td>
+          <td><span class="chip success">Covered the whole period</span><ul class="why"><li>MFA policy: collected 1 Aug 2026, does not expire</li></ul></td>
+          <td><span class="chip warn">Observation</span> Q4 audit, Ines Aho, 12 Nov 2026</td>
+        </tr>
+        <tr>
+          <td><b>A.8.13</b> Information backup</td>
+          <td><span class="chip">History not recorded</span><p class="why">No status history exists for this Control, so its status before today is not known. It is Fulfilled now.</p></td>
+          <td><span class="muted why">No Evidence recorded</span></td>
+          <td><span class="why">No Internal Audit finding in the period</span></td>
+        </tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="card sec" id="risks" aria-labelledby="riskH">
+    <div class="card-h"><h2 id="riskH">Risks</h2><p>Opened in the period, and Risks whose status changed in it</p></div>
+    <div class="card-b tablewrap"><table>
+      <thead><tr><th>Risk</th><th>Opened</th><th>Status changes</th></tr></thead>
+      <tbody>
+        <tr><td>Shared admin account</td><td>20 Oct 2026</td><td class="why">Open <span class="arrow">&rarr;</span> Accepted, Jon Berg, 2 Nov 2026</td></tr>
+        <tr><td>Unpatched build server</td><td class="why">Before the period</td><td class="why">Open <span class="arrow">&rarr;</span> Closed, Elena Voss, 12 Nov 2026</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="card sec" id="trend" aria-labelledby="trH">
+    <div class="card-h"><h2 id="trH">Compliance Percentage</h2><p>From the daily snapshots in the period</p></div>
+    <div class="card-b tablewrap"><table>
+      <thead><tr><th>Framework</th><th>First day</th><th>Last day</th><th>Trend</th></tr></thead>
+      <tbody><tr><td>ISO/IEC 27001:2022</td><td>62.5% (1 Sep 2026)</td><td>78.0% (30 Nov 2026)</td>
+        <td><svg class="spark" width="120" height="28" viewBox="0 0 120 28" role="img" aria-label="Trend"><polyline points="0,20 30,18 60,14 90,9 120,6" fill="none" stroke="currentColor" stroke-width="2"/></svg></td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section class="card sec" id="releases" aria-labelledby="relH">
+    <div class="card-h"><h2 id="relH">OSCAL Releases</h2><p>Cut in the period</p></div>
+    <div class="card-b"><ul class="why">
+      <li><a href="#">Release 2</a>, 4 Nov 2026, By hand <a href="#">What changed</a></li>
+      <li><a href="#">Release 3</a>, 24 Nov 2026, Internal Audit closed (Q4 audit) <a href="#">What changed</a></li>
+    </ul></div>
+  </section>
+  <p class="why same">An invalid period (end before start, in the future, or over five years) shows a message next to the form and no brief. Printing drops the navigation bar and the form.</p>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script>
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'A', siblings: [] },
+  });
+</script>
+</body>
+</html>
