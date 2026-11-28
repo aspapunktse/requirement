@@ -355,6 +355,11 @@ export function FrameworkCoverage({ view }: { view: CoverageView }) {
             <button type="button" className="hc-btn" onClick={exportCsv} disabled={listed.length === 0}>
               Download CSV
             </button>
+            {framework.status === "PUBLISHED" && (
+              <a href={`/api/frameworks/${framework.id}/oscal-catalog`} className="hc-btn" download>
+                Download OSCAL Catalog
+              </a>
+            )}
             {canCurate && (
               <Link href={`/frameworks/${framework.id}/edit`} className="hc-btn">
                 Requirements &amp; Review Group

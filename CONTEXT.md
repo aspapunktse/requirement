@@ -294,6 +294,10 @@ _Avoid_: Remediation plan, action plan
 The Control Library in OSCAL form. Not a second list of controls: it holds the same Controls, under their own codes, and nothing else. Framework Requirements are not in it, so a Requirement no Control covers shows up in the Statement of Applicability, not in an OSCAL Package.
 _Avoid_: Control Catalog, catalogue (the Information Type and Deployment Facet catalogues are unrelated)
 
+**Framework Catalog**:
+The OSCAL Catalog of one Published Framework version (#471): its Requirements as controls under their own codes, its sections as groups, the Framework's name and version in the metadata. Separate from the OSCAL Catalog (the Control Library) and never part of an OSCAL Package. What a Requirement carries follows the Framework's licensing as the product owner decided (2026-11-28): a Paraphrase-only Framework (the default, and any licensed standard such as ISO/IEC 27001) gives codes and titles only, with no text at all; a Quotable one gives full text. The catalog records which level applies. Any signed-in user can download it; a Draft Framework has none. Its document id is stable per Framework version; the root uuid is new for each download.
+_Avoid_: Requirement catalog, standard export
+
 **OSCAL Profile**:
 The selection of Controls from the OSCAL Catalog that apply to one System. Always written with "OSCAL" in front: the System page's **Profile tab** (classification, Information Types, Framework Scope) is a different thing.
 _Avoid_: Profile (alone), baseline
