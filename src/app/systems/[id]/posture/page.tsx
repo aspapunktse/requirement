@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
 import { getVisibleSystem } from "@/lib/system-visibility";
 import { loadPostureBrief, summarizePosture, type PostureControl, type PostureTrend } from "@/lib/posture-brief";
-import { parsePeriod, defaultPeriod } from "@/lib/posture-brief-rules";
+import { parsePeriod, defaultPeriod, UNKNOWN_STATUS } from "@/lib/posture-brief-rules";
 import { humanize } from "@/lib/oscal/release-compare";
 import { TRIGGER_LABEL } from "@/lib/oscal/release-labels";
 import { formatDay } from "../system-page-logic";
@@ -33,30 +33,39 @@ function Sparkline({ trend }: { trend: PostureTrend }) {
 
 function StatusCell({ control }: { control: PostureControl }) {
   const t = control.timeline;
+  const label = (status: string | null) => (status === null ? "not yet assessed" : status === UNKNOWN_STATUS ? "unknown (no Assessment on record)" : humanize(status));
   if (t.kind === "unknown") {
     return (
       <>
         <span className="pb-verdict">History not recorded</span>
-        <p className="muted">No status history exists for this Control, so its status before today is not known. It is {humanize(control.currentStatus)} now.</p>
+        <p className="muted">No status history exists for this Control, so its status before today is not known. {control.currentStatus ? `It is ${humanize(control.currentStatus)} now.` : "It no longer applies to the System."}</p>
       </>
     );
   }
   return (
     <>
-      {t.continuous ? (
+      {control.currentStatus === null && <p className="muted">No longer applies to the System: its Assessment was removed, and the history is kept.</p>}
+      {t.gaps.length > 0 ? (
+        <span className="pb-verdict">Status unknown for {t.unknownDays} days</span>
+      ) : t.continuous ? (
         <span className="pb-verdict ok">Fulfilled throughout</span>
       ) : t.fulfilledDays === 0 && t.changes.length === 0 ? (
         <span className="pb-verdict bad">Not fulfilled ({t.startStatus ? humanize(t.startStatus) : "no Assessment"})</span>
       ) : (
         <span className="pb-verdict warn">Not continuously Fulfilled: {t.fulfilledDays} days</span>
       )}
-      {t.changes.length === 0 ? (
+      {t.changes.length === 0 && t.gaps.length === 0 ? (
         <p className="muted">
           {t.startStatus ? `${humanize(t.startStatus)} for the whole period.` : "No change recorded in the period."}
         </p>
       ) : (
         <ul className="pb-lines muted-lines">
-          <li>Started the period as {t.startStatus ? humanize(t.startStatus) : "not yet assessed"}.</li>
+          <li>Started the period as {label(t.startStatus)}.</li>
+          {t.gaps.map((g, i) => (
+            <li key={`gap-${i}`}>
+              Status unknown from {day(g.from)} to {day(g.to)}: the Assessment was removed and not yet recreated, and removal is not recorded.
+            </li>
+          ))}
           {t.changes.map((c, i) => (
             <li key={i}>
               {c.from ? `${humanize(c.from)} → ${humanize(c.to)}` : `Created as ${humanize(c.to)}`}, {c.by ?? "by the system"}, {day(c.at)}

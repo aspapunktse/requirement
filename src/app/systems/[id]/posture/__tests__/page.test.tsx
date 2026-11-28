@@ -58,6 +58,8 @@ describe("the posture brief page (#468)", () => {
             endStatus: "FULFILLED",
             continuous: false,
             fulfilledDays: 12,
+            gaps: [],
+            unknownDays: 0,
             changes: [
               { at: d("2026-11-10"), from: "FULFILLED", to: "IN_PROGRESS", by: "Bo Berg" },
               { at: d("2026-11-18"), from: "IN_PROGRESS", to: "FULFILLED", by: "Ann Ek" },
@@ -82,6 +84,30 @@ describe("the posture brief page (#468)", () => {
     expect(screen.getByText(/so its status before today is not known/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Release 2" })).toHaveAttribute("href", "/systems/s1/oscal-releases/2");
     expect(screen.getByRole("button", { name: "Print / Save as PDF" })).toBeInTheDocument();
+  });
+
+  it("shows a removed Assessment's gap and that the Control no longer applies", async () => {
+    getActingUser.mockResolvedValue({ id: "u1", role: "ADMIN" });
+    getVisibleSystem.mockResolvedValue({ id: "s1", name: "Payroll" });
+    loadPostureBrief.mockResolvedValue({
+      ...base,
+      controls: [
+        {
+          controlId: "c3",
+          code: "A.3",
+          title: "Old",
+          currentStatus: null,
+          timeline: { kind: "known", startStatus: "UNKNOWN", endStatus: "UNKNOWN", continuous: false, fulfilledDays: 0, changes: [], gaps: [{ from: d("2026-11-01"), to: d("2026-11-21") }], unknownDays: 20 },
+          evidence: { coverage: { state: "none", uncoveredDays: 20, gaps: [] }, items: [], validityMonths: null },
+          findings: [],
+          selfAssessment: null,
+        },
+      ],
+    });
+    await run();
+    expect(screen.getByText("Status unknown for 20 days")).toBeInTheDocument();
+    expect(screen.getByText(/No longer applies to the System/)).toBeInTheDocument();
+    expect(screen.getByText(/Status unknown from 1 Nov 2026/)).toBeInTheDocument();
   });
 
   it("says so when the System has no status history, and when there are no risks, trends or releases", async () => {

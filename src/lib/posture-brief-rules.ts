@@ -59,57 +59,104 @@ export function parsePeriod(rawFrom: string | undefined, rawTo: string | undefin
 // ---------------------------------------------------------------------------------------------------------------------------
 // Status over the period
 
-/** One row of a Control Assessment's status history (ADR 0019). `by` is null when the app did not record a person. */
-export type HistoryRow = { changedAt: Date; fromStatus: string | null; toStatus: string; by: string | null };
+/**
+ * One row of a Control Assessment's status history (ADR 0019). `by` is null when the app did not record a person. `subjectId` is
+ * the Assessment's id: an Assessment deleted when its Control stops applying and recreated later has a new id, and each id is a
+ * separate lifetime.
+ */
+export type HistoryRow = { subjectId: string; changedAt: Date; fromStatus: string | null; toStatus: string; by: string | null };
 
 export type StatusChangeLine = { at: Date; from: string | null; to: string; by: string | null };
+
+/** The status of a stretch in which nothing can be established: see `controlTimeline`. */
+export const UNKNOWN_STATUS = "UNKNOWN";
 
 export type ControlTimeline =
   /** No history row exists for this Control: the status before today is unknown (history started with #456, and seeded rows record none). */
   | { kind: "unknown" }
   | {
       kind: "known";
-      /** The stored status when the period began; null when the Assessment did not exist yet (it was created inside the period). */
+      /** The stored status when the period began; null when there was no Assessment yet; `UNKNOWN_STATUS` inside a gap. */
       startStatus: string | null;
-      /** The stored status when the period ended. */
-      endStatus: string;
+      /** The stored status when the period ended (`UNKNOWN_STATUS` inside a gap). */
+      endStatus: string | null;
       /** The changes inside the period, oldest first, with their authors. */
       changes: StatusChangeLine[];
       /** Whole days of the period spent Fulfilled (rounded). */
       fulfilledDays: number;
-      /** Fulfilled from the first moment to the last, with no change in between. */
+      /** Stretches of the period whose status cannot be established (an Assessment was deleted and the next one not yet created). */
+      gaps: { from: Date; to: Date }[];
+      /** Whole days of the period inside such gaps (rounded). */
+      unknownDays: number;
+      /** Fulfilled from the first moment to the last, with no change and no gap in between. */
       continuous: boolean;
     };
 
 /**
- * What the Control's status was across `period`, from its history `rows` (every row up to the period's end, any order). The
- * status at the start is the last row before it, or, when the first row is inside the period, that row's `fromStatus`. Only the
- * stored Assessment status is in the history: a status a Control takes from the Organization or a Provider is not.
+ * What the Control's status was across `period`, from its history `rows` (every row up to the period's end, any order).
+ * `currentSubjectId` is the id of the Control's Assessment today, or null when it has none.
+ *
+ * Each Assessment id is a lifetime. A deletion is not recorded (ADR 0019), so after the last row of a lifetime whose Assessment no
+ * longer exists, the status cannot be established until the next lifetime's creation row (or ever): that stretch is a gap, never
+ * the old status carried forward. The status at the start is the last event before it, or, when the first row is inside the
+ * period, that row's `fromStatus`. Only the stored Assessment status is in the history: a status a Control takes from the
+ * Organization or a Provider is not.
  */
-export function controlTimeline(rows: HistoryRow[], period: Pick<Period, "start" | "end">): ControlTimeline {
-  if (rows.length === 0) return { kind: "unknown" };
-  const sorted = [...rows].sort((a, b) => a.changedAt.getTime() - b.changedAt.getTime());
-  const before = sorted.filter((r) => r.changedAt.getTime() < period.start.getTime());
-  const inside = sorted.filter((r) => r.changedAt.getTime() >= period.start.getTime() && r.changedAt.getTime() < period.end.getTime());
-  if (before.length === 0 && inside.length === 0) return { kind: "unknown" };
-  const startStatus = before.length > 0 ? before[before.length - 1].toStatus : inside[0].fromStatus;
-  const endStatus = inside.length > 0 ? inside[inside.length - 1].toStatus : startStatus!;
+export function controlTimeline(rows: HistoryRow[], period: Pick<Period, "start" | "end">, currentSubjectId: string | null = null): ControlTimeline {
+  const start = period.start.getTime();
+  const end = period.end.getTime();
+  const sorted = rows.filter((r) => r.changedAt.getTime() < end).sort((a, b) => a.changedAt.getTime() - b.changedAt.getTime());
+  if (sorted.length === 0) return { kind: "unknown" };
+
+  // Events: from `at` on, the status is `status`. A row sets its to status; a dead lifetime's last row is followed by a gap.
+  const events: { at: number; status: string }[] = sorted.map((r) => ({ at: r.changedAt.getTime(), status: r.toStatus }));
+  const lastOf = new Map<string, HistoryRow>();
+  for (const r of sorted) lastOf.set(r.subjectId, r);
+  for (const [subjectId, last] of lastOf) if (subjectId !== currentSubjectId) events.push({ at: last.changedAt.getTime() + 1, status: UNKNOWN_STATUS });
+  events.sort((a, b) => a.at - b.at);
+
+  // A creation row means there was no Assessment before it; a first row with a from status means the earlier status is known.
+  const initial: string | null = sorted[0].fromStatus;
+  const statusAt = (t: number): string | null => {
+    let status = initial;
+    for (const e of events) {
+      if (e.at > t) break;
+      status = e.status;
+    }
+    return status;
+  };
+  const startStatus = statusAt(start - 1);
+  const endStatus = statusAt(end - 1);
+
   let fulfilledMs = 0;
-  let cursor = period.start.getTime();
+  let unknownMs = 0;
+  const gaps: { from: Date; to: Date }[] = [];
+  let cursor = start;
   let status = startStatus;
-  for (const row of inside) {
-    if (status === "FULFILLED") fulfilledMs += row.changedAt.getTime() - cursor;
-    cursor = row.changedAt.getTime();
-    status = row.toStatus;
+  const close = (until: number) => {
+    if (status === "FULFILLED") fulfilledMs += until - cursor;
+    if (status === UNKNOWN_STATUS && until > cursor) {
+      unknownMs += until - cursor;
+      gaps.push({ from: new Date(cursor), to: new Date(until) });
+    }
+  };
+  for (const e of events.filter((x) => x.at >= start && x.at < end)) {
+    close(e.at);
+    cursor = e.at;
+    status = e.status;
   }
-  if (status === "FULFILLED") fulfilledMs += period.end.getTime() - cursor;
+  close(end);
+
+  const inside = sorted.filter((r) => r.changedAt.getTime() >= start);
   return {
     kind: "known",
     startStatus,
     endStatus,
     changes: inside.map((r) => ({ at: r.changedAt, from: r.fromStatus, to: r.toStatus, by: r.by })),
     fulfilledDays: Math.round(fulfilledMs / DAY_MS),
-    continuous: startStatus === "FULFILLED" && inside.length === 0,
+    gaps,
+    unknownDays: Math.round(unknownMs / DAY_MS),
+    continuous: startStatus === "FULFILLED" && inside.length === 0 && gaps.length === 0,
   };
 }
 

@@ -3,7 +3,7 @@ import { controlTimeline, evidenceCoverage, parsePeriod, type HistoryRow } from 
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
 const period = { start: d("2026-11-01"), end: d("2026-12-01") }; // November, 30 days
-const row = (at: string, from: string | null, to: string, by: string | null = "Elena"): HistoryRow => ({ changedAt: d(at), fromStatus: from, toStatus: to, by });
+const row = (at: string, from: string | null, to: string, by: string | null = "Elena", subjectId = "a"): HistoryRow => ({ subjectId, changedAt: d(at), fromStatus: from, toStatus: to, by });
 
 describe("parsePeriod (#468)", () => {
   const now = new Date("2026-11-28T12:00:00.000Z");
@@ -30,14 +30,14 @@ describe("parsePeriod (#468)", () => {
 
 describe("controlTimeline (#468)", () => {
   it("is unknown without history", () => {
-    expect(controlTimeline([], period)).toEqual({ kind: "unknown" });
+    expect(controlTimeline([], period, "a")).toEqual({ kind: "unknown" });
   });
   it("is continuous when Fulfilled before the period and unchanged in it", () => {
-    const t = controlTimeline([row("2026-09-01", "IN_PROGRESS", "FULFILLED")], period);
+    const t = controlTimeline([row("2026-09-01", "IN_PROGRESS", "FULFILLED")], period, "a");
     expect(t).toMatchObject({ kind: "known", continuous: true, startStatus: "FULFILLED", fulfilledDays: 30, changes: [] });
   });
   it("reports Fulfilled -> In Progress -> Fulfilled as not continuous, with both changes and authors", () => {
-    const t = controlTimeline([row("2026-09-01", null, "FULFILLED", "Ann"), row("2026-11-10", "FULFILLED", "IN_PROGRESS", "Bo"), row("2026-11-20", "IN_PROGRESS", "FULFILLED", "Cy")], period);
+    const t = controlTimeline([row("2026-09-01", null, "FULFILLED", "Ann"), row("2026-11-10", "FULFILLED", "IN_PROGRESS", "Bo"), row("2026-11-20", "IN_PROGRESS", "FULFILLED", "Cy")], period, "a");
     expect(t).toMatchObject({ kind: "known", continuous: false, startStatus: "FULFILLED", endStatus: "FULFILLED", fulfilledDays: 20 });
     expect(t.kind === "known" && t.changes.map((c) => [c.from, c.to, c.by])).toEqual([
       ["FULFILLED", "IN_PROGRESS", "Bo"],
@@ -45,15 +45,27 @@ describe("controlTimeline (#468)", () => {
     ]);
   });
   it("takes the status at the start from the first in-period row's from status", () => {
-    const t = controlTimeline([row("2026-11-10", "IN_PROGRESS", "FULFILLED")], period);
+    const t = controlTimeline([row("2026-11-10", "IN_PROGRESS", "FULFILLED")], period, "a");
     expect(t).toMatchObject({ startStatus: "IN_PROGRESS", continuous: false, fulfilledDays: 21 });
   });
   it("marks a creation inside the period as no Assessment at the start", () => {
-    const t = controlTimeline([row("2026-11-10", null, "FULFILLED")], period);
+    const t = controlTimeline([row("2026-11-10", null, "FULFILLED")], period, "a");
     expect(t).toMatchObject({ startStatus: null, continuous: false });
   });
   it("is unknown when the only rows come after the period", () => {
-    expect(controlTimeline([row("2026-12-05", "FULFILLED", "IN_PROGRESS")], period)).toEqual({ kind: "unknown" });
+    expect(controlTimeline([row("2026-12-05", "FULFILLED", "IN_PROGRESS")], period, "a")).toEqual({ kind: "unknown" });
+  });
+  it("marks the stretch after a removed Assessment as a gap until the next one is created, never carrying the old status forward", () => {
+    const rows = [row("2026-09-01", null, "FULFILLED", "Ann", "old"), row("2026-12-05", null, "NOT_STARTED", "Bo", "new")];
+    const t = controlTimeline(rows, period, "new");
+    expect(t).toMatchObject({ kind: "known", continuous: false, startStatus: "UNKNOWN", endStatus: "UNKNOWN", fulfilledDays: 0, unknownDays: 30, changes: [] });
+    // The December brief sees the new lifetime start, with the gap before it.
+    const dec = controlTimeline(rows, { start: d("2026-12-01"), end: d("2027-01-01") }, "new");
+    expect(dec).toMatchObject({ startStatus: "UNKNOWN", endStatus: "NOT_STARTED", unknownDays: 4 });
+  });
+  it("is a gap for the rest of the period when the Assessment is gone and not recreated", () => {
+    const t = controlTimeline([row("2026-11-10", null, "FULFILLED", "Ann", "old")], period, null);
+    expect(t).toMatchObject({ continuous: false, startStatus: null, endStatus: "UNKNOWN", fulfilledDays: 0, unknownDays: 21 });
   });
 });
 

@@ -27,8 +27,8 @@ export type PostureControl = {
   controlId: string;
   code: string;
   title: string;
-  /** The Assessment's stored status now. */
-  currentStatus: string;
+    /** The Assessment's stored status now; null when the Control no longer applies to the System (its Assessment was removed). */
+  currentStatus: string | null;
   timeline: ControlTimeline;
   evidence: { coverage: EvidenceCoverage; items: EvidenceLine[]; validityMonths: number | null };
   /** Internal Audit findings on this Control in the period, oldest first. A finding of any outcome is a verification. */
@@ -67,6 +67,7 @@ export async function loadPostureBrief(system: { id: string; name: string }, per
     const assessments = await tx.controlAssessment.findMany({
       where: { systemId },
       select: {
+        id: true,
         controlId: true,
         status: true,
         selfAssessmentAnswer: true,
@@ -77,7 +78,7 @@ export async function loadPostureBrief(system: { id: string; name: string }, per
     });
     const history = await tx.statusChange.findMany({
       where: { systemId, subjectType: "CONTROL_ASSESSMENT", changedAt: { lt: end } },
-      select: { controlId: true, fromStatus: true, toStatus: true, changedAt: true, actor: { select: { name: true } } },
+      select: { subjectId: true, controlId: true, fromStatus: true, toStatus: true, changedAt: true, actor: { select: { name: true } } },
       orderBy: [{ changedAt: "asc" }, { id: "asc" }],
     });
     const evaluations = await tx.checkUpEvaluation.findMany({
@@ -114,31 +115,56 @@ export async function loadPostureBrief(system: { id: string; name: string }, per
     const rowsByControl = new Map<string, typeof history>();
     for (const h of history) if (h.controlId) rowsByControl.set(h.controlId, [...(rowsByControl.get(h.controlId) ?? []), h]);
 
-    const controls: PostureControl[] = assessments
-      .map((a): PostureControl => {
-        const items: EvidenceLine[] = a.evidenceItems.map((e) => ({
-          id: e.id,
-          title: e.title || e.systemDocument?.documentRequirement.name || e.url || (e.kind === "DOCUMENT" ? "Document" : "Link"),
-          collectedAt: e.collectedAt,
-          expiresAt: effectiveExpiry(e, a.control.evidenceValidityMonths),
-        }));
-        return {
-          controlId: a.controlId,
-          code: a.control.code,
-          title: a.control.title,
-          currentStatus: a.status,
-          timeline: controlTimeline(
-            (rowsByControl.get(a.controlId) ?? []).map((h) => ({ changedAt: h.changedAt, fromStatus: h.fromStatus, toStatus: h.toStatus, by: h.actor?.name ?? null })),
-            period,
-          ),
-          evidence: { coverage: evidenceCoverage(items, period), items: items.sort((x, y) => x.collectedAt.getTime() - y.collectedAt.getTime()), validityMonths: a.control.evidenceValidityMonths },
-          findings: evaluations
-            .filter((e) => e.checkUp.controlId === a.controlId)
-            .map((e) => ({ outcome: e.outcome, comment: e.comment, evaluatedAt: e.evaluatedAt, evaluatedBy: e.evaluatedBy.name, auditId: e.checkUp.internalAudit.id, auditTitle: e.checkUp.internalAudit.title })),
-          selfAssessment: a.selfAssessmentAnswer ? { answer: a.selfAssessmentAnswer, assessedAt: a.assessedAt } : null,
-        };
-      })
-      .sort((x, y) => x.code.localeCompare(y.code, undefined, { numeric: true }));
+    const toLine = (a: (typeof assessments)[number]) => ({
+      items: a.evidenceItems.map((e): EvidenceLine => ({
+        id: e.id,
+        title: e.title || e.systemDocument?.documentRequirement.name || e.url || (e.kind === "DOCUMENT" ? "Document" : "Link"),
+        collectedAt: e.collectedAt,
+        expiresAt: effectiveExpiry(e, a.control.evidenceValidityMonths),
+      })),
+    });
+    const findingsOf = (controlId: string): FindingLine[] =>
+      evaluations
+        .filter((e) => e.checkUp.controlId === controlId)
+        .map((e) => ({ outcome: e.outcome, comment: e.comment, evaluatedAt: e.evaluatedAt, evaluatedBy: e.evaluatedBy.name, auditId: e.checkUp.internalAudit.id, auditTitle: e.checkUp.internalAudit.title }));
+    const timelineOf = (controlId: string, currentId: string | null) =>
+      controlTimeline(
+        (rowsByControl.get(controlId) ?? []).map((h) => ({ subjectId: h.subjectId, changedAt: h.changedAt, fromStatus: h.fromStatus, toStatus: h.toStatus, by: h.actor?.name ?? null })),
+        period,
+        currentId,
+      );
+
+    const current = assessments.map((a): PostureControl => {
+      const { items } = toLine(a);
+      return {
+        controlId: a.controlId,
+        code: a.control.code,
+        title: a.control.title,
+        currentStatus: a.status,
+        timeline: timelineOf(a.controlId, a.id),
+        evidence: { coverage: evidenceCoverage(items, period), items: items.sort((x, y) => x.collectedAt.getTime() - y.collectedAt.getTime()), validityMonths: a.control.evidenceValidityMonths },
+        findings: findingsOf(a.controlId),
+        selfAssessment: a.selfAssessmentAnswer ? { answer: a.selfAssessmentAnswer, assessedAt: a.assessedAt } : null,
+      };
+    });
+    // A Control whose Assessment was removed (it stopped applying) keeps its history (ADR 0019) and its Check-up findings, so it
+    // stays in the brief, with no current status and no Evidence (that went with the Assessment).
+    const presentIds = new Set(assessments.map((a) => a.controlId));
+    const removedIds = [...new Set([...rowsByControl.keys(), ...evaluations.map((e) => e.checkUp.controlId)])].filter((id) => !presentIds.has(id));
+    const removedControls = removedIds.length > 0 ? await tx.control.findMany({ where: { id: { in: removedIds } }, select: { id: true, code: true, title: true } }) : [];
+    const removed = removedControls.map(
+      (c): PostureControl => ({
+        controlId: c.id,
+        code: c.code,
+        title: c.title,
+        currentStatus: null,
+        timeline: timelineOf(c.id, null),
+        evidence: { coverage: evidenceCoverage([], period), items: [], validityMonths: null },
+        findings: findingsOf(c.id),
+        selfAssessment: null,
+      }),
+    );
+    const controls = [...current, ...removed].sort((x, y) => x.code.localeCompare(y.code, undefined, { numeric: true }));
 
     const riskLine = (riskId: string, title: string, openedAt: Date | null): PostureRisk => ({
       riskId,
@@ -169,14 +195,14 @@ export async function loadPostureBrief(system: { id: string; name: string }, per
   }, READ_SNAPSHOT);
 }
 
-/** The headline counts of a brief. A Control with an unknown past is counted apart, never as Fulfilled or not. */
+/** The headline counts of a brief. A Control with an unknown past, or a gap in it, is counted apart, never as Fulfilled or not. */
 export function summarizePosture(controls: PostureControl[]) {
   const known = controls.filter((c) => c.timeline.kind === "known");
   return {
     total: controls.length,
     continuous: known.filter((c) => c.timeline.kind === "known" && c.timeline.continuous).length,
-    changedOrNot: known.filter((c) => c.timeline.kind === "known" && !c.timeline.continuous).length,
-    unknown: controls.length - known.length,
+    changedOrNot: known.filter((c) => c.timeline.kind === "known" && !c.timeline.continuous && c.timeline.gaps.length === 0).length,
+    unknown: controls.length - known.length + known.filter((c) => c.timeline.kind === "known" && c.timeline.gaps.length > 0).length,
     verified: controls.filter((c) => c.findings.length > 0).length,
     staleEvidence: controls.filter((c) => c.evidence.coverage.state === "partial" || (c.evidence.coverage.state === "none" && c.evidence.items.length > 0)).length,
   };
