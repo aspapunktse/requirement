@@ -47,6 +47,8 @@ export function AuditHero({
           <StatusChip tone={audit.status === "LAUNCHED" && due.urgency === "late" ? "danger" : "neutral"}>
             {audit.status === "LAUNCHED" && due.text ? `${due.text} · ${audit.dueDate}` : `Due ${audit.dueDate}`}
           </StatusChip>
+          {audit.recurring && <StatusChip tone="accent">Recurring · {audit.recurring.period}</StatusChip>}
+          {audit.recurring?.earlierRunOpen && <StatusChip tone="warn">Earlier run still open</StatusChip>}
           <span className="ad-line">
             {line}. Created by {audit.createdBy.name}.
           </span>

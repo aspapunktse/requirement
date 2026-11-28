@@ -9,12 +9,16 @@ const record = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/stat-snapshots", () => ({ recordStatSnapshots: record }));
 const recordCompliance = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/compliance-snapshots", () => ({ recordComplianceSnapshots: recordCompliance }));
+// Likewise the Recurring Internal Audit runs (#475), which `src/app/api/recurring-internal-audits/__tests__` drives against the database.
+const recordRuns = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/recurring-audits", () => ({ createDueRecurringRuns: recordRuns }));
 
 import { GET } from "../route";
 
 const call = (authorization?: string) =>
   GET(new NextRequest("http://localhost/api/cron/stat-snapshots", { headers: authorization ? { authorization } : {} }));
 const original = process.env.CRON_SECRET;
+const runsSummary = { templates: 2, created: 1, existing: 1, skipped: 0, failed: 0 };
 const complianceRun = { day: "2026-10-24", systemRows: 3, boundaryRows: 1, thinned: 0, failed: false };
 
 beforeEach(() => {
@@ -23,6 +27,8 @@ beforeEach(() => {
   record.mockResolvedValue({ day: "2026-10-24", users: 2, recorded: 5, failedUsers: 0 });
   recordCompliance.mockReset();
   recordCompliance.mockResolvedValue(complianceRun);
+  recordRuns.mockReset();
+  recordRuns.mockResolvedValue(runsSummary);
 });
 
 afterEach(() => {
@@ -35,6 +41,7 @@ describe("GET /api/cron/stat-snapshots (#227)", () => {
     expect((await call()).status).toBe(401);
     expect(record).not.toHaveBeenCalled();
     expect(recordCompliance).not.toHaveBeenCalled();
+    expect(recordRuns).not.toHaveBeenCalled();
   });
 
   it("refuses a wrong secret and does not run the job", async () => {
@@ -54,7 +61,7 @@ describe("GET /api/cron/stat-snapshots (#227)", () => {
   it("runs the job once with the right secret and returns its summary", async () => {
     const response = await call("Bearer test-cron-secret");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ day: "2026-10-24", users: 2, recorded: 5, failedUsers: 0, compliance: complianceRun });
+    expect(await response.json()).toEqual({ day: "2026-10-24", users: 2, recorded: 5, failedUsers: 0, compliance: complianceRun, recurringAudits: runsSummary });
     expect(record).toHaveBeenCalledTimes(1);
   });
 
@@ -79,5 +86,27 @@ describe("GET /api/cron/stat-snapshots (#227)", () => {
     expect(response.status).toBe(500);
     expect(recordCompliance).toHaveBeenCalledTimes(1);
     expect((await response.json()).compliance).toEqual(complianceRun);
+  });
+
+  it("makes the Recurring Internal Audit runs after a valid request, and answers 500 when a template failed or the job threw (#475)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await call("Bearer test-cron-secret")).status).toBe(200);
+    expect(recordRuns).toHaveBeenCalledTimes(1);
+
+    recordRuns.mockResolvedValue({ ...runsSummary, failed: 1 });
+    expect((await call("Bearer test-cron-secret")).status).toBe(500);
+
+    // The runs failing never stops the snapshots: both ran.
+    recordRuns.mockRejectedValue(new Error("boom"));
+    const response = await call("Bearer test-cron-secret");
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ recurringAudits: { error: expect.any(String) }, compliance: complianceRun });
+  });
+
+  it("still makes the runs when the User snapshots throw (#475)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    record.mockRejectedValue(new Error("boom"));
+    expect((await call("Bearer test-cron-secret")).status).toBe(500);
+    expect(recordRuns).toHaveBeenCalledTimes(1);
   });
 });

@@ -5,7 +5,7 @@
  * Mapping (product owner decisions on #454 are final; ADR 0017 for identifiers, every uuid is `oscalUuid(<record>, <ids>)`):
  * - Assessment Plan: `import-ssp` is `ssp.json` (the SSP of the same package); `reviewed-controls` are the Controls the audit
  *   made a Check-up for on this System; `assessment-subjects` is the System's component; one task runs from the launch date to
- *   the due date; each Check-up's questions are the steps of one activity.
+ *   the due date (a run of a Recurring Internal Audit, #475, carries `timing.at-frequency` instead); each Check-up's questions are the steps of one activity.
  * - Assessment Results, result 1 (the audit): `start` = launch date, `end` = close date. A Check-up response is an observation
  *   (INTERVIEW, plus EXAMINE when it links evidence; origin = the responder). An evaluation is a finding on `<control>_smt`:
  *   Conforming is satisfied; Observation is satisfied plus an observation describing the weakness, linked from the finding;
@@ -18,9 +18,10 @@
  *   and time on every edit, so the answers are as recorded when the document was made (not when they were given), they are
  *   credited to the System's owner by role, and `collected` is the time of the export.
  */
-import type { CheckUpAnswer, CheckUpOutcome, RiskSeverity, RiskSource, RiskStatus } from "@prisma/client";
+import type { AuditFrequency, CheckUpAnswer, CheckUpOutcome, RiskSeverity, RiskSource, RiskStatus } from "@prisma/client";
 import { controlId, OSCAL_APP_NS, oscalUuid, type DocumentKind } from "@/lib/oscal/ids";
 import { oscalRiskStatus } from "@/lib/oscal/risk-status";
+import { oscalAtFrequency } from "@/lib/recurring-audit-rules";
 
 type Json = Record<string, unknown>;
 export type AuditPerson = { id: string; name: string; roles: { id: string; title: string }[] };
@@ -65,6 +66,8 @@ export type OscalAuditSnapshot = {
   dueDate: Date;
   launchedAt: Date;
   closedAt: Date;
+  /** Set when the audit is a run of a Recurring Internal Audit (#475): its frequency as it was when the run was made, and the first day of its period. */
+  recurrence: { frequency: AuditFrequency; periodStart: Date } | null;
   /** The audit's Check-ups on this System (never an Organization-level one). */
   checkUps: OscalAuditCheckUp[];
   /** The Risks the audit's Check-ups opened, and every Risk linked to one of the System's Control Assessments (the Waived Control's candidates). */
@@ -154,8 +157,15 @@ export function buildAssessmentDocuments(ctx: AssessmentContext) {
           type: "action",
           title: audit.title,
           description: audit.scopeDescription.trim() || `Internal Audit "${audit.title}" of ${system.name}.`,
-          props: [prop("internal-audit-due-date", audit.dueDate.toISOString().slice(0, 10))],
-          timing: { "within-date-range": { start: audit.launchedAt.toISOString(), end: dueEnd.toISOString() } },
+          props: [
+            prop("internal-audit-due-date", audit.dueDate.toISOString().slice(0, 10)),
+            ...(audit.recurrence ? [prop("recurring-period-start", audit.recurrence.periodStart.toISOString().slice(0, 10))] : []),
+          ],
+          // A run of a Recurring Internal Audit (#475) is timed by its frequency (continuous assessment); an ad-hoc audit by its dates.
+          // OSCAL allows one timing form per task, so the run's own window is its due date prop and the launch date in the results.
+          timing: audit.recurrence
+            ? { "at-frequency": oscalAtFrequency(audit.recurrence.frequency) }
+            : { "within-date-range": { start: audit.launchedAt.toISOString(), end: dueEnd.toISOString() } },
           "associated-activities": activities.map((a) => ({ "activity-uuid": a.uuid, subjects: [{ type: "component", "include-subjects": [subjectRef] }] })),
         },
       ],

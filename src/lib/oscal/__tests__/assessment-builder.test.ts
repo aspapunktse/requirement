@@ -14,6 +14,7 @@ function context(selfControlId: string): AssessmentContext {
       dueDate: date("2026-11-30T00:00:00Z"),
       launchedAt: date("2026-11-01T00:00:00Z"),
       closedAt: date("2026-11-20T00:00:00Z"),
+      recurrence: null,
       checkUps: [],
       risks: [],
       selfAssessments: [{ assessmentId: "ca1", controlId: selfControlId, answer: "YES", question: "Is it in place?" }],

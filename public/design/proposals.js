@@ -3,6 +3,21 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "recurring-audits",
+    name: "Recurring Internal Audits",
+    added: "2026-11-28",
+    question: "How should the Internal Auditor set up an audit that repeats every month, quarter, half-year or year, with a System filter checked again at each run, and see at a glance which earlier runs are still open?",
+    proposals: [
+      {
+        id: "recurring-audits-a",
+        label: "A",
+        title: "Template list with editor",
+        href: "/design/recurring-audits/proposal-a.html",
+        summary: "A list of templates with frequency, current period and a flag for runs still open, and an editor beside it: frequency, due rule, the System filter with a preview of matches, Controls and their questions, and a pause switch. The schedule makes a draft each period; the Internal Auditor launches it.",
+      },
+    ],
+  },
+  {
     id: "posture-brief",
     name: "Posture brief",
     added: "2026-11-28",
