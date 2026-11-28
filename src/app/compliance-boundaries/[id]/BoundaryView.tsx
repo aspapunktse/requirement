@@ -9,6 +9,8 @@ import type { BoundaryStatement } from "@/lib/boundary-statement-rules";
 import { ExportLinks, StatementPanel } from "./StatementPanel";
 import { PerimeterDiagram } from "./PerimeterDiagram";
 import type { BoundaryPerimeter } from "@/lib/boundary-perimeter-rules";
+import { ComplianceTrend } from "@/components/ComplianceTrend";
+import type { ComplianceTrendPoint } from "@/lib/compliance-snapshots";
 import { memberPosition, MEMBER_STATE_LABEL, type BoundaryDetail, type BoundaryFrameworkCompliance, type JoinPreview, type MemberState, type PreparedCandidate } from "@/lib/compliance-boundary";
 
 type Candidate = { id: string; name: string; state: MemberState };
@@ -21,6 +23,7 @@ type Candidate = { id: string; name: string; state: MemberState };
 export function BoundaryView({
   boundary,
   compliance,
+  trends = {},
   statement,
   linkableSystemIds,
   candidates,
@@ -31,6 +34,8 @@ export function BoundaryView({
 }: {
   boundary: BoundaryDetail;
   compliance: BoundaryFrameworkCompliance[];
+  /** The daily compliance snapshots per Framework id (#466). */
+  trends?: Record<string, ComplianceTrendPoint[]>;
   statement: BoundaryStatement;
   linkableSystemIds: string[];
   candidates: Candidate[];
@@ -324,6 +329,7 @@ export function BoundaryView({
                           {figures.met} of {figures.applicable} Requirements Met
                         </span>
                       )}
+                      <ComplianceTrend points={trends[framework.id] ?? []} label={`${frameworkLabel(framework)} Compliance Percentage`} />
                     </li>
                   );
                 })}
