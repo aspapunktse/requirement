@@ -13,6 +13,7 @@ import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { logChangeEvent } from "@/lib/change-events";
 import { unzipSync } from "fflate";
 import { buildOscalPackage, loadOscalSnapshot, PACKAGE_FILES, type OscalSnapshot } from "@/lib/oscal/package-builder";
+import { isProviderComponentDefinitionFile } from "@/lib/oscal/ids";
 import { jsonBytes, packageFileBytes, zipFiles } from "@/lib/oscal/package-zip";
 
 export const MANIFEST_FILE = "manifest.json";
@@ -153,12 +154,12 @@ export function listOscalReleases(systemId: string): Promise<OscalReleaseSummary
   return prisma.oscalRelease.findMany({ where: { systemId }, select: SELECT_SUMMARY, orderBy: { number: "desc" } });
 }
 
-/** The files a release's zip can serve one by one: the package documents and the manifest. Nothing else is ever looked up by name. */
+/** The fixed files a release's zip can serve one by one: the package documents and the manifest. A Provider's Component Definition has a name of its own (`isProviderComponentDefinitionFile`). Nothing else is ever looked up by name. */
 export const RELEASE_DOCUMENT_NAMES: readonly string[] = [...Object.values(PACKAGE_FILES), MANIFEST_FILE];
 
 /** One file of a stored release's zip, byte for byte, or null when `name` is not an allowed document name or the zip doesn't hold it (a release has no Assessment Plan before a closed audit, no POA&M without a Risk). */
 export function releaseDocument(zip: Uint8Array, name: string): Uint8Array | null {
-  if (!RELEASE_DOCUMENT_NAMES.includes(name)) return null;
+  if (!RELEASE_DOCUMENT_NAMES.includes(name) && !isProviderComponentDefinitionFile(name)) return null;
   const files = unzipSync(zip, { filter: (file) => file.name === name });
   return files[name] ?? null;
 }

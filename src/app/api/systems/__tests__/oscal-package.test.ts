@@ -118,7 +118,7 @@ describe("GET OSCAL Package (#442)", { timeout: 90_000 }, () => {
       expect(response.status, who).toBe(200);
       expect(response.headers.get("content-type")).toBe("application/zip");
       expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="oscal-package-Test-442-oscal-draft-[\w-]+-\d{4}-\d{2}-\d{2}\.zip"$/);
-      expect((await unzip(response)).names).toEqual(["catalog.json", "profile.json", "ssp.json"]);
+      expect((await unzip(response)).names).toEqual(["catalog.json", "component-definition-organization.json", "profile.json", "ssp.json"]);
     }
   });
 

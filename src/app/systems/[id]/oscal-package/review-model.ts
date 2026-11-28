@@ -14,6 +14,8 @@ type ByComponent = {
   props?: Prop[];
   "implementation-status"?: { state: string };
   remarks?: string;
+  inherited?: { "provided-uuid": string }[];
+  satisfied?: { "responsibility-uuid": string }[];
 };
 
 export type ReviewEntry = {
@@ -24,8 +26,9 @@ export type ReviewEntry = {
   implementationStatus: string | null;
   /** The app's Control Assessment status (an app prop), or null when absent. */
   appStatus: string | null;
-  /** The System's customer half of a Shared Offering: "open" or "done"; null when the entry is not one. */
-  customerHalf: string | null;
+  /** How many items the entry inherits (`inherited`) and how many responsibilities it satisfies (`satisfied`), via the Component Definitions (#469). */
+  inherited: number;
+  satisfied: number;
   /** The UUID of the Risk a Waived Control points at; null when none. */
   risk: string | null;
   description: string;
@@ -99,7 +102,8 @@ export function buildReviewModel(pkg: OscalPackage, appNs: string): ReviewModel 
         componentUuid: b["component-uuid"],
         implementationStatus: b["implementation-status"]?.state ?? null,
         appStatus: ENTRY_STATUS_PROPS.map((name) => appProp(b.props, appNs, name)).find((v) => v !== null) ?? null,
-        customerHalf: appProp(b.props, appNs, "customer-half"),
+        inherited: b.inherited?.length ?? 0,
+        satisfied: b.satisfied?.length ?? 0,
         risk: appProp(b.props, appNs, "risk"),
         description: b.description ?? "",
         remarks: b.remarks ?? null,

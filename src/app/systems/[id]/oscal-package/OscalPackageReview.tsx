@@ -213,7 +213,8 @@ export function OscalPackageReview({ pkg, systemId, appNs }: { pkg: OscalPackage
                     <div>
                       OSCAL status: {entry.implementationStatus ?? dash}; app status: {entry.appStatus ?? dash}
                     </div>
-                    {entry.customerHalf && <div>Customer half: {entry.customerHalf}</div>}
+                    {entry.inherited > 0 && <div>Inherits what the Component Definition provides</div>}
+                    {entry.satisfied > 0 && <div>Satisfies the Provider&apos;s responsibility</div>}
                     {entry.risk && (
                       <div>
                         Risk: <code>{entry.risk}</code>

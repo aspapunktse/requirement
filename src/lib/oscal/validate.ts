@@ -17,23 +17,28 @@
 import Ajv, { type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
 import oscalSchema from "./schema/oscal_complete_schema.json";
-import { OSCAL_APP_NS } from "./ids";
+import { OSCAL_APP_NS, ORGANIZATION_COMPONENT_DEFINITION_FILE } from "./ids";
 import { allowedValueErrors, extensibleValueNotes } from "./allowed-values";
 
-export type OscalDocumentName = "catalog" | "profile" | "ssp" | "assessment-plan" | "assessment-results" | "poam";
+export type OscalDocumentName = "catalog" | "profile" | "ssp" | "component-definition" | "assessment-plan" | "assessment-results" | "poam";
 export type OscalValidationError = {
   layer: "schema" | "reference" | "allowed-values";
   document: OscalDocumentName;
+  /** Which file, when the package holds several documents of this name (a Provider's Component Definition, #469). */
+  file?: string;
   /** JSON pointer into the document file, starting at its root key (e.g. `/profile/imports/0`). */
   path: string;
   message: string;
 };
-export type OscalPackage = { catalog: unknown; profile: unknown; ssp: unknown; assessmentPlan?: unknown; assessmentResults?: unknown; poam?: unknown };
+/** The Organization's Component Definition and the Providers' (a document each, with its file name), when the package has them (#469). */
+export type ProviderComponentDefinition = { file: string; document: unknown };
+export type OscalPackage = { catalog: unknown; profile: unknown; ssp: unknown; organizationComponentDefinition?: unknown; providerComponentDefinitions?: ProviderComponentDefinition[]; assessmentPlan?: unknown; assessmentResults?: unknown; poam?: unknown };
 
 const ROOT_KEY: Record<OscalDocumentName, string> = {
   catalog: "catalog",
   profile: "profile",
   ssp: "system-security-plan",
+  "component-definition": "component-definition",
   "assessment-plan": "assessment-plan",
   "assessment-results": "assessment-results",
   poam: "plan-of-action-and-milestones",
@@ -42,12 +47,13 @@ const MODEL_DEFINITION: Record<OscalDocumentName, string> = {
   catalog: "oscal-complete-oscal-catalog:catalog",
   profile: "oscal-complete-oscal-profile:profile",
   ssp: "oscal-complete-oscal-ssp:system-security-plan",
+  "component-definition": "oscal-complete-oscal-component-definition:component-definition",
   "assessment-plan": "oscal-complete-oscal-ap:assessment-plan",
   "assessment-results": "oscal-complete-oscal-ar:assessment-results",
   poam: "oscal-complete-oscal-poam:plan-of-action-and-milestones",
 };
 /** Package file name (without `./`) of each in-package document. */
-export const PACKAGE_FILES = { catalog: "catalog.json", profile: "profile.json", ssp: "ssp.json", "assessment-plan": "assessment-plan.json", poam: "poam.json" } as const;
+export const PACKAGE_FILES = { catalog: "catalog.json", profile: "profile.json", ssp: "ssp.json", "component-definition": ORGANIZATION_COMPONENT_DEFINITION_FILE, "assessment-plan": "assessment-plan.json", poam: "poam.json" } as const;
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -71,6 +77,7 @@ function getValidators() {
       catalog: get("catalog"),
       profile: get("profile"),
       ssp: get("ssp"),
+      "component-definition": get("component-definition"),
       "assessment-plan": get("assessment-plan"),
       "assessment-results": get("assessment-results"),
       poam: get("poam"),
@@ -283,8 +290,90 @@ export function referenceErrors(pkg: OscalPackage): OscalValidationError[] {
     }
   };
   walk(sspDoc, "/system-security-plan");
+  errors.push(...componentDefinitionReferenceErrors(pkg, sspDoc, defs.components));
   errors.push(...assessmentReferenceErrors(pkg, defs.components));
   errors.push(...poamReferenceErrors(pkg));
+  return errors;
+}
+
+
+/**
+ * Component Definitions and the inheritance linkage (#469). In a Component Definition: the control-implementation's `source` must be
+ * the package's Catalog, every control-id in it, and every uuid (components, control-implementations, implemented-requirements,
+ * statements) unique across the package; a defined component must be a component of the SSP. In the SSP: an `inherited`
+ * `provided-uuid` must be an implemented-requirement of a Component Definition, of the same component and the same Control as the
+ * by-component; a `satisfied` `responsibility-uuid` must be a statement of such a requirement of the same Control.
+ */
+function componentDefinitionReferenceErrors(pkg: OscalPackage, ssp: Json, sspComponents: Set<string>): OscalValidationError[] {
+  const errors: OscalValidationError[] = [];
+  const catalogIds = catalogControlIds(pkg.catalog);
+  /** provided uuid -> its component and Control; responsibility uuid -> its component and Control. */
+  const provided = new Map<string, { component: string; control: string }>();
+  const responsibilities = new Map<string, { component: string; control: string }>();
+  const seen = new Set<string>();
+
+  for (const { file, doc } of componentDefinitions(pkg)) {
+    const root = isObject(doc) && isObject(doc["component-definition"]) ? (doc["component-definition"] as Json) : {};
+    const add = (path: string, message: string) => errors.push({ layer: "reference", document: "component-definition", file, path, message });
+    const unique = (path: string, uuid: unknown) => {
+      if (typeof uuid !== "string") return;
+      if (seen.has(uuid)) add(path, `uuid "${uuid}" is used twice in the package's Component Definitions`);
+      seen.add(uuid);
+    };
+    unique("/component-definition/uuid", root.uuid);
+    asArray(root.components).forEach((component, i) => {
+      if (!isObject(component)) return;
+      const cp = `/component-definition/components/${i}`;
+      const componentUuid = typeof component.uuid === "string" ? component.uuid : "";
+      unique(`${cp}/uuid`, component.uuid);
+      if (componentUuid && !sspComponents.has(componentUuid)) add(`${cp}/uuid`, `component "${componentUuid}" is not a component of the SSP`);
+      asArray(component["control-implementations"]).forEach((ci, j) => {
+        if (!isObject(ci)) return;
+        const ip = `${cp}/control-implementations/${j}`;
+        unique(`${ip}/uuid`, ci.uuid);
+        const source = typeof ci.source === "string" ? (ci.source.startsWith("./") ? ci.source.slice(2) : ci.source) : undefined;
+        if (source !== PACKAGE_FILES.catalog) add(`${ip}/source`, `source ${JSON.stringify(ci.source)} does not resolve to ${PACKAGE_FILES.catalog} inside the package`);
+        asArray(ci["implemented-requirements"]).forEach((req, k) => {
+          if (!isObject(req)) return;
+          const rp = `${ip}/implemented-requirements/${k}`;
+          const control = typeof req["control-id"] === "string" ? req["control-id"] : "";
+          unique(`${rp}/uuid`, req.uuid);
+          if (control && !catalogIds.has(control)) add(`${rp}/control-id`, `control "${control}" is not in the Catalog`);
+          if (typeof req.uuid === "string") provided.set(req.uuid, { component: componentUuid, control });
+          asArray(req.statements).forEach((st, m) => {
+            if (!isObject(st)) return;
+            unique(`${rp}/statements/${m}/uuid`, st.uuid);
+            if (typeof st.uuid === "string") responsibilities.set(st.uuid, { component: componentUuid, control });
+          });
+        });
+      });
+    });
+  }
+
+  asArray((isObject(ssp["control-implementation"]) ? ssp["control-implementation"] : {})["implemented-requirements"]).forEach((ir, i) => {
+    if (!isObject(ir)) return;
+    const control = typeof ir["control-id"] === "string" ? ir["control-id"] : "";
+    asArray(ir["by-components"]).forEach((bc, j) => {
+      if (!isObject(bc)) return;
+      const bp = `/system-security-plan/control-implementation/implemented-requirements/${i}/by-components/${j}`;
+      const add = (path: string, message: string) => errors.push({ layer: "reference", document: "ssp", path, message });
+      asArray(bc.inherited).forEach((inh, k) => {
+        if (!isObject(inh) || typeof inh["provided-uuid"] !== "string") return;
+        const target = provided.get(inh["provided-uuid"]);
+        const path = `${bp}/inherited/${k}/provided-uuid`;
+        if (!target) add(path, `provided item "${inh["provided-uuid"]}" is not defined in any Component Definition of the package`);
+        else if (target.component !== bc["component-uuid"]) add(path, `provided item "${inh["provided-uuid"]}" belongs to another component than the by-component's`);
+        else if (target.control !== control) add(path, `provided item "${inh["provided-uuid"]}" is for control "${target.control}", not "${control}"`);
+      });
+      asArray(bc.satisfied).forEach((sat, k) => {
+        if (!isObject(sat) || typeof sat["responsibility-uuid"] !== "string") return;
+        const target = responsibilities.get(sat["responsibility-uuid"]);
+        const path = `${bp}/satisfied/${k}/responsibility-uuid`;
+        if (!target) add(path, `responsibility "${sat["responsibility-uuid"]}" is not defined in any Component Definition of the package`);
+        else if (target.control !== control) add(path, `responsibility "${sat["responsibility-uuid"]}" is for control "${target.control}", not "${control}"`);
+      });
+    });
+  });
   return errors;
 }
 
@@ -572,28 +661,36 @@ function poamReferenceErrors(pkg: OscalPackage): OscalValidationError[] {
   return errors;
 }
 
-const packageDocuments = (pkg: OscalPackage) =>
-  (
-    [
-      ["catalog", pkg.catalog],
-      ["profile", pkg.profile],
-      ["ssp", pkg.ssp],
-      ["assessment-plan", pkg.assessmentPlan],
-      ["assessment-results", pkg.assessmentResults],
-      ["poam", pkg.poam],
-    ] as [OscalDocumentName, unknown][]
-  ).filter(([, doc]) => doc !== undefined);
+/** The Component Definitions of a package, each with its file name: the Organization's, then the Providers' (#469). */
+const componentDefinitions = (pkg: OscalPackage): { file: string; doc: unknown }[] => [
+  ...(pkg.organizationComponentDefinition === undefined ? [] : [{ file: ORGANIZATION_COMPONENT_DEFINITION_FILE, doc: pkg.organizationComponentDefinition }]),
+  ...(pkg.providerComponentDefinitions ?? []).map((p) => ({ file: p.file, doc: p.document })),
+];
+
+const packageDocuments = (pkg: OscalPackage): { name: OscalDocumentName; doc: unknown; file?: string }[] =>
+  [
+    { name: "catalog", doc: pkg.catalog },
+    { name: "profile", doc: pkg.profile },
+    { name: "ssp", doc: pkg.ssp },
+    ...componentDefinitions(pkg).map(({ file, doc }) => ({ name: "component-definition" as const, doc, file })),
+    { name: "assessment-plan", doc: pkg.assessmentPlan },
+    { name: "assessment-results", doc: pkg.assessmentResults },
+    { name: "poam", doc: pkg.poam },
+  ].filter((d) => d.doc !== undefined) as { name: OscalDocumentName; doc: unknown; file?: string }[];
+
+const withFile = (file: string | undefined) => (e: OscalValidationError): OscalValidationError => (file === undefined ? e : { ...e, file });
 
 /** Validates a package. Reference and allowed-value checks run only if every document passes the schema. */
 export function validateOscalPackage(pkg: OscalPackage): OscalValidationError[] {
   const schema = [
     ...(["catalog", "profile", "ssp"] as const).flatMap((name) => schemaErrors(name, pkg[name])),
+    ...componentDefinitions(pkg).flatMap(({ file, doc }) => schemaErrors("component-definition", doc).map(withFile(file))),
     ...(pkg.assessmentPlan === undefined ? [] : schemaErrors("assessment-plan", pkg.assessmentPlan)),
     ...(pkg.assessmentResults === undefined ? [] : schemaErrors("assessment-results", pkg.assessmentResults)),
     ...(pkg.poam === undefined ? [] : schemaErrors("poam", pkg.poam)),
   ];
   if (schema.length > 0) return schema;
-  return [...referenceErrors(pkg), ...packageDocuments(pkg).flatMap(([name, doc]) => allowedValueErrors(name, doc))];
+  return [...referenceErrors(pkg), ...packageDocuments(pkg).flatMap(({ name, doc, file }) => allowedValueErrors(name, doc).map(withFile(file)))];
 }
 
 /**
@@ -601,5 +698,5 @@ export function validateOscalPackage(pkg: OscalPackage): OscalValidationError[] 
  * The app fills these fields from NIST's own values, so tests on built packages expect none.
  */
 export function packageExtensibleValueNotes(pkg: OscalPackage): OscalValidationError[] {
-  return packageDocuments(pkg).flatMap(([name, doc]) => extensibleValueNotes(name, doc));
+  return packageDocuments(pkg).flatMap(({ name, doc, file }) => extensibleValueNotes(name, doc).map(withFile(file)));
 }
