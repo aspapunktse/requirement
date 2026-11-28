@@ -1,5 +1,6 @@
-import type { UserRole } from "@prisma/client";
+import type { MappingRelationship, UserRole } from "@prisma/client";
 import type { CoverageState } from "@/lib/coverage-state";
+import type { SignOffStatus } from "@/lib/mapping-relationship";
 
 /**
  * The serialisable shapes the Framework coverage page passes from the server (`coverage-data.ts`) to its client
@@ -14,6 +15,12 @@ export type MappedControl = {
   title: string;
   coverage: "FULL" | "PARTIAL";
   rationale: string | null;
+  /** The person's override of the OSCAL relationship (#472); null = the default of the Coverage (`effectiveRelationship`). */
+  relationshipOverride: MappingRelationship | null;
+  /** The OSCAL relationship in effect: the override, else the default of the Coverage. */
+  relationship: MappingRelationship;
+  /** The Framework Owner signed this mapping off as it is now (#472); an unreviewed mapping is left out of the OSCAL Mapping Collection. */
+  reviewed: boolean;
   /** A Supplementary Control: one a Framework's authors added to close a gap (it has an origin Framework). */
   supplementary: boolean;
 };
@@ -62,6 +69,19 @@ export type CoverageFramework = {
 /** One Control mapped to the Framework, and whether its owner marked it first round for the Framework (#319). */
 export type FirstRoundControl = { controlId: string; code: string; title: string; marked: boolean };
 
+/** The Framework Owner's sign-off of the Mapping Collection (#472), as the page shows it. */
+export type MappingSignOff = {
+  status: SignOffStatus;
+  /** ISO timestamp and the signer's name (null if that User is gone); null until signed off once. */
+  at: string | null;
+  by: string | null;
+  /** How many of the Framework's Control Mappings are reviewed (exported), of how many there are. */
+  reviewed: number;
+  total: number;
+  /** `canSignOffMappings`: the Framework's owner, on a Published Framework. */
+  canSignOff: boolean;
+};
+
 export type CoverageView = {
   userId: string;
   role: UserRole;
@@ -75,6 +95,8 @@ export type CoverageView = {
   owners: { id: string; name: string }[];
   /** The Framework's owner, a Compliance Manager or an Admin: marks first-round Controls. Others see them read-only. */
   canMarkFirstRound: boolean;
+  /** The Mapping Collection's sign-off (#472). */
+  mappingSignOff: MappingSignOff;
   /** Every Control mapped to the Framework, by code. */
   firstRound: FirstRoundControl[];
   /** The Frameworks the acting user can see, for the switcher. */

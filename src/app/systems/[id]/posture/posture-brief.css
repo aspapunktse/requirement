@@ -1,0 +1,26 @@
+/* The posture brief of a System (#468): on screen in the cockpit look, on paper a plain document. */
+.pb-picker { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.pb-picker label { display: grid; gap: 3px; font-size: 0.78rem; color: var(--rg-muted); font-weight: 650; }
+.pb-picker input { border: 1px solid var(--rg-line); border-radius: 10px; padding: 6px 10px; background: var(--rg-surface); color: var(--rg-ink); font: inherit; font-size: 0.86rem; }
+.pb-verdict { display: inline-block; border-radius: 99px; padding: 0 9px; font-size: 0.74rem; font-weight: 700; background: var(--hc-line-soft); color: var(--rg-muted); white-space: nowrap; }
+.pb-verdict.ok { background: var(--rg-accent-soft); color: var(--rg-accent); }
+.pb-verdict.warn { background: #fdf3d8; color: #7a5a00; }
+.pb-verdict.bad { background: #fde8e8; color: #9b1c1c; }
+.pb-lines { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.84rem; }
+.pb-lines.muted-lines { color: var(--rg-muted); font-size: 0.82rem; }
+.pb-arrow { color: var(--rg-muted); padding: 0 4px; }
+.pb-spark { display: block; color: var(--rg-accent); }
+.pb-code { font-family: var(--rg-font-mono); font-weight: 700; white-space: nowrap; }
+
+@media print {
+  /* The app's navigation bar and the on-screen controls are not part of the document. */
+  body:has(.pb-doc) header, .pb-screen-only { display: none !important; }
+  body:has(.pb-doc) .fixed { display: none !important; }
+  html:has(.pb-doc), body:has(.pb-doc) { background: #fff !important; color: #000 !important; }
+  .pb-doc .hc-card { box-shadow: none; break-inside: auto; border-color: #999; }
+  .pb-doc tr { break-inside: avoid; }
+  .pb-doc thead { display: table-header-group; }
+  .pb-verdict, .pb-verdict.ok, .pb-verdict.warn, .pb-verdict.bad { background: none; color: #000; border: 1px solid #666; }
+  .pb-spark { color: #000; }
+}
+@page { size: A4; margin: 16mm 14mm 18mm; }

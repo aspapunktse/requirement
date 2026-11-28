@@ -2,7 +2,7 @@
  * OSCAL package validator (#441, PRD #440). Used by tests and CI, not on the request path.
  *
  * A package is three documents: a Catalog, an OSCAL Profile and a System Security Plan; when the System has a closed Internal
- * Audit (#454) it also holds an Assessment Plan and Assessment Results, which are checked the same way.
+ * Audit (#454) it also holds an Assessment Plan and Assessment Results, which are checked the same way. A Mapping Collection (#472) is a standalone document checked against its two Catalogs (`validateMappingCollection`).
  * Three layers, because the JSON schema does not catch broken links or the Metaschema's allowed values:
  *   1. schema: each document against NIST's pinned OSCAL v1.2.3 schema, using the per-model
  *      definition rather than the schema root (a `oneOf` over every model).
@@ -20,7 +20,7 @@ import oscalSchema from "./schema/oscal_complete_schema.json";
 import { OSCAL_APP_NS, ORGANIZATION_COMPONENT_DEFINITION_FILE } from "./ids";
 import { allowedValueErrors, extensibleValueNotes } from "./allowed-values";
 
-export type OscalDocumentName = "catalog" | "profile" | "ssp" | "component-definition" | "assessment-plan" | "assessment-results" | "poam";
+export type OscalDocumentName = "catalog" | "profile" | "ssp" | "component-definition" | "assessment-plan" | "assessment-results" | "poam" | "mapping-collection";
 export type OscalValidationError = {
   layer: "schema" | "reference" | "allowed-values";
   document: OscalDocumentName;
@@ -42,6 +42,7 @@ const ROOT_KEY: Record<OscalDocumentName, string> = {
   "assessment-plan": "assessment-plan",
   "assessment-results": "assessment-results",
   poam: "plan-of-action-and-milestones",
+  "mapping-collection": "mapping-collection",
 };
 const MODEL_DEFINITION: Record<OscalDocumentName, string> = {
   catalog: "oscal-complete-oscal-catalog:catalog",
@@ -51,6 +52,7 @@ const MODEL_DEFINITION: Record<OscalDocumentName, string> = {
   "assessment-plan": "oscal-complete-oscal-ap:assessment-plan",
   "assessment-results": "oscal-complete-oscal-ar:assessment-results",
   poam: "oscal-complete-oscal-poam:plan-of-action-and-milestones",
+  "mapping-collection": "oscal-complete-oscal-mapping:mapping-collection",
 };
 /** Package file name (without `./`) of each in-package document. */
 export const PACKAGE_FILES = { catalog: "catalog.json", profile: "profile.json", ssp: "ssp.json", "component-definition": ORGANIZATION_COMPONENT_DEFINITION_FILE, "assessment-plan": "assessment-plan.json", poam: "poam.json" } as const;
@@ -81,6 +83,7 @@ function getValidators() {
       "assessment-plan": get("assessment-plan"),
       "assessment-results": get("assessment-results"),
       poam: get("poam"),
+      "mapping-collection": get("mapping-collection"),
       directive,
     };
   }
@@ -699,4 +702,69 @@ export function validateOscalPackage(pkg: OscalPackage): OscalValidationError[] 
  */
 export function packageExtensibleValueNotes(pkg: OscalPackage): OscalValidationError[] {
   return packageDocuments(pkg).flatMap(({ name, doc, file }) => extensibleValueNotes(name, doc).map(withFile(file)));
+}
+
+/** The catalogs a Mapping Collection refers to, as documents (`{ catalog: … }`). */
+export type MappingCollectionCatalogs = { source: unknown; target: unknown };
+
+/** Reference checks of a Mapping Collection (#472): its catalogs, its ids and its parties. Expects a document that passed the schema. */
+export function mappingCollectionReferenceErrors(doc: unknown, catalogs: MappingCollectionCatalogs): OscalValidationError[] {
+  const errors: OscalValidationError[] = [];
+  const add = (path: string, message: string) => errors.push({ layer: "reference", document: "mapping-collection", path, message });
+  const root = isObject(doc) && isObject(doc["mapping-collection"]) ? doc["mapping-collection"] : {};
+  const base = "/mapping-collection";
+  const sourceIds = catalogControlIds(catalogs.source);
+  const targetIds = catalogControlIds(catalogs.target);
+  const metadata = isObject(root.metadata) ? root.metadata : {};
+  const parties = new Set(asArray(metadata.parties).flatMap((p) => (isObject(p) && typeof p.uuid === "string" ? [p.uuid] : [])));
+  const roles = new Set(asArray(metadata.roles).flatMap((r) => (isObject(r) && typeof r.id === "string" ? [r.id] : [])));
+
+  const provenance = isObject(root.provenance) ? root.provenance : {};
+  asArray(provenance["responsible-parties"]).forEach((rp, i) => {
+    if (!isObject(rp)) return;
+    const p = `${base}/provenance/responsible-parties/${i}`;
+    if (typeof rp["role-id"] === "string" && !roles.has(rp["role-id"])) add(`${p}/role-id`, `role "${rp["role-id"]}" is not defined in the metadata`);
+    asArray(rp["party-uuids"]).forEach((u, j) => typeof u === "string" && !parties.has(u) && add(`${p}/party-uuids/${j}`, `party "${u}" is not defined in the metadata`));
+  });
+
+  const seen = new Set<string>();
+  const unique = (path: string, uuid: unknown) => {
+    if (typeof uuid !== "string") return;
+    if (seen.has(uuid)) add(path, `uuid "${uuid}" is used more than once in the Mapping Collection`);
+    seen.add(uuid);
+  };
+  const mappings = Array.isArray(root.mappings) ? root.mappings : root.mappings === undefined ? [] : [root.mappings];
+  mappings.forEach((mapping, m) => {
+    if (!isObject(mapping)) return;
+    const mp = `${base}/mappings/${m}`;
+    unique(`${mp}/uuid`, mapping.uuid);
+    for (const [key, expected, who] of [["source-resource", "catalog.json", "source"], ["target-resource", "framework-catalog.json", "target"]] as const) {
+      const ref = isObject(mapping[key]) ? mapping[key] : {};
+      if (ref.type !== "catalog") add(`${mp}/${key}/type`, `the ${who} resource must be a catalog (a profile is not supported)`);
+      if (ref.href !== expected) add(`${mp}/${key}/href`, `href ${JSON.stringify(ref.href)} must be ${JSON.stringify(expected)}, the ${who} catalog's file name`);
+    }
+    asArray(mapping.maps).forEach((entry, e) => {
+      if (!isObject(entry)) return;
+      const ep = `${mp}/maps/${e}`;
+      unique(`${ep}/uuid`, entry.uuid);
+      for (const [key, ids, where] of [["sources", sourceIds, "source"], ["targets", targetIds, "target"]] as const) {
+        asArray(entry[key]).forEach((item, i) => {
+          if (!isObject(item)) return;
+          if (item.type !== "control") add(`${ep}/${key}/${i}/type`, `unsupported: ${JSON.stringify(item.type)} (only control items are supported)`);
+          else if (typeof item["id-ref"] === "string" && !ids.has(item["id-ref"])) add(`${ep}/${key}/${i}/id-ref`, `control "${item["id-ref"]}" is not in the ${where} catalog`);
+        });
+      }
+    });
+  });
+  return errors;
+}
+
+/**
+ * Validates a Mapping Collection (#472) against the pinned schema, the two catalogs it maps between, and the Metaschema's allowed
+ * values. Reference and allowed-value checks run only if the document passes the schema.
+ */
+export function validateMappingCollection(doc: unknown, catalogs: MappingCollectionCatalogs): OscalValidationError[] {
+  const schema = schemaErrors("mapping-collection", doc);
+  if (schema.length > 0) return schema;
+  return [...mappingCollectionReferenceErrors(doc, catalogs), ...allowedValueErrors("mapping-collection", doc)];
 }

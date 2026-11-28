@@ -69,6 +69,16 @@ export function canMarkFirstRound(user: { id: string; role: UserRole }, framewor
 }
 
 /**
+ * Who may sign off a Framework's Mapping Collection (#472): its owner, and only the owner (product owner), the base Framework's
+ * owner included, unless the owner's role has become strictly read-only (Internal Auditor). A Compliance Manager or an Admin
+ * who is not the owner may curate the mappings but not sign them off: a sign-off is the owner's attestation, and an unowned
+ * Framework has nobody who can give it until a Compliance Manager or an Admin assigns an owner.
+ */
+export function canSignOffMappings(user: { id: string; role: UserRole }, framework: { ownerId: string | null }): boolean {
+  return framework.ownerId !== null && framework.ownerId === user.id && canBeControlOwner(user);
+}
+
+/**
  * The Framework with this id if the user may see it, otherwise null (a Draft is
  * "not found" for anyone who can't see Drafts, except its owner). The one visibility check of the
  * Coverage view's JSON route and its CSV export.

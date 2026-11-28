@@ -3,6 +3,21 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "posture-brief",
+    name: "Posture brief",
+    added: "2026-11-28",
+    question: "How should a System show that each Control was Fulfilled and verified across a period, not just today: status changes with their authors, Evidence cover, Internal Audit findings, Risk changes, the Compliance Percentage trend and the OSCAL Releases cut, on screen and on paper?",
+    proposals: [
+      {
+        id: "posture-brief-a",
+        label: "A",
+        title: "Brief with a period picker",
+        href: "/design/posture-brief/proposal-a.html",
+        summary: "A hero with a from and to date picker and a print button, five stat cards, one table of Controls (status across the period with each change and its author, Evidence cover, Internal Audit verification with the self-assessment apart), then Risks, the Compliance Percentage trend per Framework and the releases cut in the period. A Control with no status history says so instead of showing an assumed status.",
+      },
+    ],
+  },
+  {
     id: "oscal-release-changes",
     name: "OSCAL Release changes",
     added: "2026-11-28",

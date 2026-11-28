@@ -4,6 +4,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { authorizeFrameworkCuration } from "@/lib/framework-curation";
 import { logMappingChange } from "@/lib/frameworks";
+import { logChangeEvent } from "@/lib/change-events";
+import { effectiveRelationship, MAPPING_RELATIONSHIPS, RELATIONSHIP_TOKEN } from "@/lib/mapping-relationship";
 import { finishRecompute, prepareRecompute, scopeForMappedControls } from "@/lib/applicability-recompute";
 import { frameworkLabel } from "@/lib/framework-label";
 import { clearGapAcceptance } from "@/lib/framework-coverage";
@@ -15,6 +17,8 @@ const updateMappingSchema = z
   .object({
     coverage: z.enum(["FULL", "PARTIAL"]).optional(),
     rationale: z.string().trim().min(1).nullable().optional(),
+    // The OSCAL relationship to use instead of the default of the Coverage (#472); null goes back to the default.
+    relationshipOverride: z.enum(MAPPING_RELATIONSHIPS).nullable().optional(),
   })
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: "Provide at least one field to update",
@@ -34,9 +38,11 @@ function findMapping(id: string, requirementId: string, mappingId: string) {
 }
 
 /**
- * Changes a mapping's Coverage and/or rationale. Only a Coverage change is
- * logged (CONTROL_MAPPING_CHANGED, old -> new); a rationale-only edit is an
- * ordinary catalog edit and stays unlogged.
+ * Changes a mapping's Coverage, rationale and/or OSCAL relationship override. A Coverage change and a change of the
+ * effective relationship (an override set, changed or cleared; or the default moving with the Coverage) are each logged
+ * (CONTROL_MAPPING_CHANGED, old -> new); a rationale-only edit is an ordinary catalog edit and stays unlogged. Either way
+ * the mapping says something different from what the Framework Owner signed off, so it is unreviewed again (#472, see
+ * `mapping-review.ts`: nothing is written for that, the stored fingerprint just no longer matches).
  */
 export async function PATCH(request: NextRequest, ctx: MappingContext) {
   const { id, requirementId, mappingId } = await ctx.params;
@@ -58,8 +64,21 @@ export async function PATCH(request: NextRequest, ctx: MappingContext) {
       const updated = await tx.controlMapping.update({
         where: { id: mappingId },
         data: parsed.data,
-        select: { id: true, coverage: true, rationale: true, control: { select: { id: true, code: true, title: true } } },
+        select: { id: true, coverage: true, rationale: true, relationshipOverride: true, control: { select: { id: true, code: true, title: true } } },
       });
+      const before = effectiveRelationship(existing);
+      const after = effectiveRelationship(updated);
+      // A move of the default with the Coverage is already in the Coverage event below.
+      if (updated.relationshipOverride !== existing.relationshipOverride && after !== before) {
+        await logChangeEvent(
+          null,
+          "CONTROL_MAPPING_CHANGED",
+          `Control Mapping relationship changed: Requirement ${frameworkLabel(existing.requirement.framework)} ${existing.requirement.code} ` +
+            `↔ Control ${existing.control.code} (${RELATIONSHIP_TOKEN[before]} → ${RELATIONSHIP_TOKEN[after]})`,
+          auth.user.id,
+          tx,
+        );
+      }
       if (updated.coverage !== existing.coverage) {
         await logMappingChange(
           {
