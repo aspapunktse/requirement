@@ -6,14 +6,15 @@
  * standard such as ISO/IEC 27001) gives code and title only, no text, not even the app's own paraphrase; a QUOTABLE one (the
  * organization's own, or a public standard) gives full text. The level is recorded in the Catalog's metadata (`licensing` prop).
  *
- * The builder is pure (no database, no clock). Identifiers follow ADR 0017: the document uuid is derived from the Framework's id
- * (one Framework version, one uuid; unlike the generated documents of a package it is stable, as the product owner asked), and
- * a Requirement's control id comes from its code, as a Control's does.
+ * The builder is pure given its clock and uuid generator. Identifiers follow ADR 0017: the root `uuid` is fresh for each
+ * generation (`newUuid`, as for the documents of a package), the stable identity of one Framework version is its `document-ids`
+ * entry (derived from the Framework's id, which never appears), and a Requirement's control id comes from its code.
  */
+import { randomUUID } from "node:crypto";
 import type { FrameworkLicensing } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
-import { controlId, documentId, OSCAL_APP_NS, oscalUuid } from "@/lib/oscal/ids";
+import { controlId, documentId, OSCAL_APP_NS } from "@/lib/oscal/ids";
 import { OSCAL_VERSION, UNKNOWN_COMMIT, DOCUMENT_ID_SCHEME } from "@/lib/oscal/package-builder";
 import appPackage from "../../../package.json";
 
@@ -35,7 +36,7 @@ const prop = (name: string, value: string) => ({ name, ns: OSCAL_APP_NS, value }
 const byText = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
 
 /** The Catalog document (`{ catalog: … }`) of one Framework version, as of `now`. */
-export function buildFrameworkCatalog(framework: FrameworkCatalogInput, now: Date) {
+export function buildFrameworkCatalog(framework: FrameworkCatalogInput, now: Date, newUuid: () => string = randomUUID) {
   const full = framework.licensing === "QUOTABLE";
   const control = (r: FrameworkCatalogInput["requirements"][number]) => ({
     id: controlId(r.code),
@@ -61,7 +62,7 @@ export function buildFrameworkCatalog(framework: FrameworkCatalogInput, now: Dat
 
   return {
     catalog: {
-      uuid: oscalUuid("Framework", framework.id),
+      uuid: newUuid(),
       metadata: {
         title: `${framework.name} ${framework.version}`,
         "last-modified": now.toISOString(),

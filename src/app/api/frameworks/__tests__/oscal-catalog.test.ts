@@ -73,10 +73,12 @@ describe("GET /api/frameworks/[id]/oscal-catalog (#471)", () => {
     expect(body.catalog.metadata.props).toContainEqual(expect.objectContaining({ name: "licensing", value: "full-text" }));
   });
 
-  it("keeps the same document uuid across downloads", async () => {
+  it("gives a fresh uuid per download and the same document id", async () => {
     const a = await (await call(quotableId, userIds.VIEWER)).json();
     const b = await (await call(quotableId, userIds.ADMIN)).json();
-    expect(a.catalog.uuid).toBe(b.catalog.uuid);
+    expect(a.catalog.uuid).not.toBe(b.catalog.uuid);
+    expect(a.catalog.metadata["document-ids"]).toEqual(b.catalog.metadata["document-ids"]);
+    expect(JSON.stringify(a)).not.toContain(quotableId);
   });
 
   it("answers 404 for a Draft Framework, even to an Admin, and for an unknown id", async () => {

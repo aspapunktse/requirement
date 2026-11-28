@@ -67,15 +67,15 @@ describe("buildFrameworkCatalog (#471)", () => {
     expect(Object.keys(CATALOG_LICENSING_LEVEL).sort()).toEqual(["PARAPHRASE_ONLY", "QUOTABLE"]);
   });
 
-  it("the document uuid and document id are stable per Framework version and differ between versions (ADR 0017)", () => {
+  it("the uuid is fresh per generation; the document id is stable per Framework version and differs between versions (ADR 0017)", () => {
     const a1 = buildFrameworkCatalog(framework("QUOTABLE", "fwA"), NOW).catalog;
     const a2 = buildFrameworkCatalog(framework("QUOTABLE", "fwA"), new Date("2027-01-01T00:00:00Z")).catalog;
     const b = buildFrameworkCatalog(framework("QUOTABLE", "fwB"), NOW).catalog;
-    expect(a1.uuid).toBe(a2.uuid);
+    expect(a1.uuid).not.toBe(a2.uuid);
     expect(a1.metadata["document-ids"]).toEqual(a2.metadata["document-ids"]);
-    expect(a1.uuid).not.toBe(b.uuid);
     expect(a1.metadata["document-ids"][0].identifier).not.toBe(b.metadata["document-ids"][0].identifier);
     expect(JSON.stringify(a1)).not.toContain("fwA");
+    expect(buildFrameworkCatalog(framework("QUOTABLE"), NOW, () => "00000000-0000-4000-8000-000000000009").catalog.uuid).toBe("00000000-0000-4000-8000-000000000009");
   });
 
   it("a section whose escaped id equals a control id still gets a unique group id", () => {
