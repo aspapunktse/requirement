@@ -62,6 +62,11 @@ export function SystemOscalReleases({ systemId }: { systemId: string }) {
       </div>
       <div className="hc-card-b">
         <p className="muted">A release keeps the System&apos;s OSCAL Package as it was on one day, unchanged, with a hash of every file. Releases are kept for good.</p>
+        <p>
+          <Link className="sc-link" href={`/systems/${systemId}/posture`}>
+            Posture brief: was each Control Fulfilled and verified across a period
+          </Link>
+        </p>
         {error && (
           <p role="alert" className="sc-err">
             {error}
