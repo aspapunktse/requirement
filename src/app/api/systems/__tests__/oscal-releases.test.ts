@@ -10,6 +10,7 @@ import { validateOscalPackage } from "@/lib/oscal/validate";
 import { createOscalRelease, type OscalReleaseManifest } from "@/lib/oscal/releases";
 import * as listRoute from "../[id]/oscal-releases/route";
 import * as releaseRoute from "../[id]/oscal-releases/[number]/route";
+import * as documentRoute from "../[id]/oscal-releases/[number]/[document]/route";
 
 /**
  * OSCAL Releases (#453), against real Postgres. Fixtures only (`Test #453 ...`): a Control mapped to the base Framework, a
@@ -26,6 +27,8 @@ const post = (userId: string | null, systemId: string) => listRoute.POST(request
 const list = (userId: string | null, systemId: string) => listRoute.GET(requestAs(`/api/systems/${systemId}/oscal-releases`, userId, "GET"), idCtx(systemId));
 const download = (userId: string | null, systemId: string, number: string | number) =>
   releaseRoute.GET(requestAs(`/api/systems/${systemId}/oscal-releases/${number}`, userId, "GET"), { params: Promise.resolve({ id: systemId, number: String(number) }) });
+const documentOf = (userId: string | null, systemId: string, number: string | number, document: string) =>
+  documentRoute.GET(requestAs(`/api/systems/${systemId}/oscal-releases/${number}/${document}`, userId, "GET"), { params: Promise.resolve({ id: systemId, number: String(number), document }) });
 function unzip(bytes: Uint8Array) {
   const files = unzipSync(bytes);
   const doc = (name: string) => JSON.parse(strFromU8(files[name])) as Doc;
@@ -169,6 +172,37 @@ describe("OSCAL Releases (#453)", { timeout: 90_000 }, () => {
     expect((await download(users.owner, system, "abc")).status).toBe(404);
     expect((await download(users.owner, system, "0")).status).toBe(404);
     expect((await download(null, system, 1)).status).toBe(401);
+  });
+
+  it("serves each document of a release as JSON by URL, byte for byte as in the manifest (#465)", async () => {
+    const stored = await prisma.oscalRelease.findUniqueOrThrow({ where: { systemId_number: { systemId: system, number: 1 } } });
+    const zip = unzip(new Uint8Array(stored.data));
+    for (const name of ["catalog.json", "profile.json", "ssp.json", "manifest.json"]) {
+      const got = await documentOf(users.cm, system, 1, name);
+      expect(got.status, name).toBe(200);
+      expect(got.headers.get("content-type")).toBe("application/json");
+      expect(got.headers.get("content-disposition")).toBe(`inline; filename="${name}"`);
+      expect(got.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(got.headers.get("cache-control")).toBe("private, no-store");
+      const bytes = new Uint8Array(await got.arrayBuffer());
+      expect(Buffer.from(bytes).equals(Buffer.from(zip.files[name])), name).toBe(true);
+      const entry = zip.manifest.files.find((f) => f.name === name);
+      if (entry) expect(sha(bytes), name).toBe(entry.sha256);
+    }
+  });
+
+  it("refuses a document of a release to anyone who can't see the System, and unknown documents or releases", async () => {
+    expect((await documentOf(users.other, system, 1, "ssp.json")).status).toBe(404);
+    expect((await documentOf(null, system, 1, "ssp.json")).status).toBe(401);
+    // Allowed names this release doesn't hold, names that aren't documents, traversal attempts.
+    for (const name of ["poam.json", "assessment-plan.json", "assessment-results.json", "policy.pdf", "SSP.json", "ssp", "../ssp.json", "..%2Fssp.json", "%2e%2e", "ssp.json/", "__proto__", "constructor"]) {
+      const got = await documentOf(users.owner, system, 1, name);
+      expect(got.status, name).toBe(404);
+      expect(got.headers.get("content-type")).toContain("application/json");
+      expect(await got.json()).toHaveProperty("error");
+    }
+    for (const number of ["abc", "0", "-1", "3", "1.5"]) expect((await documentOf(users.owner, system, number, "ssp.json")).status, number).toBe(404);
+    expect((await documentOf(users.owner, "no-such-system", 1, "ssp.json")).status).toBe(404);
   });
 
   it("keeps releases downloadable after the System is closed, and refuses new ones", async () => {

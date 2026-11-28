@@ -12,6 +12,8 @@ import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { logChangeEvent } from "@/lib/change-events";
 import { buildOscalPackage, loadOscalSnapshot, type OscalSnapshot } from "@/lib/oscal/package-builder";
+import { unzipSync } from "fflate";
+import { PACKAGE_FILES } from "@/lib/oscal/package-builder";
 import { jsonBytes, packageFileBytes, zipFiles } from "@/lib/oscal/package-zip";
 
 export const MANIFEST_FILE = "manifest.json";
@@ -150,4 +152,14 @@ export async function createOscalRelease(input: CreateOscalReleaseInput, tx?: Pr
 /** The System's releases, newest first, without their bytes. */
 export function listOscalReleases(systemId: string): Promise<OscalReleaseSummary[]> {
   return prisma.oscalRelease.findMany({ where: { systemId }, select: SELECT_SUMMARY, orderBy: { number: "desc" } });
+}
+
+/** The files a release's zip can serve one by one: the package documents and the manifest. Nothing else is ever looked up by name. */
+export const RELEASE_DOCUMENT_NAMES: readonly string[] = [...Object.values(PACKAGE_FILES), MANIFEST_FILE];
+
+/** One file of a stored release's zip, byte for byte, or null when `name` is not an allowed document name or the zip doesn't hold it (a release has no Assessment Plan before a closed audit, no POA&M without a Risk). */
+export function releaseDocument(zip: Uint8Array, name: string): Uint8Array | null {
+  if (!RELEASE_DOCUMENT_NAMES.includes(name)) return null;
+  const files = unzipSync(zip, { filter: (file) => file.name === name });
+  return files[name] ?? null;
 }
