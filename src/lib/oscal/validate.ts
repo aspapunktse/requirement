@@ -3,11 +3,12 @@
  *
  * A package is three documents: a Catalog, an OSCAL Profile and a System Security Plan; when the System has a closed Internal
  * Audit (#454) it also holds an Assessment Plan and Assessment Results, which are checked the same way.
- * Two layers, because the JSON schema does not catch broken links:
+ * Three layers, because the JSON schema does not catch broken links or the Metaschema's allowed values:
  *   1. schema: each document against NIST's pinned OSCAL v1.2.3 schema, using the per-model
  *      definition rather than the schema root (a `oneOf` over every model).
  *   2. reference: links between and inside the documents (see `referenceErrors`).
- * The reference layer only runs when every document passes the schema, so it can rely on shape.
+ *   3. allowed values: the closed lists of NIST's Metaschema that the schema cannot hold (see `allowed-values.ts`).
+ * The reference and allowed-value layers only run when every document passes the schema, so they can rely on shape.
  *
  * In-package href convention: `catalog.json` and `profile.json`, with or without a leading `./`.
  * The Profile imports `catalog.json`; the SSP's import-profile is `profile.json`. Any other href
@@ -17,10 +18,11 @@ import Ajv, { type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
 import oscalSchema from "./schema/oscal_complete_schema.json";
 import { OSCAL_APP_NS } from "./ids";
+import { allowedValueErrors, extensibleValueNotes } from "./allowed-values";
 
 export type OscalDocumentName = "catalog" | "profile" | "ssp" | "assessment-plan" | "assessment-results" | "poam";
 export type OscalValidationError = {
-  layer: "schema" | "reference";
+  layer: "schema" | "reference" | "allowed-values";
   document: OscalDocumentName;
   /** JSON pointer into the document file, starting at its root key (e.g. `/profile/imports/0`). */
   path: string;
@@ -570,7 +572,19 @@ function poamReferenceErrors(pkg: OscalPackage): OscalValidationError[] {
   return errors;
 }
 
-/** Validates a package. Reference checks run only if every document passes the schema. */
+const packageDocuments = (pkg: OscalPackage) =>
+  (
+    [
+      ["catalog", pkg.catalog],
+      ["profile", pkg.profile],
+      ["ssp", pkg.ssp],
+      ["assessment-plan", pkg.assessmentPlan],
+      ["assessment-results", pkg.assessmentResults],
+      ["poam", pkg.poam],
+    ] as [OscalDocumentName, unknown][]
+  ).filter(([, doc]) => doc !== undefined);
+
+/** Validates a package. Reference and allowed-value checks run only if every document passes the schema. */
 export function validateOscalPackage(pkg: OscalPackage): OscalValidationError[] {
   const schema = [
     ...(["catalog", "profile", "ssp"] as const).flatMap((name) => schemaErrors(name, pkg[name])),
@@ -578,5 +592,14 @@ export function validateOscalPackage(pkg: OscalPackage): OscalValidationError[] 
     ...(pkg.assessmentResults === undefined ? [] : schemaErrors("assessment-results", pkg.assessmentResults)),
     ...(pkg.poam === undefined ? [] : schemaErrors("poam", pkg.poam)),
   ];
-  return schema.length > 0 ? schema : referenceErrors(pkg);
+  if (schema.length > 0) return schema;
+  return [...referenceErrors(pkg), ...packageDocuments(pkg).flatMap(([name, doc]) => allowedValueErrors(name, doc))];
+}
+
+/**
+ * Values outside NIST's lists in fields where the Metaschema allows other values (not errors; see `allowed-values.ts`).
+ * The app fills these fields from NIST's own values, so tests on built packages expect none.
+ */
+export function packageExtensibleValueNotes(pkg: OscalPackage): OscalValidationError[] {
+  return packageDocuments(pkg).flatMap(([name, doc]) => extensibleValueNotes(name, doc));
 }

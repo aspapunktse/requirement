@@ -6,7 +6,7 @@ import { createCheckUpScenario } from "@/test/check-up-fixtures";
 import { requestAs } from "@/test/provider-fixtures";
 import { oscalUuid } from "@/lib/oscal/ids";
 import { loadOscalPackage, OSCAL_APP_NS } from "@/lib/oscal/package-builder";
-import { validateOscalPackage, type OscalPackage } from "@/lib/oscal/validate";
+import { packageExtensibleValueNotes, validateOscalPackage, type OscalPackage } from "@/lib/oscal/validate";
 import { createOscalRelease, type OscalReleaseManifest } from "@/lib/oscal/releases";
 import { packageFileBytes } from "@/lib/oscal/package-zip";
 import { POST as postClose } from "@/app/api/internal-audits/[id]/close/route";
@@ -116,6 +116,7 @@ describe("OSCAL POA&M (#456)", { timeout: 120_000 }, () => {
     expect(item["related-findings"]).toEqual([{ "finding-uuid": oscalUuid("Finding", checkUpId) }]);
     expect((doc.findings as Doc[]).map((f) => f.uuid)).toEqual([oscalUuid("Finding", checkUpId)]);
     expect(validateOscalPackage(pkg)).toEqual([]);
+    expect(packageExtensibleValueNotes(pkg)).toEqual([]);
   });
 
   it("leaves Mitigated, Closed and Transferred Risks out", async () => {

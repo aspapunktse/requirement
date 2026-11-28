@@ -6,7 +6,7 @@ import { createCheckUpScenario } from "@/test/check-up-fixtures";
 import { requestAs } from "@/test/provider-fixtures";
 import { oscalUuid } from "@/lib/oscal/ids";
 import { loadOscalPackage, OSCAL_APP_NS } from "@/lib/oscal/package-builder";
-import { validateOscalPackage, type OscalPackage } from "@/lib/oscal/validate";
+import { packageExtensibleValueNotes, validateOscalPackage, type OscalPackage } from "@/lib/oscal/validate";
 import { createOscalRelease, type OscalReleaseManifest } from "@/lib/oscal/releases";
 import { GET as downloadRoute } from "@/app/api/systems/[id]/oscal-package/route";
 import { POST as postClose } from "@/app/api/internal-audits/[id]/close/route";
@@ -120,6 +120,7 @@ describe("OSCAL Assessment Plan and Assessment Results (#454)", { timeout: 120_0
 
     it("both documents validate with zero errors", () => {
       expect(validateOscalPackage(pkg)).toEqual([]);
+      expect(packageExtensibleValueNotes(pkg)).toEqual([]);
     });
 
     it("the plan imports the package's SSP, reviews the audit's Controls of the System, and plans the questions as steps", async () => {

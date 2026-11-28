@@ -8,7 +8,7 @@ import { cleanupFixtureRequirements, mapControlsToFramework } from "@/test/frame
 import { setupProviderFixtures } from "@/test/provider-fixtures";
 import { controlId, oscalUuid } from "@/lib/oscal/ids";
 import { buildOscalPackage, loadOscalPackage, NO_DESCRIPTION_TEXT, OSCAL_APP_NS, riskOfAssessment, type OscalSnapshot } from "@/lib/oscal/package-builder";
-import { validateOscalPackage } from "@/lib/oscal/validate";
+import { packageExtensibleValueNotes, validateOscalPackage } from "@/lib/oscal/validate";
 
 /**
  * Inheritance in the SSP (#443), against real Postgres: the pilot fixture has one Control of each kind, and the SSP's status for
@@ -173,6 +173,7 @@ describe("OSCAL Package: inheritance (DB)", () => {
   it("reports zero validation errors", () => {
     if (pkg.kind !== "ok") throw new Error("unreachable");
     expect(validateOscalPackage(pkg.pkg)).toEqual([]);
+    expect(packageExtensibleValueNotes(pkg.pkg)).toEqual([]);
   });
 });
 
