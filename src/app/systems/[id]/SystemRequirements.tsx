@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Ring } from "@/app/home/HomeGraphics";
 import { compliancePercentage, formatCompliancePercentage } from "@/lib/requirement-status-rules";
 import { FrameworkRequirementsDetail, type SystemFrameworkRequirements } from "./FrameworkRequirementsDetail";
+import { ComplianceTrend } from "@/components/ComplianceTrend";
+import type { ComplianceTrendPoint } from "@/lib/compliance-snapshots";
 import { Stack } from "./Stack";
 import type { FrameworkSummary } from "./system-page-types";
 
@@ -14,7 +16,7 @@ const PARTS = (framework: FrameworkSummary) => [
   { value: framework.notApplicable, color: "var(--rg-line)", label: "Not applicable" },
 ];
 
-function FrameworkCard({ summary, entry }: { summary: FrameworkSummary; entry: SystemFrameworkRequirements | undefined }) {
+function FrameworkCard({ summary, entry, trend }: { summary: FrameworkSummary; entry: SystemFrameworkRequirements | undefined; trend: ComplianceTrendPoint[] }) {
   const [open, setOpen] = useState(false);
   const { label } = summary;
   const total = summary.met + summary.partial + summary.notMet + summary.notApplicable;
@@ -48,6 +50,7 @@ function FrameworkCard({ summary, entry }: { summary: FrameworkSummary; entry: S
       </div>
       {total > 0 && (
         <>
+          <ComplianceTrend points={trend} label={`${label} Compliance Percentage`} />
           <Stack parts={parts} height={10} label={`${label}: ${parts.map((part) => `${part.value} ${part.label.toLowerCase()}`).join(", ")}`} />
           <div className="hc-legend" aria-label={`Status counts for ${label}`}>
             {parts.map((part) => (
@@ -70,9 +73,9 @@ function FrameworkCard({ summary, entry }: { summary: FrameworkSummary; entry: S
 /**
  * The Requirements tab (design proposal A, #245): one card per Framework in the System's effective scope with
  * its Compliance Percentage (Met ÷ applicable Requirements, the figure the Overview and the Systems list use),
- * the counts per derived status, and "Show Requirements not met" to open that Framework's Requirements. Read-only.
+ * the counts per derived status, its trend from the daily compliance snapshots (#466), and "Show Requirements not met" to open that Framework's Requirements. Read-only.
  */
-export function SystemRequirements({ frameworks, entries }: { frameworks: FrameworkSummary[]; entries: SystemFrameworkRequirements[] }) {
+export function SystemRequirements({ frameworks, entries, trends = {} }: { frameworks: FrameworkSummary[]; entries: SystemFrameworkRequirements[]; trends?: Record<string, ComplianceTrendPoint[]> }) {
   if (frameworks.length === 0) {
     return <p className="hc-card hc-card-b hc-empty">This System has no Published Framework in scope.</p>;
   }
@@ -80,7 +83,7 @@ export function SystemRequirements({ frameworks, entries }: { frameworks: Framew
   return (
     <div className="sc-fwcards">
       {frameworks.map((summary) => (
-        <FrameworkCard key={summary.id} summary={summary} entry={entryById.get(summary.id)} />
+        <FrameworkCard key={summary.id} summary={summary} entry={entryById.get(summary.id)} trend={trends[summary.id] ?? []} />
       ))}
     </div>
   );
