@@ -30,6 +30,7 @@ import {
 } from "./coverage-logic";
 import type { CoverageRow, CoverageView, FilterKey } from "./coverage-types";
 import { FirstRoundCard, FrameworkOwnerLine } from "./FirstRound";
+import { MappingCollectionCard } from "./MappingCollectionCard";
 import { ControlChip, RequirementDrawer, type DrawerFocus, type Mutate } from "./RequirementDrawer";
 
 const STATE_TONE: Record<CoverageState, "success" | "danger" | "warn"> = { COVERED: "success", GAP: "danger", ACCEPTED_GAP: "warn" };
@@ -413,6 +414,8 @@ export function FrameworkCoverage({ view }: { view: CoverageView }) {
       </section>
 
       <FirstRoundCard view={view} mutate={mutate} pending={pending} />
+
+      <MappingCollectionCard view={view} mutate={mutate} pending={pending} />
 
       <section className="hc-card sy-reg" aria-label="Requirements">
         <div className="hc-tabs" role="tablist" aria-label="Sections">

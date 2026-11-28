@@ -129,3 +129,9 @@
 .cv .cv-first-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 16px; max-height: 320px; overflow-y: auto; }
 .cv .cv-first-list label { display: flex; gap: 8px; align-items: baseline; font-size: 0.86rem; cursor: pointer; }
 .cv .cv-first-code { font-weight: 650; font-variant-numeric: tabular-nums; }
+
+/* OSCAL Mapping Collection (#472): the relationship override of a mapping, its review state, and the sign-off card. */
+.cv-drawer-root .cv-rel { max-width: 190px; border-radius: 10px; border: 1px solid var(--rg-line); background: var(--rg-surface); color: var(--rg-ink); font: inherit; font-size: 0.78rem; padding: 4px 6px; }
+.cv-drawer-root .cv-rev { font-size: 0.72rem; color: var(--rg-muted); }
+.cv-drawer-root .cv-rev.ok { color: var(--rg-accent); font-weight: 650; }
+.cv .cv-signoff .cv-signoff-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }

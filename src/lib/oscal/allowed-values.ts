@@ -38,6 +38,8 @@ const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const inNistNamespace = (x: Json) => x.ns === undefined || x.ns === NIST_OSCAL_NS;
 
 const YES_NO = ["yes", "no"];
+/** Closed list of a mapping entry's `relationship` in NIST's namespace (oscal_mapping-common_metaschema.xml, define-assembly map). */
+export const MAP_RELATIONSHIPS = ["equivalent-to", "equal-to", "subset-of", "superset-of", "intersects-with", "no-relationship"];
 const METHODS = ["INTERVIEW", "EXAMINE", "TEST"];
 const COMMON_PROPS = ["label", "sort-id", "alt-identifier"];
 
@@ -147,6 +149,8 @@ const CHILDREN: Record<string, Record<string, string>> = {
   "plan-of-action-and-milestones": {
     metadata: "metadata", "local-definitions": "local-definitions", observations: "observation", risks: "risk", findings: "finding", "back-matter": "back-matter",
   },
+  "mapping-collection": { metadata: "metadata", mappings: "mapping", "back-matter": "back-matter" },
+  mapping: { maps: "map" },
   metadata: { parties: "party", locations: "location" },
   "catalog-metadata": { parties: "party", locations: "location" },
   "back-matter": { resources: "resource" },
@@ -175,6 +179,7 @@ const ROOT: Record<OscalDocumentName, string> = {
   "assessment-plan": "assessment-plan",
   "assessment-results": "assessment-results",
   poam: "plan-of-action-and-milestones",
+  "mapping-collection": "mapping-collection",
 };
 
 /** Calls `visit(kind, node, path)` for every object node of a kind the tables know, depth first. */
@@ -215,6 +220,10 @@ export function allowedValueErrors(document: OscalDocumentName, doc: unknown): O
         add(`${at}/value`, `value "${p.value}" of prop "${p.name}" is not one of NIST's allowed values (${list(values)})`);
       }
     });
+    // oscal_mapping-common_metaschema.xml: a map's relationship, closed for NIST's namespace (the map's own `ns`; absent means NIST's).
+    if (kind === "map" && inNistNamespace(node) && typeof node.relationship === "string" && !MAP_RELATIONSHIPS.includes(node.relationship)) {
+      add(`${path}/relationship`, `relationship "${node.relationship}" is not one of NIST's allowed values (${list(MAP_RELATIONSHIPS)}); give the map its own ns to use another`);
+    }
     const partNames = PART_NAMES[kind];
     if (partNames) {
       asArray(node.parts).forEach((p, i) => {

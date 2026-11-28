@@ -34,6 +34,9 @@ const mapping = (code: string, coverage: "FULL" | "PARTIAL" = "FULL", over: Part
   title: `Title of ${code}`,
   coverage,
   rationale: null,
+  relationshipOverride: null,
+  relationship: coverage === "FULL" ? "SUPERSET_OF" : "INTERSECTS_WITH",
+  reviewed: false,
   supplementary: false,
   ...over,
 });
@@ -90,6 +93,7 @@ const view = (over: Partial<CoverageView> = {}): CoverageView => ({
     { id: "u-ann", name: "Ann Owner" },
     { id: "u-bo", name: "Bo Owner" },
   ],
+  mappingSignOff: { status: "none", at: null, by: null, reviewed: 0, total: 3, canSignOff: false },
   canMarkFirstRound: true,
   firstRound: [
     { controlId: "c-SEC-1", code: "SEC-1", title: "Title of SEC-1", marked: true },
@@ -354,6 +358,61 @@ describe("Download OSCAL Catalog (#471)", () => {
     cleanup();
     renderLedger({ framework: { ...view().framework, status: "DRAFT" } });
     expect(screen.queryByRole("link", { name: "Download OSCAL Catalog" })).toBeNull();
+  });
+});
+
+describe("OSCAL Mapping Collection (#472)", () => {
+  const sign = (over: Partial<CoverageView["mappingSignOff"]>): Partial<CoverageView> => ({ mappingSignOff: { ...view().mappingSignOff, ...over } });
+  const card = () => screen.getByRole("region", { name: "OSCAL Mapping Collection" });
+  const base = "/api/frameworks/f1/requirements";
+
+  it("says not signed off, and offers sign-off to the owner only", async () => {
+    renderLedger();
+    expect(within(card()).getByRole("status")).toHaveTextContent("Not signed off: 0 of 3 mappings reviewed, 3 not");
+    expect(within(card()).queryByRole("button")).toBeNull();
+    expect(within(card()).queryByRole("link")).toBeNull();
+    expect(card()).toHaveTextContent("Only the Framework Owner can sign off");
+    cleanup();
+    renderLedger(sign({ canSignOff: true }));
+    respond(200, { signedOff: 3 });
+    await userEvent.click(within(card()).getByRole("button", { name: "Sign off mappings" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(calls()).toEqual([{ url: "/api/frameworks/f1/mapping-sign-off", method: "POST", body: undefined }]);
+    expect(notice()).toHaveTextContent("Mapping Collection signed off");
+  });
+
+  it("shows a refusal and offers the download once a mapping is reviewed", async () => {
+    renderLedger(sign({ canSignOff: true, status: "changed", at: "2026-11-28T10:00:00.000Z", by: "Ann Owner", reviewed: 2 }));
+    expect(within(card()).getByRole("status")).toHaveTextContent("Changed since sign-off (signed off by Ann Owner on 28 Nov 2026): 2 of 3 mappings reviewed, 1 not");
+    expect(within(card()).getByRole("link", { name: "Download OSCAL Mapping Collection" })).toHaveAttribute("href", "/api/frameworks/f1/oscal-mapping-collection");
+    respond(403, { error: "Only this Framework's owner can sign off its Mapping Collection" });
+    await userEvent.click(within(card()).getByRole("button", { name: "Sign off again" }));
+    expect(await within(card()).findByRole("alert")).toHaveTextContent("Only this Framework's owner");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("does not offer sign-off while the collection is current", () => {
+    renderLedger(sign({ canSignOff: true, status: "current", at: "2026-11-28T10:00:00.000Z", by: "Ann Owner", reviewed: 3 }));
+    expect(within(card()).getByRole("button", { name: "Sign off again" })).toBeDisabled();
+  });
+
+  it("overrides a mapping's relationship from the drawer, and goes back to the default", async () => {
+    renderLedger();
+    await openDrawerOf("A.5.2");
+    const select = within(drawer()).getByRole("combobox", { name: "OSCAL relationship of SEC-2" });
+    expect(select).toHaveValue("");
+    expect(within(select).getByRole("option", { name: "Default: intersects with" })).toBeInTheDocument();
+    await userEvent.selectOptions(select, "SUBSET_OF");
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(calls()).toEqual([{ url: `${base}/r-A.5.2/mappings/m-SEC-2`, method: "PATCH", body: { relationshipOverride: "SUBSET_OF" } }]);
+    expect(notice()).toHaveTextContent("SEC-2 is now subset-of A.5.2");
+  });
+
+  it("shows whether a mapping is reviewed, and gives a reader no relationship control", async () => {
+    render(<FrameworkCoverage view={readOnlyView({ requirements: [req("A.5.2", "A.5 Organizational", { mappings: [mapping("SEC-2", "PARTIAL", { reviewed: true })] })] })} />);
+    await openDrawerOf("A.5.2");
+    expect(within(drawer()).getByText("Reviewed")).toBeInTheDocument();
+    expect(within(drawer()).queryByRole("combobox", { name: /OSCAL relationship/ })).toBeNull();
   });
 });
 

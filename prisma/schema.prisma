@@ -145,6 +145,7 @@ model User {
   ownedControls                      Control[]                           @relation("ControlOwner")
   // Frameworks this User owns (the Framework Owner, #319). Deleting the User leaves them without an owner.
   ownedFrameworks                    Framework[]                         @relation("FrameworkOwner")
+  signedOffMappingCollections        Framework[]                         @relation("FrameworkMappingSignOff")
   internalAuditsCreated              InternalAudit[]                     @relation("InternalAuditCreator")
   internalAuditsLaunched             InternalAudit[]                     @relation("InternalAuditLauncher")
   internalAuditsClosed               InternalAudit[]                     @relation("InternalAuditCloser")
@@ -485,6 +486,13 @@ model Framework {
   // The Controls the owner marked first round for this Framework (default: none).
   firstRoundControls FrameworkFirstRoundControl[]
 
+  // The Framework Owner's sign-off of the Mapping Collection (#472): when, by whom (null if the User is deleted), and the
+  // fingerprint of the whole mapping set at that moment, so a mapping added, changed or removed since shows as changed.
+  mappingsSignedOffAt     DateTime?
+  mappingsSignedOffById   String?
+  mappingsSignedOffBy     User?     @relation("FrameworkMappingSignOff", fields: [mappingsSignedOffById], references: [id], onDelete: SetNull)
+  mappingsSignedOffDigest String?
+
   // The Review Group that reviews this Framework's non-base Controls on a System; at most one.
   // Restrict: a Review Group can't be deleted while tied (the API checks first and answers 409).
   reviewGroupId String?
@@ -567,16 +575,32 @@ enum ControlCoverage {
 // much of the Requirement the Control covers. A Requirement is covered only
 // when its mapped Controls together give FULL coverage; one with no
 // mappings, or only PARTIAL ones, is a Coverage Gap. See ADR 0005.
+// The OSCAL relationship of a Control Mapping (#472), a set-theoretic one between the Control (source) and the Requirement (target).
+// `no-relationship` is not offered: a mapping that says nothing relates is not a mapping.
+enum MappingRelationship {
+  EQUIVALENT_TO
+  EQUAL_TO
+  SUBSET_OF
+  SUPERSET_OF
+  INTERSECTS_WITH
+}
+
 model ControlMapping {
-  id            String          @id @default(cuid())
-  requirementId String
-  requirement   Requirement     @relation(fields: [requirementId], references: [id], onDelete: Cascade)
-  controlId     String
-  control       Control         @relation(fields: [controlId], references: [id], onDelete: Cascade)
-  coverage      ControlCoverage
-  rationale     String?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id                   String               @id @default(cuid())
+  requirementId        String
+  requirement          Requirement          @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  controlId            String
+  control              Control              @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  coverage             ControlCoverage
+  rationale            String?
+  // The OSCAL relationship (set theory, source = the Control, target = the Requirement) a person chose to override
+  // the default with (#472): null means the default of the Coverage (Full superset-of, Partial intersects-with).
+  relationshipOverride MappingRelationship?
+  // The fingerprint of Coverage, relationship and rationale as the Framework Owner signed them off (#472). The
+  // mapping counts as reviewed, and is exported in the Mapping Collection, only while this equals the live fingerprint.
+  reviewedDigest       String?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
 
   @@unique([requirementId, controlId])
   @@index([controlId])
