@@ -28,6 +28,9 @@ const mapping = (code: string, coverage: "FULL" | "PARTIAL" = "FULL", over: Part
   title: `Title of ${code}`,
   coverage,
   rationale: null,
+  relationshipOverride: null,
+  relationship: coverage === "FULL" ? "SUPERSET_OF" : "INTERSECTS_WITH",
+  reviewed: false,
   supplementary: false,
   ...over,
 });

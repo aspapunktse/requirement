@@ -8,6 +8,8 @@ import { frameworkLabel } from "@/lib/framework-label";
 import "@/app/systems/[id]/system-cockpit.css";
 import "./coverage.css";
 import { ACCEPT_TEMPLATES, formatDate, resolveControl, suggestControls, supplementaryCode, whyText } from "./coverage-logic";
+import type { MappingRelationship } from "@prisma/client";
+import { defaultRelationship, MAPPING_RELATIONSHIPS, RELATIONSHIP_LABEL, RELATIONSHIP_TOKEN } from "@/lib/mapping-relationship";
 import type { CoverageFramework, CoverageRow, LibraryControl, MappedControl } from "./coverage-types";
 
 /**
@@ -184,6 +186,13 @@ export function RequirementDrawer({
     void run({ path: `${base}/mappings/${mapping.id}`, method: "DELETE" }, `Mapping removed from ${row.code}`);
   }
 
+  function setRelationship(mapping: MappedControl, value: string) {
+    const relationshipOverride = value === "" ? null : (value as MappingRelationship);
+    if (relationshipOverride === mapping.relationshipOverride) return;
+    const notice = relationshipOverride ? `${mapping.code} is now ${RELATIONSHIP_TOKEN[relationshipOverride]} ${row.code}` : `${mapping.code} uses the default relationship to ${row.code}`;
+    void run({ path: `${base}/mappings/${mapping.id}`, method: "PATCH", body: { relationshipOverride } }, notice);
+  }
+
   function setCoverage(mapping: MappedControl, coverage: "FULL" | "PARTIAL") {
     if (mapping.coverage === coverage) return;
     void run({ path: `${base}/mappings/${mapping.id}`, method: "PATCH", body: { coverage } }, `${mapping.code} is now ${coverage === "FULL" ? "Full" : "Partial"} for ${row.code}`);
@@ -254,6 +263,7 @@ export function RequirementDrawer({
                 {row.mappings.map((mapping) => (
                   <li key={mapping.id} className="cv-mrow">
                     <ControlChip mapping={mapping} />
+                    <span className={`cv-rev${mapping.reviewed ? " ok" : ""}`}>{mapping.reviewed ? "Reviewed" : "Not reviewed"}</span>
                     {canCurate && (
                       <>
                         <span className="cv-seg" role="group" aria-label={`Coverage of ${mapping.code}`}>
@@ -264,6 +274,20 @@ export function RequirementDrawer({
                             Partial
                           </button>
                         </span>
+                        <select
+                          className="cv-rel"
+                          aria-label={`OSCAL relationship of ${mapping.code}`}
+                          value={mapping.relationshipOverride ?? ""}
+                          disabled={working}
+                          onChange={(event) => setRelationship(mapping, event.target.value)}
+                        >
+                          <option value="">Default: {RELATIONSHIP_LABEL[defaultRelationship(mapping.coverage)].toLowerCase()}</option>
+                          {MAPPING_RELATIONSHIPS.map((relationship) => (
+                            <option key={relationship} value={relationship}>
+                              {RELATIONSHIP_LABEL[relationship]}
+                            </option>
+                          ))}
+                        </select>
                         <button type="button" className="cv-x" aria-label={`Remove mapping to ${mapping.code}`} disabled={working} onClick={() => removeMapping(mapping)}>
                           ×
                         </button>

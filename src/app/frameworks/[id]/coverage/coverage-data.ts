@@ -4,9 +4,11 @@ import { roleLabel } from "@/app/home/role-label";
 import { countVisibleSystemsByFramework } from "@/app/frameworks/frameworks-data";
 import { deriveCoverageState } from "@/lib/coverage-state";
 import { frameworkLabel } from "@/lib/framework-label";
-import { canCurateFramework, canMarkFirstRound, mappableControlsWhere, canSeeDraftFrameworks, visibleOrOwnedFrameworksWhere } from "@/lib/frameworks";
+import { canCurateFramework, canMarkFirstRound, canSignOffMappings, mappableControlsWhere, canSeeDraftFrameworks, visibleOrOwnedFrameworksWhere } from "@/lib/frameworks";
+import { effectiveRelationship } from "@/lib/mapping-relationship";
+import { isReviewed, signOffStatus, toReviewable } from "@/lib/mapping-review";
 import { canBeControlOwner } from "@/lib/system-permissions";
-import type { CoverageRow, CoverageView } from "./coverage-types";
+import type { CoverageRow, CoverageView, MappingSignOff } from "./coverage-types";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 
 /**
@@ -40,6 +42,9 @@ export async function loadCoverageView(
           reviewGroup: { select: { name: true } },
           ownerId: true,
           owner: { select: { id: true, name: true } },
+          mappingsSignedOffAt: true,
+          mappingsSignedOffDigest: true,
+          mappingsSignedOffBy: { select: { name: true } },
         },
       });
       if (!framework) return null;
@@ -63,6 +68,8 @@ export async function loadCoverageView(
               id: true,
               coverage: true,
               rationale: true,
+              relationshipOverride: true,
+              reviewedDigest: true,
               control: { select: { id: true, code: true, title: true, originFrameworkId: true } },
             },
           },
@@ -80,6 +87,9 @@ export async function loadCoverageView(
           acceptedBy: row.gapAcceptedBy?.name ?? null,
           acceptedAt: row.gapAcceptedAt?.toISOString() ?? null,
           mappings: row.mappings.map((mapping) => ({
+            relationshipOverride: mapping.relationshipOverride,
+            relationship: effectiveRelationship(mapping),
+            reviewed: isReviewed(toReviewable({ ...mapping, requirement: { code: row.code } })),
             id: mapping.id,
             controlId: mapping.control.id,
             code: mapping.control.code,
@@ -90,6 +100,16 @@ export async function loadCoverageView(
           })),
         }),
       );
+
+      const reviewable = rows.flatMap((row) => row.mappings.map((mapping) => toReviewable({ ...mapping, requirement: { code: row.code } })));
+      const mappingSignOff: MappingSignOff = {
+        status: signOffStatus(framework, reviewable),
+        at: framework.mappingsSignedOffAt?.toISOString() ?? null,
+        by: framework.mappingsSignedOffBy?.name ?? null,
+        reviewed: reviewable.filter(isReviewed).length,
+        total: reviewable.length,
+        canSignOff: framework.status === "PUBLISHED" && canSignOffMappings(user, framework),
+      };
 
       const switcher = await tx.framework.findMany({
         where: visibleOrOwnedFrameworksWhere(user),
@@ -136,6 +156,7 @@ export async function loadCoverageView(
         },
         canAssignOwner,
         owners,
+        mappingSignOff,
         canMarkFirstRound: canMarkFirstRound(user, framework),
         firstRound,
         frameworks: switcher
