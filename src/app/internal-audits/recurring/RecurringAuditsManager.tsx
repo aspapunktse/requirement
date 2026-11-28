@@ -18,7 +18,7 @@ import "./recurring.css";
 export type TemplateControl = { id: string; code: string; title: string; category: string };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const linesOf = (text: string) => text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+type Question = { text: string; guidance: string | null };
 
 /** `null` is a new template that isn't saved yet. */
 type Editing = string | null | undefined;
@@ -42,6 +42,8 @@ export function RecurringAuditsManager({
 }) {
   const [templates, setTemplates] = useState(initialTemplates);
   const [editing, setEditing] = useState<Editing>(undefined);
+  // Bumped after every save so the editor remounts from the saved record (a Control added now shows the questions it was given).
+  const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const edited = editing ? templates.find((template) => template.id === editing) : undefined;
 
@@ -49,6 +51,7 @@ export function RecurringAuditsManager({
     setTemplates((current) => (created ? [...current, template] : current.map((item) => (item.id === template.id ? template : item))));
     setNotice(created ? `Added ${template.title}. The schedule makes its first draft within a day.` : `Saved ${template.title}. Runs already made are unchanged.`);
     setEditing(template.id);
+    setVersion((v) => v + 1);
   }
   function deleted(template: RecurringTemplate) {
     setTemplates((current) => current.filter((item) => item.id !== template.id));
@@ -130,7 +133,7 @@ export function RecurringAuditsManager({
 
         {editing !== undefined && (editing === null || edited) && (
           <TemplateEditor
-            key={editing ?? "new"}
+            key={`${editing ?? "new"}-${version}`}
             template={edited ?? null}
             controls={controls}
             options={options}
@@ -170,14 +173,13 @@ function TemplateEditor({
   const [active, setActive] = useState(template?.active ?? true);
   const [filter, setFilter] = useState<SystemFilter>(template?.filter ?? {});
   const [picked, setPicked] = useState<Set<string>>(new Set(template?.controls.map((control) => control.controlId) ?? []));
-  // The questions of a Control the template already has, one per line. A Control picked now gets its default questions when saved.
-  const [questions, setQuestions] = useState<Record<string, string>>(
-    Object.fromEntries((template?.controls ?? []).map((control) => [control.controlId, control.questions.map((q) => q.text).join("\n")])),
+  // The questions of a Control the template already has, kept as structured items so a multiline question and its guidance survive a save.
+  // A Control picked now has none here and gets its default questions when saved.
+  const [questions, setQuestions] = useState<Record<string, Question[]>>(
+    Object.fromEntries((template?.controls ?? []).map((control) => [control.controlId, control.questions.map((q) => ({ text: q.text, guidance: q.guidance ?? null }))])),
   );
-  const guidanceByText = useMemo(
-    () => new Map((template?.controls ?? []).flatMap((control) => control.questions.map((q) => [`${control.controlId}\n${q.text}`, q.guidance] as const))),
-    [template],
-  );
+  const setQuestionsOf = (controlId: string, update: (list: Question[]) => Question[]) =>
+    setQuestions((current) => ({ ...current, [controlId]: update(current[controlId] ?? []) }));
   const [query, setQuery] = useState("");
   const [onlyPicked, setOnlyPicked] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -248,7 +250,7 @@ function TemplateEditor({
             .map((controlId) =>
               questions[controlId] === undefined
                 ? { controlId }
-                : { controlId, questions: linesOf(questions[controlId]).map((text) => ({ text, guidance: guidanceByText.get(`${controlId}\n${text}`) ?? null })) },
+                : { controlId, questions: questions[controlId].filter((q) => q.text.trim() !== "").map((q) => ({ text: q.text, guidance: q.guidance })) },
             ),
         }),
       });
@@ -407,18 +409,38 @@ function TemplateEditor({
         {template && template.controls.some((control) => picked.has(control.controlId)) && (
           <div className="rc-questions">
             <b>Questions</b>
-            <p className="rc-hint">One question per line. Each run starts with a copy; changing them never changes a run already made. A Control picked now starts with its Audit Questions when you save.</p>
+            <p className="rc-hint">Each run starts with a copy; changing them never changes a run already made. A Control picked now starts with its Audit Questions when you save.</p>
             {template.controls
               .filter((control) => picked.has(control.controlId))
               .map((control) => (
-                <label key={control.controlId} className="pk-field">
-                  {control.code} {control.title}
-                  <textarea
-                    value={questions[control.controlId] ?? ""}
-                    readOnly={readOnly}
-                    onChange={(event) => setQuestions((current) => ({ ...current, [control.controlId]: event.target.value }))}
-                  />
-                </label>
+                <fieldset key={control.controlId} className="rc-fieldset">
+                  <legend>
+                    {control.code} {control.title}
+                  </legend>
+                  {(questions[control.controlId] ?? []).map((question, index) => (
+                    <div key={index} className="rc-question">
+                      <label className="pk-field">
+                        Question {index + 1} of {control.code}
+                        <textarea
+                          value={question.text}
+                          readOnly={readOnly}
+                          onChange={(event) => setQuestionsOf(control.controlId, (list) => list.map((q, i) => (i === index ? { ...q, text: event.target.value } : q)))}
+                        />
+                      </label>
+                      {question.guidance && <small className="rc-hint">Guidance: {question.guidance}</small>}
+                      {canWrite && (
+                        <button type="button" className="hc-btn ghost" onClick={() => setQuestionsOf(control.controlId, (list) => list.filter((_, i) => i !== index))}>
+                          Remove question {index + 1} of {control.code}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {canWrite && (
+                    <button type="button" className="hc-btn" onClick={() => setQuestionsOf(control.controlId, (list) => [...list, { text: "", guidance: null }])}>
+                      Add question to {control.code}
+                    </button>
+                  )}
+                </fieldset>
               ))}
           </div>
         )}

@@ -95,4 +95,41 @@ describe("RecurringAuditsManager (#475)", () => {
     expect(calls()[0][1]?.method).toBe("DELETE");
     expect(await screen.findByText(/Deleted Test Quarterly access/)).toBeInTheDocument();
   });
+
+  it("keeps a multiline question and its guidance unchanged when pausing", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ template: template({ active: false }) }))));
+    const multi = "Is access reviewed?\nWho signs it off?";
+    const user = userEvent.setup();
+    render(
+      <RecurringAuditsManager
+        initialTemplates={[template({ controls: [{ controlId: "c1", code: "SEC-001", title: "Access control", questions: [{ text: multi, guidance: "Ask for the log" }] }] })]}
+        controls={controls}
+        options={options}
+        canWrite
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Test Quarterly access/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Paused/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const body = JSON.parse(String(calls()[0][1]?.body));
+    expect(body.controls[0].questions).toEqual([{ text: multi, guidance: "Ask for the log" }]);
+  });
+
+  it("shows the questions a newly added Control was given once saved", async () => {
+    const saved = template({
+      controls: [
+        { controlId: "c1", code: "SEC-001", title: "Access control", questions: [{ text: "Is access reviewed?", guidance: "Ask for the log" }] },
+        { controlId: "c2", code: "SEC-002", title: "Backups", questions: [{ text: "Are backups tested?", guidance: null }] },
+      ],
+    });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ template: saved }))));
+    const user = userEvent.setup();
+    render(<RecurringAuditsManager initialTemplates={[template()]} controls={controls} options={options} canWrite />);
+    await user.click(screen.getByRole("button", { name: /Test Quarterly access/ }));
+    await user.click(screen.getByRole("checkbox", { name: /SEC-002/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const body = JSON.parse(String(calls()[0][1]?.body));
+    expect(body.controls[1]).toEqual({ controlId: "c2" });
+    expect(await screen.findByDisplayValue("Are backups tested?")).toBeInTheDocument();
+  });
 });
