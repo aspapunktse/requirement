@@ -183,7 +183,8 @@ describe("PATCH /api/organization/controls (bulk, #284)", () => {
       const response = await bulk(users.complianceManager, { controlIds: [a, b], status: "WAIVED", description: "Accepted by the risk committee" });
       expect(response.status).toBe(200);
       const { controls } = await response.json();
-      expect(controls.map((c: { id: string }) => c.id)).toEqual([a, b]);
+      // The rows come back in the database's order, not the request's (cuids made in the same millisecond need not sort).
+      expect(controls.map((c: { id: string }) => c.id).sort()).toEqual([a, b].sort());
       for (const control of controls) {
         expect(control.implementation).toMatchObject({ status: "WAIVED", description: "Accepted by the risk committee", updatedBy: { id: users.complianceManager } });
       }
