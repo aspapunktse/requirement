@@ -1,0 +1,26 @@
+title Which Controls apply to a System?
+subtitle From Framework Scope and classification to Requirement status
+dir down
+scope Framework Scope ~ Starts with the base Framework. Additional Frameworks can be selected directly or brought into scope by a Compliance Boundary.
+classify System classification ~ Deployment Facets, Sensitivity Level, and Integrity and Availability Impact Levels determine which System Controls meet their scoping rules.
+applicable Applicable System Controls !accent ~ A Per-System or Both Control is applicable when it maps to a published Framework in scope and meets the classification rules.
+assessment System Assessment ~ The System's owner records the System's answer and evidence.
+inherit Inherited implementation ~ A matching Control can be provided by the Organization or a Provider System.
+effective Effective Control status ~ The app resolves the System's Control status from its own Assessment and the available inheritance.
+org Organizational Controls ~ For Organization-only Controls mapped to Requirements in scope, the Organization's own status counts directly.
+requirement Requirement status !accent ~ For each Requirement, the app evaluates the Controls that count and considers the coverage of their mappings.
+compliance Compliance Percentage ~ For one Framework, divide Met Requirements by the number of applicable Requirements.
+scope -> applicable Mapped Controls
+classify -> applicable Scoping rules
+applicable -> assessment
+applicable -> inherit
+assessment -> effective
+inherit -> effective
+scope -> org Published and in scope
+effective -> requirement Control Mappings
+org -> requirement Organization status
+requirement -> compliance Per Framework
+step Set the scope: A Compliance Boundary can bring an additional Framework into the System's scope. The Framework's mapped Controls enter consideration. | scope applicable
+step Match the classification: Deployment, sensitivity, and impact can make two Systems with the same Framework Scope need different System Controls. | scope classify applicable
+step Resolve the effective status: The app considers the System's Assessment and any implementation it inherits from the Organization or a Provider. | assessment inherit effective
+step Calculate compliance: The mapped Controls and their coverage determine each Requirement's status. Organization-only Controls contribute their Organization status. | effective org requirement compliance

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="442" height="640" viewBox="0 0 442 640" role="img" aria-labelledby="title description">
+  <title id="title">Staged evaluation with Standard and Enhanced paths</title>
+  <desc id="description">OG1 selects the path after the first round. The Enhanced path adds Qualification, first documentation, an advisory review and OG2 before the second round, then another advisory review after Risk Analysis. Both paths reach OG3. Authorization grants ATO and the System can be marked Onboarded after cutover.</desc>
+  <defs>
+    <rect id="stage" width="186" height="32" rx="8"/>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="m1 1 5 2.5L1 6" fill="none" stroke="#49666a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="440" height="638" rx="16" fill="#f5faf8" stroke="#c9dcd7"/>
+  <g fill="none" stroke="#49666a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)">
+    <path d="M221 49v16"/>
+    <path d="M160 99v14q0 6-6 6h-46q-6 0-6 6v157q0 6 6 6h64q6 0 6 6v11"/>
+    <path d="M282 99v14q0 6 6 6h46q6 0 6 6v20"/>
+    <path d="M340 178v8"/>
+    <path d="M340 220v8"/>
+    <path d="M340 262v8"/>
+    <path d="M340 304v5q0 6-6 6h-19"/>
+    <path d="M221 337v15"/>
+    <path d="M161 386v15q0 6-6 6h-47q-6 0-6 6v53q0 6 6 6h64q6 0 6 6v10"/>
+    <path d="M281 386v13q0 6 6 6h47q6 0 6 6v26"/>
+    <path d="M340 470v18q0 6-6 6h-19"/>
+    <path d="M221 522v17"/>
+    <path d="M221 573v21"/>
+  </g>
+  <g fill="#fff" stroke="#789694" stroke-width="1.3">
+    <use href="#stage" x="128" y="17"/>
+    <use href="#stage" x="247" y="146"/>
+    <use href="#stage" x="247" y="188"/>
+    <use href="#stage" x="247" y="230"/>
+    <use href="#stage" x="247" y="272"/>
+    <use href="#stage" x="128" y="305"/>
+    <use href="#stage" x="128" y="354"/>
+    <use href="#stage" x="247" y="438"/>
+    <use href="#stage" x="128" y="541"/>
+    <use href="#stage" x="128" y="595"/>
+  </g>
+  <g fill="#dcefeb" stroke="#2b7972" stroke-width="1.4">
+    <use href="#stage" x="128" y="67"/>
+    <use href="#stage" x="128" y="490"/>
+  </g>
+  <g fill="#26484d" font-family="system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">
+    <text x="102" y="112">Standard</text>
+    <text x="340" y="112">Enhanced</text>
+    <text x="102" y="399">Standard</text>
+    <text x="340" y="398">Enhanced</text>
+    <text x="276" y="586">After cutover</text>
+  </g>
+  <g fill="#17343d" font-family="system-ui, sans-serif" font-size="15" font-weight="650" text-anchor="middle">
+    <text x="221" y="38">First round</text>
+    <text x="221" y="88">OG1 · Choose path</text>
+    <text x="340" y="167">Qualification</text>
+    <text x="340" y="209">First documentation</text>
+    <text x="340" y="251">First OAG review</text>
+    <text x="340" y="293">OG2 · Proceed</text>
+    <text x="221" y="326">Second round</text>
+    <text x="221" y="375">Risk Analysis</text>
+    <text x="340" y="459">Second OAG review</text>
+    <text x="221" y="511">OG3 · Authorization</text>
+    <text x="221" y="562">ATO</text>
+    <text x="221" y="616">Onboarded</text>
+  </g>
+</svg>

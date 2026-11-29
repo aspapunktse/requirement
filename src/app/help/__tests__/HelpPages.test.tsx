@@ -75,6 +75,29 @@ describe("Help pages", () => {
     expect(push).toHaveBeenCalledWith("/help/tasks/answer-check-up");
   });
 
+  it.each([
+    ["how-it-works", "system-lifecycle", "control-applicability", "Which Controls apply to a System?"],
+    ["how-it-works", "system-lifecycle", "staged-evaluation", "Staged evaluation with Standard and Enhanced paths"],
+    ["tasks", "evaluate-check-up", "check-up-handoff", "Who acts on a Check-up?"],
+  ])("loads the %s/%s diagram %s only when explored", async (section, slug, id, title) => {
+    render(await reader(section, slug));
+    const explore = screen.getByRole("button", { name: `Explore diagram — ${title}` });
+    const figure = explore.closest("figure");
+    expect(figure?.querySelector("img")).toHaveAttribute("src", `/help-diagrams/${id}.svg`);
+    expect(figure?.querySelector("img")?.alt).toBeTruthy();
+    expect(explore).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTitle(title)).not.toBeInTheDocument();
+
+    await userEvent.click(explore);
+    expect(explore).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTitle(title)).toHaveAttribute("src", `/help/diagrams/${id}`);
+    expect(screen.getByTitle(title)).toHaveAttribute("sandbox", "allow-scripts");
+
+    await userEvent.click(screen.getByRole("button", { name: `Close diagram — ${title}` }));
+    expect(explore).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTitle(title)).not.toBeInTheDocument();
+  });
+
   it("returns not found for an unknown section, guide, or extra path segments", async () => {
     await expect(reader("unknown")).rejects.toThrow("Not found");
     await expect(reader("tasks", "unknown")).rejects.toThrow("Not found");

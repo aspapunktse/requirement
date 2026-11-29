@@ -4,10 +4,12 @@ import { notFound, redirect } from "next/navigation";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { getActingUser } from "@/lib/acting-user";
+import { HelpDiagram } from "../HelpDiagram";
 import { HelpGuideList } from "../HelpGuideList";
 import { HelpPicker } from "../HelpPicker";
 import { HelpSidebar } from "../HelpSidebar";
 import { helpMarkdownHref, loadHelpCatalog, loadHelpGuide, resolveHelpPath } from "../help-content";
+import { diagramFromImage } from "../help-diagrams";
 
 export const metadata: Metadata = { title: "Help · ISMS" };
 
@@ -58,6 +60,18 @@ export default async function HelpReaderPage({ params }: PageProps<"/help/[...pa
                 a: ({ href, children }) => href?.startsWith("/") && !href.startsWith("//")
                   ? <Link href={href}>{children}</Link>
                   : <a href={href || undefined}>{children}</a>,
+                p: ({ node, children, ...attributes }) => {
+                  const image = node?.children.length === 1 ? node.children[0] : undefined;
+                  const diagram = image?.type === "element" && image.tagName === "img"
+                    ? diagramFromImage(image.properties.src)
+                    : null;
+                  return diagram
+                    ? <figure className="help-diagram">
+                        {children}
+                        <HelpDiagram id={diagram.id} title={diagram.title} />
+                      </figure>
+                    : <p {...attributes}>{children}</p>;
+                },
                 table: ({ children }) => <div className="help-table" tabIndex={0} role="region" aria-label="Guide table"><table>{children}</table></div>,
               }}
             >

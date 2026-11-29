@@ -1,0 +1,27 @@
+title Who acts on a Check-up?
+subtitle From assignment to evaluation in a launched Internal Audit
+dir down
+launch Launched Internal Audit ~ Launching the audit creates the planned Check-ups.
+system System's owner ~ This is the recipient for a System Check-up.
+control Control Owner ~ This is the recipient for an Organization Check-up.
+response Submit response !accent ~ Answer every question, give the required explanations, and attach relevant evidence links. Submission leaves the Control status unchanged.
+audit Internal Auditor ~ Reviews the response and evidence, records the outcome, and adds a required comment for Observation or Nonconformity. The response becomes read-only.
+good Conforming
+note Observation
+bad Nonconformity !accent
+risk Risk opened ~ A Risk is opened for follow-up. A Risk Owner or Admin can record changes to its status.
+progress In Progress ~ If the affected Control implementation was Fulfilled, the finding moves it back to In Progress.
+launch -> system System Check-up
+launch -> control Organization Check-up
+system -> response
+control -> response
+response -> audit Answered
+audit -> good
+audit -> note
+audit -> bad
+bad -> risk
+bad -> progress If Fulfilled
+step Find the recipient: A System Check-up goes to the System's owner. An Organization Check-up goes to the Control Owner. | launch system control
+step Hand off the response: The recipient submits answers and evidence. The Control status stays as it was. | system control response
+step Record the finding: The Internal Auditor evaluates the response and records one outcome. The evaluation is final. | audit good note bad
+step Follow up on a Nonconformity: A Risk opens. Any affected Fulfilled implementation moves back to In Progress. | bad risk progress
