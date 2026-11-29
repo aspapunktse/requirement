@@ -24,9 +24,9 @@ export async function getNeedsNewOwnerTasks(user: { role: UserRole }): Promise<T
         where: {
           deactivatedAt: { not: null },
           OR: [
-            { ownedSystems: { some: {} } },
-            { businessOwnedSystems: { some: {} } },
-            { riskAnalysisLeadSystems: { some: {} } },
+            { ownedSystems: { some: { evaluationClosedAt: null } } },
+            { businessOwnedSystems: { some: { evaluationClosedAt: null } } },
+            { riskAnalysisLeadSystems: { some: { evaluationClosedAt: null } } },
             { ownedControls: { some: {} } },
             { ownedFrameworks: { some: {} } },
             { ownedBoundaries: { some: { retiredAt: null } } },

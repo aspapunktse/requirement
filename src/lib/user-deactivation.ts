@@ -82,15 +82,15 @@ export const reactivateUserInTransaction = (userId: string, actorId: string) => 
 type HeldClient = Pick<Tx, "system" | "control" | "complianceBoundary" | "comparison" | "risk" | "businessUnit" | "framework">;
 
 /**
- * What a User holds that needs a new owner if they leave: Systems they own or are Business System Owner or Risk Analysis lead
- * of, Controls, Frameworks they are Framework Owner of, Compliance Boundaries (not retired), Comparisons (not closed) and Open Risks they own, and their Business Risk
+ * What a User holds that needs a new owner if they leave: Open Systems (not closed at OG3) they own or are Business System Owner or Risk Analysis lead
+ * of (a closed System refuses every owner change, so it can't need a handover), Controls, Frameworks they are Framework Owner of, Compliance Boundaries (not retired), Comparisons (not closed) and Open Risks they own, and their Business Risk
  * Owner scopes. Only the groups that are not empty are returned. Every query uses `db`, so it can run inside a transaction.
  */
 export async function loadUserHeld(db: HeldClient, userId: string): Promise<UserHeld> {
   const [systems, businessSystems, leadSystems, controls, ownedFrameworks, boundaries, comparisons, risks, units, frameworks] = await Promise.all([
-    db.system.findMany({ where: { ownerId: userId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    db.system.findMany({ where: { businessSystemOwnerId: userId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    db.system.findMany({ where: { riskAnalysisLeadId: userId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.system.findMany({ where: { ownerId: userId, evaluationClosedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.system.findMany({ where: { businessSystemOwnerId: userId, evaluationClosedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.system.findMany({ where: { riskAnalysisLeadId: userId, evaluationClosedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.control.findMany({ where: { ownerId: userId }, select: { id: true, code: true, title: true }, orderBy: { code: "asc" } }),
     db.framework.findMany({ where: { ownerId: userId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.complianceBoundary.findMany({ where: { boundaryOwnerId: userId, retiredAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),

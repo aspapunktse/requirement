@@ -261,4 +261,29 @@ describe("Deactivating Users", () => {
       await prisma.user.update({ where: { id: bruId }, data: { deactivatedAt: null } });
     }
   });
+
+  it("doesn't count a System closed at OG3 as a holding: it can't be handed over (#365)", async () => {
+    const onlyClosed = await makeUser("closed-only", "SYSTEM_OWNER");
+    const both = await makeUser("closed-and-open", "SYSTEM_OWNER");
+    const closed = { evaluationClosedAt: new Date(), status: "REJECTED" as const };
+    const a = await prisma.system.create({ data: { name: `Test 365 Closed A ${suffix}`, ownerId: onlyClosed, businessSystemOwnerId: onlyClosed, ...closed } });
+    const b = await prisma.system.create({ data: { name: `Test 365 Closed B ${suffix}`, ownerId: both, ...closed } });
+    const open = await prisma.system.create({ data: { name: `Test 365 Open ${suffix}`, ownerId: both } });
+    try {
+      await prisma.user.updateMany({ where: { id: { in: [onlyClosed, both] } }, data: { deactivatedAt: new Date() } });
+      const heldOf = async (id: string) => (await (await held(asRequest(adminId, "http://localhost/x", "GET"), idCtx(id))).json()).held;
+      expect(await heldOf(onlyClosed)).toEqual([]);
+      const rows = (await getNeedsNewOwnerTasks({ role: "ADMIN" })).filter((row) => row.id.startsWith(onlyClosed) || row.id.startsWith(both));
+      expect(rows.map((row) => row.id)).toEqual([`${both}:needs-new-owner`]);
+      expect(rows[0].subtitle).toBe("Still holds 1 owned system");
+      const groups = await heldOf(both);
+      expect(groups).toHaveLength(1);
+      expect(groups[0].items.map((item: { id: string }) => item.id)).toEqual([open.id]);
+      // The historical assignments are untouched.
+      expect((await prisma.system.findUniqueOrThrow({ where: { id: a.id } })).ownerId).toBe(onlyClosed);
+      expect((await prisma.system.findUniqueOrThrow({ where: { id: b.id } })).ownerId).toBe(both);
+    } finally {
+      await prisma.system.deleteMany({ where: { id: { in: [a.id, b.id, open.id] } } });
+    }
+  });
 });
