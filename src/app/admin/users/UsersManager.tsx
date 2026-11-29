@@ -34,6 +34,18 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
   const [roleFilter, setRoleFilter] = useState<UserRole | "">("");
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FormState>(null);
+  // The button that opened the card: focus goes back to it when the card closes.
+  const openedFrom = useRef<HTMLElement | null>(null);
+  function openForm(next: NonNullable<FormState>) {
+    openedFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setForm(next);
+  }
+  function closeForm() {
+    setForm(null);
+    const target = openedFrom.current;
+    openedFrom.current = null;
+    if (target?.isConnected) setTimeout(() => target.focus(), 0);
+  }
   const [notice, setNotice] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   useSearchHotkey(searchRef);
@@ -54,7 +66,7 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
     placeholder: "Find a User",
     onSelect: (item) => {
       const user = users.find((candidate) => `${candidate.email} · ${roleName(candidate.role)}` === item.meta && candidate.name === item.label);
-      if (user) setForm({ mode: "edit", id: user.id });
+      if (user) openForm({ mode: "edit", id: user.id });
     },
   });
 
@@ -68,7 +80,7 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
   function saved(user: ManagedUser, created: boolean) {
     setUsers((current) => (created ? [...current, user] : current.map((item) => (item.id === user.id ? user : item))));
     setNotice(created ? `Created ${user.name}.` : `Saved ${user.name}.`);
-    setForm(null);
+    closeForm();
     // The header's acting-user switcher lists every User with their role: tell it to refetch.
     window.dispatchEvent(new Event(USERS_CHANGED_EVENT));
     // An Admin who gave themself another role is no longer allowed on this page: reload it, which shows that.
@@ -79,7 +91,7 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
   function replaced(user: ManagedUser, message: string) {
     setUsers((current) => current.map((item) => (item.id === user.id ? user : item)));
     setNotice(message);
-    setForm(null);
+    closeForm();
     window.dispatchEvent(new Event(USERS_CHANGED_EVENT));
     // An Admin who deactivated themself is signed out of this page.
     if (user.id === actingUserId) router.refresh();
@@ -143,26 +155,26 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
         ))}
       </section>
 
-      {form && (
+      {form && form.mode !== "deactivate" && (
         <UserForm
           // A new form state for each User opened (or a new one), so its fields start from that User.
-          key={form.mode === "new" ? "new" : form.id}
+          key={form.mode === "new" ? "new" : `edit-${form.id}`}
           user={editing}
           users={users}
           isLastAdmin={editing?.role === "ADMIN" && !editing.deactivatedAt && adminCount === 1}
           isYou={editing?.id === actingUserId}
-          onCancel={() => setForm(null)}
+          onCancel={() => closeForm()}
           onSaved={saved}
         />
       )}
 
       {deactivating && (
         <DeactivateDialog
-          key={deactivating.id}
+          key={`deactivate-${deactivating.id}`}
           user={deactivating}
           isLastAdmin={deactivating.role === "ADMIN" && adminCount === 1}
           isYou={deactivating.id === actingUserId}
-          onCancel={() => setForm(null)}
+          onCancel={() => closeForm()}
           onDone={(saved, removed) =>
             replaced(
               { ...deactivating, ...saved },
@@ -190,7 +202,7 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
             />
           </label>
           <span className="us-grow" />
-          <button type="button" className="hc-btn primary" onClick={() => setForm({ mode: "new" })}>
+          <button type="button" className="hc-btn primary" onClick={() => openForm({ mode: "new" })}>
             New user
           </button>
         </div>
@@ -243,7 +255,7 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
                   </td>
                   <td className="muted">{day(user.createdAt)}</td>
                   <td className="us-actions">
-                    <button type="button" className="hc-btn" aria-label={`Edit ${user.name}`} onClick={() => setForm({ mode: "edit", id: user.id })}>
+                    <button type="button" className="hc-btn" aria-label={`Edit ${user.name}`} onClick={() => openForm({ mode: "edit", id: user.id })}>
                       Edit
                     </button>
                     {user.deactivatedAt ? (
@@ -251,7 +263,7 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
                         Reactivate
                       </button>
                     ) : (
-                      <button type="button" className="hc-btn" aria-label={`Deactivate ${user.name}`} onClick={() => setForm({ mode: "deactivate", id: user.id })}>
+                      <button type="button" className="hc-btn" aria-label={`Deactivate ${user.name}`} onClick={() => openForm({ mode: "deactivate", id: user.id })}>
                         Deactivate
                       </button>
                     )}
@@ -278,6 +290,16 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
   );
 }
 
+/** Scrolls a card into view and focuses its heading when it opens, so an Admin who opened it from a row far down the page sees it. */
+function useRevealOnOpen() {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return heading;
+}
+
 /** The create / edit form. Sends POST /api/users or PATCH /api/users/:id and hands the saved User back. */
 function UserForm({
   user,
@@ -295,6 +317,7 @@ function UserForm({
   onCancel: () => void;
   onSaved: (user: ManagedUser, created: boolean) => void;
 }) {
+  const headingRef = useRevealOnOpen();
   const [name, setName] = useState(user?.name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [role, setRole] = useState<UserRole | "">(user?.role ?? "");
@@ -337,7 +360,7 @@ function UserForm({
   return (
     <section className="hc-card" aria-labelledby="us-form-h">
       <div className="hc-card-h">
-        <h2 id="us-form-h">{user ? `Edit ${user.name}` : "New user"}</h2>
+        <h2 id="us-form-h" ref={headingRef} tabIndex={-1}>{user ? `Edit ${user.name}` : "New user"}</h2>
       </div>
       <form className="us-form" onSubmit={submit}>
         <div className="us-fields">
@@ -420,6 +443,7 @@ function DeactivateDialog({
   onCancel: () => void;
   onDone: (user: AdminUser, removedReviewGroups: string[]) => void;
 }) {
+  const headingRef = useRevealOnOpen();
   const [state, setState] = useState<HeldState>("loading");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -464,7 +488,7 @@ function DeactivateDialog({
   return (
     <section className="hc-card" role="dialog" aria-modal="false" aria-labelledby="us-deact-h">
       <div className="hc-card-h">
-        <h2 id="us-deact-h">Deactivate {user.name}</h2>
+        <h2 id="us-deact-h" ref={headingRef} tabIndex={-1}>Deactivate {user.name}</h2>
       </div>
       <div className="us-form">
         <p>

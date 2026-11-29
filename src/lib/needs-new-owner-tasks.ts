@@ -2,6 +2,7 @@ import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TaskRow } from "@/components/ui/TaskTable";
 import { DEACTIVATED_MARK } from "@/lib/active-user";
+import { describeHeld } from "@/lib/user-admin-shared";
 import { loadUserHeld } from "@/lib/user-deactivation";
 
 /** Who sees the "needs a new owner" rows (#365): the roles that can hand things over (Admin, and Compliance Manager for Controls). */
@@ -43,7 +44,7 @@ export async function getNeedsNewOwnerTasks(user: { role: UserRole }): Promise<T
       id: `${leaver.id}:needs-new-owner`,
       kind: "User",
       title: `${leaver.name} ${DEACTIVATED_MARK}`,
-      subtitle: `Still holds ${held.map((group) => `${group.items.length} ${group.label.toLowerCase()}`).join(", ")}`,
+      subtitle: `Still holds ${describeHeld(held)}`,
       tone: "warn",
       status: "Needs a new owner",
       ...(leaver.deactivatedAt && { updatedAt: leaver.deactivatedAt }),

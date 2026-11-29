@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logChangeEvent } from "@/lib/change-events";
-import { roleName, type HeldGroup, type UserHeld } from "@/lib/user-admin-shared";
+import { describeHeld, roleName, type HeldGroup, type UserHeld } from "@/lib/user-admin-shared";
 import { ORGANIZATION_RISKS_HREF, riskHref } from "@/lib/risks";
 
 /**
@@ -53,7 +53,7 @@ export async function deactivateUser(
     await tx.reviewGroup.update({ where: { id: group.id }, data: { members: { disconnect: { id: userId } } } });
     await logChangeEvent(null, "REVIEW_GROUP_MEMBER_REMOVED", `Removed ${user.name} from Review Group ${group.name} (deactivated)`, actorId, tx);
   }
-  const holds = held.length === 0 ? "holds nothing" : `still holds ${held.map((group) => `${group.items.length} ${group.label.toLowerCase()}`).join(", ")}`;
+  const holds = held.length === 0 ? "holds nothing" : `still holds ${describeHeld(held)}`;
   await logChangeEvent(
     null,
     "USER_DEACTIVATED",
@@ -100,15 +100,15 @@ export async function loadUserHeld(db: HeldClient, userId: string): Promise<User
   ]);
   const sys = (s: { id: string; name: string }) => ({ id: s.id, label: s.name, href: `/systems/${s.id}` });
   const groups: HeldGroup[] = [
-    { key: "systems", label: "Owned Systems", href: `/systems?owners=${userId}`, items: systems.map(sys) },
-    { key: "business-systems", label: "Systems as Business System Owner", href: `/systems`, items: businessSystems.map(sys) },
-    { key: "analysis-lead", label: "Systems as Risk Analysis lead", href: `/systems`, items: leadSystems.map(sys) },
-    { key: "controls", label: "Owned Controls", href: "/organization/controls", items: controls.map((c) => ({ id: c.id, label: `${c.code} ${c.title}`, href: `/controls/${encodeURIComponent(c.code)}` })) },
-    { key: "boundaries", label: "Owned Boundaries", href: "/compliance-boundaries", items: boundaries.map((b) => ({ id: b.id, label: b.name, href: `/compliance-boundaries/${b.id}` })) },
-    { key: "comparisons", label: "Owned Comparisons", href: "/comparisons", items: comparisons.map((c) => ({ id: c.id, label: c.name, href: `/comparisons/${c.id}` })) },
-    { key: "risks", label: "Open Risks", href: ORGANIZATION_RISKS_HREF, items: risks.map((r) => ({ id: r.id, label: r.title, href: riskHref(r) })) },
+    { key: "systems", one: "owned system", many: "owned systems", label: "Owned Systems", href: `/systems?owners=${userId}`, items: systems.map(sys) },
+    { key: "business-systems", one: "System as Business System Owner", many: "Systems as Business System Owner", label: "Systems as Business System Owner", href: `/systems`, items: businessSystems.map(sys) },
+    { key: "analysis-lead", one: "System as Risk Analysis lead", many: "Systems as Risk Analysis lead", label: "Systems as Risk Analysis lead", href: `/systems`, items: leadSystems.map(sys) },
+    { key: "controls", one: "owned Control", many: "owned Controls", label: "Owned Controls", href: "/organization/controls", items: controls.map((c) => ({ id: c.id, label: `${c.code} ${c.title}`, href: `/controls/${encodeURIComponent(c.code)}` })) },
+    { key: "boundaries", one: "owned Boundary", many: "owned Boundaries", label: "Owned Boundaries", href: "/compliance-boundaries", items: boundaries.map((b) => ({ id: b.id, label: b.name, href: `/compliance-boundaries/${b.id}` })) },
+    { key: "comparisons", one: "owned Comparison", many: "owned Comparisons", label: "Owned Comparisons", href: "/comparisons", items: comparisons.map((c) => ({ id: c.id, label: c.name, href: `/comparisons/${c.id}` })) },
+    { key: "risks", one: "open Risk", many: "open Risks", label: "Open Risks", href: ORGANIZATION_RISKS_HREF, items: risks.map((r) => ({ id: r.id, label: r.title, href: riskHref(r) })) },
     {
-      key: "scopes",
+      key: "scopes", one: "Business Risk Owner scope", many: "Business Risk Owner scopes",
       label: "Business Risk Owner scopes",
       href: "/admin/business-risk-owners",
       items: [

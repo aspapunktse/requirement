@@ -346,3 +346,26 @@ describe("UsersManager: deactivating and reactivating (#365)", () => {
     expect(screen.getByText(/Reactivated Test Di Owner as System Owner/)).toBeInTheDocument();
   });
 });
+
+describe("UsersManager: focus and keys (#365)", () => {
+  it("focuses the card's heading when it opens, scrolls it into view, and returns focus to the row's button on Cancel", async () => {
+    const scroll = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scroll;
+    vi.stubGlobal("fetch", vi.fn(async () => json({ held: [], reviewGroups: [] })));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    renderManager();
+    const edit = screen.getByRole("button", { name: "Edit Test Di Owner" });
+    await userEvent.click(edit);
+    expect(screen.getByRole("heading", { name: "Edit Test Di Owner" })).toHaveFocus();
+    expect(scroll).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Deactivate Test Di Owner" }));
+    const heading = await screen.findByRole("heading", { name: "Deactivate Test Di Owner" });
+    expect(heading).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Deactivate Test Di Owner" })).toHaveFocus());
+    expect(error.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+    error.mockRestore();
+    // @ts-expect-error cleanup of the jsdom stub
+    delete window.HTMLElement.prototype.scrollIntoView;
+  });
+});

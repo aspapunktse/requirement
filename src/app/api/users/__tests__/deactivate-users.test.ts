@@ -109,7 +109,7 @@ describe("Deactivating Users", () => {
     expect(deactivated).toHaveLength(1);
     expect(deactivated[0]).toMatchObject({ systemId: null, actorId: adminId });
     expect(deactivated[0].detail).toContain("Test 365 leaver");
-    expect(deactivated[0].detail).toContain("1 owned systems");
+    expect(deactivated[0].detail).toContain("1 owned system");
     expect(await events(["REVIEW_GROUP_MEMBER_REMOVED"])).toHaveLength(2);
 
     // Doing it again changes nothing and writes nothing more.
@@ -174,7 +174,7 @@ describe("Deactivating Users", () => {
       const rows = (await getNeedsNewOwnerTasks({ role })).filter((row) => row.id.startsWith(leaverId));
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ kind: "User", status: "Needs a new owner", title: "Test 365 leaver (deactivated)" });
-      expect(rows[0].subtitle).toContain("1 owned systems");
+      expect(rows[0].subtitle).toBe("Still holds 1 owned system");
     }
     expect(await getNeedsNewOwnerTasks({ role: "VIEWER" })).toEqual([]);
     expect(await getNeedsNewOwnerTasks({ role: "SYSTEM_OWNER" })).toEqual([]);

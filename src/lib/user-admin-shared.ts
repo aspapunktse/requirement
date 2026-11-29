@@ -22,7 +22,7 @@ export const USERS_CHANGED_EVENT = "users-changed";
 export type AdminUser = { id: string; name: string; email: string; role: UserRole; createdAt: string; deactivatedAt?: string | null };
 
 /** One kind of thing a User holds that needs a new owner if they leave (#365), with where to hand it over. */
-export type HeldGroup = { key: string; label: string; href: string; items: { id: string; label: string; href: string }[] };
+export type HeldGroup = { key: string; label: string; /** The count's noun in lower case, singular and plural: "owned system", "owned systems". */ one: string; many: string; href: string; items: { id: string; label: string; href: string }[] };
 /** Everything a User holds, only the groups that are not empty. */
 export type UserHeld = HeldGroup[];
 
@@ -69,4 +69,9 @@ export function describeHoldings(holdings: UserHoldings, newRole: UserRole): str
     lines.push(`Still assigned ${scopes} as a Business Risk Owner; the scope stays but stops applying.`);
   }
   return lines;
+}
+
+/** "1 owned system, 2 owned Controls": the holdings summary, each count with its noun in the right number. */
+export function describeHeld(held: UserHeld): string {
+  return held.map((group) => `${group.items.length} ${group.items.length === 1 ? group.one : group.many}`).join(", ");
 }
