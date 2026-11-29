@@ -52,8 +52,9 @@ export async function PATCH(
   try {
     const requirement = await prisma.$transaction(
       async (tx) => {
-        // Locked first, so two overlapping edits each record the text the other left.
-        await tx.$queryRaw`SELECT "id" FROM "Requirement" WHERE "id" = ${requirementId} FOR UPDATE`;
+        // Locked first, so two overlapping edits each record the text the other left. NO KEY UPDATE, as system-lock.ts: a concurrent insert
+        // of a Change Review row referencing a Control needs only a key share and must not deadlock with this lock.
+        await tx.$queryRaw`SELECT "id" FROM "Requirement" WHERE "id" = ${requirementId} FOR NO KEY UPDATE`;
         const current = await tx.requirement.findFirst({
           where: { id: requirementId, frameworkId: id },
           select: { id: true, code: true, title: true, text: true, framework: { select: { id: true, name: true, version: true, isBase: true, status: true } } },

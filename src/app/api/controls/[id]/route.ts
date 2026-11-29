@@ -133,11 +133,11 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/contro
   const pending = scopingChanged ? await prepareRecompute(await scopeForControl(id), { snapshot: true }) : null;
 
   try {
-    // The edit, its Definition Revision and what a substantive change starts commit together (#46). The Control row is locked first, so
-    // two overlapping edits each record the text the other left. The write returns no nested include: the include is read afterwards in one snapshot (#279).
+    // The edit, its Definition Revision and what a substantive change starts commit together (#46). The Control row is locked first (FOR NO KEY UPDATE, so a
+    // Change Review row referencing it can still be inserted), so two overlapping edits each record the text the other left. The write returns no nested include: the include is read afterwards in one snapshot (#279).
     await prisma.$transaction(
       async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "Control" WHERE "id" = ${id} FOR UPDATE`;
+        await tx.$queryRaw`SELECT "id" FROM "Control" WHERE "id" = ${id} FOR NO KEY UPDATE`;
         const current = await tx.control.findUnique({
           where: { id },
           select: { code: true, title: true, description: true, question: true, intent: true, examples: true },

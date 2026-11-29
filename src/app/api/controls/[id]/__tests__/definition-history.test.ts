@@ -188,4 +188,24 @@ describe("Control definition history (#46)", { timeout: 60_000 }, () => {
     expect((await latestDefinitionChanges([{ controlId: control.id, since: at("2026-04-01T00:00:00Z") }])).has(control.id)).toBe(false);
     expect((await latestDefinitionChanges([])).size).toBe(0);
   });
+
+  it("a substantive edit voids a live Recommendation on the open review even though no Control is added; a cosmetic edit doesn't", async () => {
+    const control = await makeControl("void");
+    const systemId = await makeSystem("void", "ONBOARDED", control.id);
+    await PATCH(requestAs(control.id, adminId, { title: "First" }), ctxFor(control.id));
+    const [review] = await reviews(systemId);
+    const given = await prisma.recommendation.create({
+      data: { systemId, changeReviewId: review.id, reviewGroupId: null, givenById: adminId, kind: "RECOMMEND", comment: "Fine" },
+    });
+    const state = () => prisma.recommendation.findUniqueOrThrow({ where: { id: given.id } });
+
+    await PATCH(requestAs(control.id, adminId, { description: "Reworded", changeKind: "COSMETIC" }), ctxFor(control.id));
+    expect((await state()).voidedAt).toBeNull();
+
+    await PATCH(requestAs(control.id, adminId, { description: "Really different" }), ctxFor(control.id));
+    expect(await state()).toMatchObject({ voidedAt: expect.any(Date), voidReason: "The definition of a Control in the Change Review changed" });
+    expect(await reviews(systemId)).toHaveLength(1);
+    expect((await reviews(systemId))[0].controls).toHaveLength(1);
+    expect(await prisma.changeEvent.count({ where: { systemId, action: "RECOMMENDATION_REOPENED" } })).toBe(1);
+  });
 });
