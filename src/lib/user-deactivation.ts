@@ -79,11 +79,14 @@ export const deactivateUserInTransaction = (userId: string, actorId: string, opt
   prisma.$transaction((tx) => deactivateUser(tx, userId, actorId, options));
 export const reactivateUserInTransaction = (userId: string, actorId: string) => prisma.$transaction((tx) => reactivateUser(tx, userId, actorId));
 
+/** A Risk can be handed over unless its System is closed at OG3 (every write on a closed System is refused); Organization Risks have no System. */
+export const RISK_ON_OPEN_SYSTEM_OR_ORGANIZATION = { OR: [{ systemId: null }, { system: { evaluationClosedAt: null } }] } satisfies Prisma.RiskWhereInput;
+
 type HeldClient = Pick<Tx, "system" | "control" | "complianceBoundary" | "comparison" | "risk" | "businessUnit" | "framework">;
 
 /**
  * What a User holds that needs a new owner if they leave: Open Systems (not closed at OG3) they own or are Business System Owner or Risk Analysis lead
- * of (a closed System refuses every owner change, so it can't need a handover), Controls, Frameworks they are Framework Owner of, Compliance Boundaries (not retired), Comparisons (not closed) and Open Risks they own, and their Business Risk
+ * of (a closed System refuses every owner change, so it can't need a handover), Controls, Frameworks they are Framework Owner of, Compliance Boundaries (not retired), Comparisons (not closed) and Open Risks they own (not on a closed System), and their Business Risk
  * Owner scopes. Only the groups that are not empty are returned. Every query uses `db`, so it can run inside a transaction.
  */
 export async function loadUserHeld(db: HeldClient, userId: string): Promise<UserHeld> {
@@ -95,7 +98,7 @@ export async function loadUserHeld(db: HeldClient, userId: string): Promise<User
     db.framework.findMany({ where: { ownerId: userId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.complianceBoundary.findMany({ where: { boundaryOwnerId: userId, retiredAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.comparison.findMany({ where: { ownerId: userId, outcomeRecordedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    db.risk.findMany({ where: { ownerId: userId, status: "OPEN" }, select: { id: true, title: true, system: { select: { id: true } } }, orderBy: { createdAt: "asc" } }),
+    db.risk.findMany({ where: { ownerId: userId, status: "OPEN", ...RISK_ON_OPEN_SYSTEM_OR_ORGANIZATION }, select: { id: true, title: true, system: { select: { id: true } } }, orderBy: { createdAt: "asc" } }),
     db.businessUnit.findMany({ where: { riskOwners: { some: { id: userId } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.framework.findMany({ where: { riskOwners: { some: { id: userId } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);

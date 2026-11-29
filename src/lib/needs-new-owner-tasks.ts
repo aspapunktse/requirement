@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { TaskRow } from "@/components/ui/TaskTable";
 import { DEACTIVATED_MARK } from "@/lib/active-user";
 import { describeHeld } from "@/lib/user-admin-shared";
-import { loadUserHeld } from "@/lib/user-deactivation";
+import { loadUserHeld, RISK_ON_OPEN_SYSTEM_OR_ORGANIZATION } from "@/lib/user-deactivation";
 
 /** Who sees the "needs a new owner" rows (#365): the roles that can hand things over (Admin, and Compliance Manager for Controls). */
 export const NEEDS_NEW_OWNER_ROLES: UserRole[] = ["ADMIN", "COMPLIANCE_MANAGER"];
@@ -31,7 +31,7 @@ export async function getNeedsNewOwnerTasks(user: { role: UserRole }): Promise<T
             { ownedFrameworks: { some: {} } },
             { ownedBoundaries: { some: { retiredAt: null } } },
             { ownedComparisons: { some: { outcomeRecordedAt: null } } },
-            { riskActions: { some: { status: "OPEN" } } },
+            { riskActions: { some: { status: "OPEN", ...RISK_ON_OPEN_SYSTEM_OR_ORGANIZATION } } },
             { businessUnitScopes: { some: {} } },
             { frameworkScopes: { some: {} } },
           ],
