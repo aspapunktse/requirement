@@ -41,6 +41,7 @@ export type TestAssessment = {
   assessedById: string | null;
   assessedBy?: { name: string } | null;
   assessedAt?: string | null;
+  updatedAt?: string;
   queries: unknown[];
 };
 

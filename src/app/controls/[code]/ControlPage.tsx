@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "@/app/home/HomeGraphics";
 import { STATUS_LABEL } from "@/app/organization/controls/controls-logic";
+import { DefinitionHistory } from "@/components/DefinitionHistory";
 import { SensitivityChip } from "@/components/SensitivityChip";
 import { APPLICABILITY_LABEL } from "@/lib/statement-of-applicability-rules";
 import { controlHash } from "@/app/systems/[id]/system-page-logic";
@@ -414,6 +415,15 @@ export function ControlPage({ view, initialTab }: { view: ControlPageView; initi
               <>
                 <h2>Systems</h2>
                 <SystemsBody systems={systems} code={row.code} />
+              </>
+            )}
+            {tab === "history" && (
+              <>
+                <h2>History</h2>
+                <p className="cp-muted cp-small">
+                  Each edit to the title, description, Self-Assessment Question, Intent or Examples, with who made it and the text it replaced. A substantive edit asked the Systems with an Assessment on this Control to re-check; a cosmetic one did not.
+                </p>
+                <DefinitionHistory revisions={view.revisions} subject={row.code} />
               </>
             )}
           </div>

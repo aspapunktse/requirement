@@ -244,6 +244,27 @@ export async function getSystemAssessmentRow(system: SystemClassification & { id
   return row ?? null;
 }
 
+/**
+ * For each Assessment (its Control and the time it was last updated, `ControlAssessment.updatedAt`: any save of its status,
+ * evidence, notes or answer counts as confirming it), the newest substantive Definition Revision of the Control made after that
+ * time, as `{ revisionId, changedAt }`. A Control with none is absent. Cosmetic revisions never count (#46).
+ */
+export async function latestDefinitionChanges(assessments: { controlId: string; since: Date }[]) {
+  const result = new Map<string, { revisionId: string; changedAt: string }>();
+  if (assessments.length === 0) return result;
+  const revisions = await prisma.controlRevision.findMany({
+    where: { kind: "SUBSTANTIVE", controlId: { in: assessments.map((a) => a.controlId) } },
+    orderBy: [{ changedAt: "desc" }, { id: "desc" }],
+    select: { id: true, controlId: true, changedAt: true },
+  });
+  const since = new Map(assessments.map((a) => [a.controlId, a.since]));
+  for (const revision of revisions) {
+    if (result.has(revision.controlId)) continue;
+    if (revision.changedAt > since.get(revision.controlId)!) result.set(revision.controlId, { revisionId: revision.id, changedAt: revision.changedAt.toISOString() });
+  }
+  return result;
+}
+
 async function assessmentRowsFor(
   systemId: string,
   controls: Awaited<ReturnType<typeof getApplicableControls>>,
@@ -264,12 +285,15 @@ async function assessmentRowsFor(
     loadProviderSources([systemId], controls.map((control) => control.id)),
   ]);
   const providerSourcesByControlId = providerSources.get(systemId);
+  const definitionChanges = await latestDefinitionChanges(assessments.map((a) => ({ controlId: a.controlId, since: a.updatedAt })));
 
   return controls.map((control) => {
     const assessment = assessmentByControlId.get(control.id) ?? null;
     return {
       control,
       assessment,
+      // The Control's definition changed substantively after this Assessment was last updated (#46); null when it didn't or there is no Assessment yet.
+      definitionChange: definitionChanges.get(control.id) ?? null,
       effective: resolveEffectiveStatus(
         assessment ? toOwnAssessment(assessment) : null,
         inheritanceSourcesFor(control, organizationStatuses.get(control.id), providerSourcesByControlId?.get(control.id)),

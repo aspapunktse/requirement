@@ -8,18 +8,19 @@ import type { ControlPageView, PageSystem } from "./control-page-types";
  * has, the totals of its Requirements, the Systems search and the links. No React, no Prisma values.
  */
 
-export type TabKey = "control" | "satisfies" | "implementation" | "systems";
+export type TabKey = "control" | "satisfies" | "implementation" | "systems" | "history";
 
 export type TabDef = { key: TabKey; label: string; count: number | null };
 
-/** The tabs this Control has, in order: Organization implementation only for an Organizational or Both Control, Systems only for a Per-System or Both one. */
-export function tabsFor(view: Pick<ControlPageView, "organization" | "systems" | "control">): TabDef[] {
+/** The tabs this Control has, in order: Organization implementation only for an Organizational or Both Control, Systems only for a Per-System or Both one, History (#46) for every Control. */
+export function tabsFor(view: Pick<ControlPageView, "organization" | "systems" | "control" | "revisions">): TabDef[] {
   const tabs: TabDef[] = [
     { key: "control", label: "The Control", count: null },
     { key: "satisfies", label: "Satisfies", count: view.control.mappings.length },
   ];
   if (view.organization) tabs.push({ key: "implementation", label: "Organization implementation", count: null });
   if (view.systems) tabs.push({ key: "systems", label: "Systems", count: view.systems.total });
+  tabs.push({ key: "history", label: "History", count: view.revisions.length });
   return tabs;
 }
 

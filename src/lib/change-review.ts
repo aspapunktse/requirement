@@ -128,6 +128,20 @@ export async function startOrWidenChangeReview(
 
   const after = await readClassification(tx, systemId);
   const added = await remitPairsAdded(tx, before, after);
+  return addToChangeReview(tx, systemId, added, actorId);
+}
+
+/**
+ * Stores `added` (Control, participant) pairs on the System's Change Review: starts one when none is open, otherwise widens it with the
+ * pairs it doesn't hold yet (a participant that gains Controls recommends again). Null when `added` holds nothing the open review lacks.
+ * The caller has locked the System and checked that it may have a Change Review.
+ */
+async function addToChangeReview(
+  tx: Tx,
+  systemId: string,
+  added: { controlId: string; reviewGroupId: string | null }[],
+  actorId: string,
+): Promise<ChangeReviewStart | null> {
   if (added.length === 0) return null;
 
   const open = await tx.changeReview.findFirst({ where: { systemId, status: "OPEN" }, include: { controls: { select: { controlId: true, reviewGroupId: true } } } });
@@ -157,6 +171,28 @@ export async function startOrWidenChangeReview(
     }
   }
   return { changeReviewId: open.id, widened: true };
+}
+
+/**
+ * A substantive change to a definition (#46) reached `systemId`, which has Assessments on `controlIds` (the changed Control, or the
+ * Controls mapped to the changed Requirement that it has Assessments on). On a System with an ATO or Onboarded, and open, the
+ * Controls are added to the review of each participant whose remit holds them: a Change Review starts, or the open one is widened with
+ * the pairs it lacks (a pair it already holds is skipped, so one review never lists a Control twice). A Control in nobody's remit
+ * (a stale Assessment) falls to the base review, so the System is still asked. The System keeps its status and every Assessment keeps
+ * its status. Null when nothing was started or widened. The caller has locked the System and writes the definition's Change Event.
+ */
+export async function startOrWidenChangeReviewForDefinition(tx: Tx, systemId: string, controlIds: string[], actorId: string): Promise<ChangeReviewStart | null> {
+  const system = await tx.system.findUnique({ where: { id: systemId }, select: { status: true, evaluationClosedAt: true } });
+  if (!system || !CHANGE_REVIEW_STATUSES.includes(system.status) || system.evaluationClosedAt) return null;
+
+  const classification = await readClassification(tx, systemId);
+  const remit = await remitParticipantsByControl(tx, classification, controlIds);
+  const added: { controlId: string; reviewGroupId: string | null }[] = [];
+  for (const controlId of controlIds) {
+    const participants = remit.get(controlId) ?? new Set<string | null>([null]);
+    for (const reviewGroupId of participants) added.push({ controlId, reviewGroupId });
+  }
+  return addToChangeReview(tx, systemId, added, actorId);
 }
 
 export type ChangeReviewParticipant = {

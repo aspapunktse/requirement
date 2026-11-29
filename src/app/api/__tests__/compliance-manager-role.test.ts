@@ -346,7 +346,8 @@ describe("COMPLIANCE_MANAGER role (#71)", () => {
       expect(query.messages).toHaveLength(1);
       expect(await prisma.assessmentQuery.count({ where: { controlAssessment: { systemId } } })).toBe(1);
 
-      expect(await prisma.changeEvent.count({ where: { actorId: cmId } })).toBe(0);
+      // Editing a Control's definition (the curation test above) logs its own event on the Systems assessing it (#46); no System change does.
+      expect(await prisma.changeEvent.count({ where: { actorId: cmId, action: { not: "CONTROL_DEFINITION_CHANGED" } } })).toBe(0);
     });
   });
 });

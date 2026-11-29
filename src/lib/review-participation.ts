@@ -180,15 +180,21 @@ export async function groupsWithRemitForSystems(
  * Every participant whose remit contains each applicable Control of the System, base review included (`null` in the set), keyed by
  * Control id: `remitGroupsByControl`'s question with the base review answered too. A Control is in the base review's remit when it is
  * a base Control, or a non-base Control of a declared Published Framework with no Review Group. A Control in nobody's remit is absent.
- * Used to tell what a change added to a participant's remit (a Change Review, #334).
+ * Used to tell what a change added to a participant's remit (a Change Review, #334). `controlIds` narrows the read to those Controls
+ * (a definition change, #46, asks about one Control or the few mapped to a Requirement).
  */
 export async function remitParticipantsByControl(
   tx: Pick<Prisma.TransactionClient, "control">,
   system: SystemClassification,
+  controlIds?: string[],
 ): Promise<Map<string, Set<string | null>>> {
   const byControl = new Map<string, Set<string | null>>();
   const controls = await tx.control.findMany({
-    where: { applicability: { in: [...APPLICABLE_APPLICABILITIES] }, AND: APPLICABILITY_SCOPING(system) },
+    where: {
+      applicability: { in: [...APPLICABLE_APPLICABILITIES] },
+      AND: APPLICABILITY_SCOPING(system),
+      ...(controlIds !== undefined && { id: { in: controlIds } }),
+    },
     include: CONTROL_FOR_REMIT,
   });
   const declaredScopeIds = new Set(system.frameworkScopes.map((framework) => framework.id));

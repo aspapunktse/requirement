@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const reply = (ok: boolean, status: number, body: unknown) => ({ ok, status, json: async () => body });
 import { ControlEditor } from "../ControlEditor";
 import type { ControlEditView } from "../control-edit-data";
-import { draftOf, draftProblems, editBody, exampleLines, parseValidityMonths } from "../control-edit-logic";
+import { changesDefinition, draftOf, draftProblems, editBody, exampleLines, parseValidityMonths } from "../control-edit-logic";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -84,6 +84,22 @@ describe("control-edit-logic (#314)", () => {
   });
 });
 
+describe("control-edit-logic: kind of change (#46)", () => {
+  it("sends changeKind only for a cosmetic edit that touches the definition text", () => {
+    const v = view().control;
+    expect(editBody(v, { ...draftOf(v), title: "New" })).toEqual({ title: "New" });
+    expect(editBody(v, { ...draftOf(v), title: "New", changeKind: "COSMETIC" })).toEqual({ title: "New", changeKind: "COSMETIC" });
+    expect(editBody(v, { ...draftOf(v), mandatory: false, changeKind: "COSMETIC" })).toEqual({ mandatory: false });
+    expect(editBody(v, { ...draftOf(v), changeKind: "COSMETIC" })).toEqual({});
+  });
+
+  it("knows which bodies edit the definition text", () => {
+    expect(changesDefinition({ examples: ["a"] })).toBe(true);
+    expect(changesDefinition({ intent: null })).toBe(true);
+    expect(changesDefinition({ mandatory: false, category: "x" })).toBe(false);
+  });
+});
+
 describe("ControlEditor (#314)", () => {
   beforeEach(() => {
     router.push.mockReset();
@@ -159,5 +175,37 @@ describe("ControlEditor (#314)", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: " " } });
     expect(screen.getByText("Title is required.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+});
+
+describe("ControlEditor: kind of change (#46)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("offers the choice only once the definition text changed, defaulting to substantive (nothing sent)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(true, 200, { control: {} }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ControlEditor view={view()} returnTab={null} />);
+    expect(screen.queryByRole("group", { name: "Kind of change to the definition" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Mandatory"));
+    expect(screen.queryByRole("group", { name: "Kind of change to the definition" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Segregation of duties" } });
+    expect(screen.getByRole("radio", { name: "Substantive" })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ title: "Segregation of duties", mandatory: false });
+  });
+
+  it("sends changeKind COSMETIC when the editor picks cosmetic", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(true, 200, { control: {} }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ControlEditor view={view()} returnTab={null} />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Segregation of duties" } });
+    await userEvent.click(screen.getByRole("radio", { name: "Cosmetic" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ title: "Segregation of duties", changeKind: "COSMETIC" });
   });
 });

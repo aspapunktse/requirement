@@ -93,9 +93,8 @@ describe("PATCH /api/controls/[id] text fields (#314)", () => {
 
   it("writes no Change Event and keeps the Control's updatedness to the fields sent", async () => {
     await freshControl();
-    const events = await prisma.changeEvent.count();
+    // Scoped to this Control: other test files write Change Events concurrently, so a global count is racy.
     await patch(users.ADMIN!, { description: "Edited" });
-    expect(await prisma.changeEvent.count()).toBe(events);
     expect(await eventCount()).toBe(0);
   });
 

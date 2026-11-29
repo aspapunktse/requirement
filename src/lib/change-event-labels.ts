@@ -58,6 +58,8 @@ export const CHANGE_EVENT_ACTION_LABEL: Record<ChangeEventAction, string> = {
   BOUNDARY_RELEASE_MADE: "made a Boundary release",
   RECURRING_AUDIT_TEMPLATE_CHANGED: "changed a Recurring Internal Audit",
   RECURRING_AUDIT_RUN_CREATED: "scheduled a draft Internal Audit",
+  CONTROL_DEFINITION_CHANGED: "changed a Control's definition",
+  REQUIREMENT_DEFINITION_CHANGED: "changed a Requirement's definition",
 };
 
 export type ChangeEventTone = "ok" | "warn" | "danger" | "accent";
@@ -104,6 +106,8 @@ export const CHANGE_EVENT_ACTION_TONE: Record<ChangeEventAction, ChangeEventTone
   BOUNDARY_RELEASE_MADE: "ok",
   RECURRING_AUDIT_TEMPLATE_CHANGED: "accent",
   RECURRING_AUDIT_RUN_CREATED: "accent",
+  CONTROL_DEFINITION_CHANGED: "warn",
+  REQUIREMENT_DEFINITION_CHANGED: "warn",
   EVALUATION_STAGE_CHANGED: "accent",
   TRACK_VERDICT_GIVEN: "accent",
   TRACK_VERDICT_REOPENED: "warn",

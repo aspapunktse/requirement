@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { PrismaClient, type Control } from "@prisma/client";
+import { upsertSeedControl } from "../src/lib/seed-controls";
 import { createOrganizationImplementationFor } from "../src/lib/organization-implementation";
 import { DEFAULT_SENSITIVITY_LEVELS } from "../src/lib/sensitivity-level-defaults";
 
@@ -87,11 +88,8 @@ async function main() {
   });
 
   for (const controlJson of controls) {
-    const control = await prisma.control.upsert({
-      where: { code: controlJson.code },
-      update: controlJson,
-      create: controlJson,
-    });
+    // Never updates an existing Control (#46): changes after the first seed go through the app, where the history is kept.
+    const control = await upsertSeedControl(prisma, controlJson);
     // Every Organizational/Both Control has an Organization Control Implementation,
     // Not Started; re-seeding never resets one (#120).
     await createOrganizationImplementationFor(prisma, control);
@@ -129,11 +127,7 @@ async function main() {
 
   const clauseControlIdByCode = new Map<string, string>();
   for (const controlJson of clauses.supplementaryControls) {
-    const control = await prisma.control.upsert({
-      where: { code: controlJson.code },
-      update: {},
-      create: { ...controlJson, originFrameworkId: baseFramework.id },
-    });
+    const control = await upsertSeedControl(prisma, { ...controlJson, originFrameworkId: baseFramework.id });
     await createOrganizationImplementationFor(prisma, control);
     clauseControlIdByCode.set(control.code, control.id);
   }

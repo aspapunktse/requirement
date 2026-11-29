@@ -910,3 +910,33 @@ describe("Control drawer after the page refreshes itself (#244)", () => {
     await closesWithEscape();
   });
 });
+
+describe("Control drawer: definition changed note (#46)", () => {
+  const change = { revisionId: "rev1", changedAt: "2026-11-10T00:00:00.000Z" };
+  const rowWith = (updatedAt: string | undefined, definitionChange: typeof change | null) =>
+    rowOf(POLICIES, assessment("FULFILLED", updatedAt ? { updatedAt } : {}), [], { definitionChange });
+
+  it("says the definition changed since the Assessment was last confirmed, linking to the change in the history", async () => {
+    stubApi([rowWith("2026-11-01T00:00:00.000Z", change)]);
+    const { drawer } = await renderDrawer("A.5.1");
+    const note = drawer.getByTestId("definition-changed-note");
+    expect(note).toHaveTextContent("Definition changed since this was last confirmed");
+    expect(within(note).getByRole("link")).toHaveAttribute("href", "/controls/A.5.1?tab=history#revision-rev1");
+  });
+
+  it("shows nothing when the Assessment was confirmed after the change, or no substantive change is known", async () => {
+    stubApi([rowWith("2026-11-20T00:00:00.000Z", change)]);
+    const first = await renderDrawer("A.5.1");
+    expect(first.drawer.queryByTestId("definition-changed-note")).not.toBeInTheDocument();
+    cleanup();
+    stubApi([rowWith("2026-11-01T00:00:00.000Z", null)]);
+    const second = await renderDrawer("A.5.1");
+    expect(second.drawer.queryByTestId("definition-changed-note")).not.toBeInTheDocument();
+  });
+
+  it("shows nothing for a Control with no Assessment yet", async () => {
+    stubApi([rowOf(POLICIES, null, [], { definitionChange: change })]);
+    const { drawer } = await renderDrawer("A.5.1");
+    expect(drawer.queryByTestId("definition-changed-note")).not.toBeInTheDocument();
+  });
+});

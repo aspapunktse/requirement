@@ -100,6 +100,8 @@ model User {
   name                 String
   gateDecisions        GateDecision[] @relation("GateDecisionDecider")
   changeReviewsDecided ChangeReview[] @relation("ChangeReviewDecider")
+  controlRevisions     ControlRevision[]     @relation("ControlRevisionAuthor")
+  requirementRevisions RequirementRevision[] @relation("RequirementRevisionAuthor")
   role                 UserRole       @default(VIEWER)
   createdAt            DateTime       @default(now())
 
@@ -562,10 +564,35 @@ model Requirement {
   updatedAt        DateTime  @updatedAt
 
   mappings                ControlMapping[]
+  // The earlier text of this Requirement's title and text, one row per edit once its Framework is Published (#46). Deleting the Requirement removes them.
+  revisions               RequirementRevision[]
   // The exclusion justifications Compliance Boundaries wrote for this Requirement (#420). Deleting the Requirement removes them.
   exclusionJustifications BoundaryExclusionJustification[]
 
   @@unique([frameworkId, code])
+}
+
+// How the editor classed an edit to a definition (#46, CONTEXT.md "Definition Revision"). A substantive change asks the affected
+// Systems to re-check; a cosmetic one (a typo, a rewording that keeps the meaning) is only kept in the history.
+enum DefinitionChangeKind {
+  SUBSTANTIVE
+  COSMETIC
+}
+
+// One edit to a Requirement's title or text on a Published Framework (#46): who made it, when, the kind they chose and the earlier
+// text. `previous` holds only the fields the edit replaced (`{ "title": "…", "text": "…" }`), their values before it. Never edited.
+model RequirementRevision {
+  id            String               @id @default(cuid())
+  requirementId String
+  requirement   Requirement          @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  kind          DefinitionChangeKind
+  previous      Json
+  changedAt     DateTime             @default(now())
+  changedById   String?
+  changedBy     User?                @relation("RequirementRevisionAuthor", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([requirementId, changedAt])
+  @@index([changedById])
 }
 
 enum ControlCoverage {
@@ -677,6 +704,9 @@ model Control {
   // Not Started and the first edit creates it.
   organizationImplementation OrganizationControlImplementation?
 
+  // The earlier text of this Control's definition, one row per edit (#46). Deleting the Control removes them.
+  revisions ControlRevision[]
+
   // The Frameworks whose owner marked this Control first round (#319).
   firstRoundFor FrameworkFirstRoundControl[]
 
@@ -684,6 +714,22 @@ model Control {
   offerings ControlOffering[]
 
   @@index([ownerId])
+}
+
+// One edit to a Control's definition text (title, description, Self-Assessment Question, Intent, Examples; #46): who made it, when,
+// the kind they chose and the earlier text. `previous` holds only the fields the edit replaced, their values before it. Never edited.
+model ControlRevision {
+  id          String               @id @default(cuid())
+  controlId   String
+  control     Control              @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  kind        DefinitionChangeKind
+  previous    Json
+  changedAt   DateTime             @default(now())
+  changedById String?
+  changedBy   User?                @relation("ControlRevisionAuthor", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([controlId, changedAt])
+  @@index([changedById])
 }
 
 // The Organization's own status and description of how it implements one
@@ -1308,6 +1354,11 @@ enum ChangeEventAction {
   // System-less (#475): the schedule made a draft Internal Audit (a run) from a template. Actor "system"; the detail
   // names the template, the period and the audit.
   RECURRING_AUDIT_RUN_CREATED
+  // A substantive change to a Control's definition (#46) reached this System, which has an Assessment on the Control. System-scoped,
+  // actor the editor; the detail names the Control and what changed. On a System with an ATO or Onboarded a Change Review starts too.
+  CONTROL_DEFINITION_CHANGED
+  // The same for a Requirement of a Published Framework (#46), on each System that has the Framework in scope and Assessments on its mapped Controls.
+  REQUIREMENT_DEFINITION_CHANGED
 }
 
 // A curated, System-lifecycle-relevant mutation record — feeds the landing

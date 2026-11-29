@@ -105,6 +105,7 @@ export default async function EditFrameworkPage({ params }: PageProps<"/framewor
         frameworkId={framework.id}
         isBase={framework.isBase}
         licensing={framework.licensing}
+        published={framework.status === "PUBLISHED"}
         reviewGroups={reviewGroups.map((group) => ({ id: group.id, name: group.name, memberCount: group._count.members }))}
         reviewGroupId={framework.reviewGroupId}
         canOpenGroup={user.role === "ADMIN"}

@@ -12,6 +12,7 @@ import {
   resolveEffectiveStatus,
 } from "@/lib/effective-status";
 import { loadProviderSources, toOwnAssessment } from "@/lib/effective-status-data";
+import { toRevisionView } from "@/lib/definition-fields";
 import { frameworkLabel } from "@/lib/framework-label";
 import { canSeeDraftFrameworks, controlIncludeFor, redactDraftOrigin } from "@/lib/frameworks";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
@@ -158,6 +159,14 @@ export async function loadControlPageView(user: { id: string; name: string; role
         systems = { total: applying.length, counts, list };
       }
 
+      const revisions = (
+        await tx.controlRevision.findMany({
+          where: { controlId: control.id },
+          orderBy: [{ changedAt: "desc" }, { id: "desc" }],
+          select: { id: true, kind: true, previous: true, changedAt: true, changedBy: { select: { name: true } } },
+        })
+      ).map(toRevisionView);
+
       return {
         userId: user.id,
         userName: user.name,
@@ -173,6 +182,7 @@ export async function loadControlPageView(user: { id: string; name: string; role
         firstRoundFor,
         organization,
         systems,
+        revisions,
       };
     },
     READ_SNAPSHOT,

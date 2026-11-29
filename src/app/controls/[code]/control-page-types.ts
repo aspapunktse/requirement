@@ -1,4 +1,5 @@
 import type { ControlAssessmentStatus } from "@prisma/client";
+import type { DefinitionRevisionView } from "@/lib/definition-fields";
 import type { LibraryRow } from "../library-types";
 
 /**
@@ -61,4 +62,6 @@ export type ControlPageView = {
   organization: PageOrganization | null;
   /** Per-System and Both Controls only. */
   systems: PageSystems | null;
+  /** The edits to the Control's definition text (#46), newest first. */
+  revisions: DefinitionRevisionView[];
 };

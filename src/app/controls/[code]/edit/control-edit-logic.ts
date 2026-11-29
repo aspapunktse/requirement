@@ -26,6 +26,8 @@ export type EditDraft = {
   ownerId: string;
   /** Months as typed; "" = evidence doesn't expire. */
   evidenceValidityMonths: string;
+  /** How the edit to the definition text is classed (#46); only read when that text changed. */
+  changeKind: "SUBSTANTIVE" | "COSMETIC";
 };
 
 /** The body `PATCH /api/controls/[id]` takes: only the fields that changed. */
@@ -43,6 +45,8 @@ export type EditBody = {
   minAvailabilityImpactLevel?: ImpactLevel | null;
   ownerId?: string | null;
   evidenceValidityMonths?: number | null;
+  /** Sent only for a cosmetic edit to the definition text; the API's default is substantive. */
+  changeKind?: "COSMETIC";
 };
 
 export const draftOf = (control: EditableControl): EditDraft => ({
@@ -59,6 +63,7 @@ export const draftOf = (control: EditableControl): EditDraft => ({
   minAvailabilityImpactLevel: control.minAvailabilityImpactLevel,
   ownerId: control.ownerId ?? "",
   evidenceValidityMonths: control.evidenceValidityMonths === null ? "" : String(control.evidenceValidityMonths),
+  changeKind: "SUBSTANTIVE",
 });
 
 /** The validity period typed: null for empty, the whole number of months, or NaN when it isn't one in 1..600. */
@@ -85,6 +90,15 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
  * Examples or scoping, so none of those is ever sent for it (the API refuses scoping on one). Empty when nothing changed.
  */
 export function editBody(control: EditableControl, draft: EditDraft): EditBody {
+  const body = fieldsBody(control, draft);
+  if (draft.changeKind === "COSMETIC" && changesDefinition(body)) body.changeKind = "COSMETIC";
+  return body;
+}
+
+/** Whether the body edits the definition text (#46): the title, description, Self-Assessment Question, Intent or Examples. */
+export const changesDefinition = (body: EditBody) => (["title", "description", "question", "intent", "examples"] as const).some((field) => body[field] !== undefined);
+
+function fieldsBody(control: EditableControl, draft: EditDraft): EditBody {
   const body: EditBody = {};
   if (draft.title.trim() !== control.title) body.title = draft.title.trim();
   if (draft.description.trim() !== control.description) body.description = draft.description.trim();
@@ -106,7 +120,7 @@ export function editBody(control: EditableControl, draft: EditDraft): EditBody {
   return body;
 }
 
-export const hasChanges = (control: EditableControl, draft: EditDraft) => Object.keys(editBody(control, draft)).length > 0;
+export const hasChanges = (control: EditableControl, draft: EditDraft) => Object.keys(fieldsBody(control, draft)).length > 0;
 
 /**
  * What stops a Save, as the create form requires it: a title, a description and a category, and for a Per-System or

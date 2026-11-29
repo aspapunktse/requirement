@@ -40,6 +40,7 @@ function bothView(over: Partial<ControlPageView> = {}): ControlPageView {
       mappings: [mapping("R-1", "FULL"), mapping("R-2", "PARTIAL")],
     }),
     firstRoundFor: [],
+    revisions: [],
     organization: { status: "FULFILLED", description: "Done centrally.", updatedOn: "5 Nov 2026", updatedByName: "Pat Peer" },
     systems: {
       total: 3,
@@ -77,11 +78,11 @@ describe("ControlPage (#314)", () => {
 
   it("has a tab per section, only the ones this Control has", () => {
     const { unmount } = render(<ControlPage view={bothView()} initialTab={null} />);
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["The Control", "Satisfies2", "Organization implementation", "Systems3"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["The Control", "Satisfies2", "Organization implementation", "Systems3", "History0"]);
     unmount();
     const org = bothView({ systems: null, control: libraryRow("A.5.1") });
     render(<ControlPage view={org} initialTab={null} />);
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["The Control", "Satisfies1", "Organization implementation"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["The Control", "Satisfies1", "Organization implementation", "History0"]);
     cleanup();
     render(<ControlPage view={bothView({ organization: null, control: libraryRow("A.8.1", { applicability: "PER_SYSTEM", orgStatus: null }) })} initialTab={null} />);
     expect(screen.queryByRole("tab", { name: /Organization implementation/ })).not.toBeInTheDocument();
@@ -100,17 +101,18 @@ describe("ControlPage (#314)", () => {
   it("moves between tabs with the arrow keys, Home and End", async () => {
     render(<ControlPage view={bothView()} initialTab={null} />);
     const tabs = screen.getAllByRole("tab");
+    const last = tabs.length - 1;
     tabs[0].focus();
     fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
     expect(tabs[1]).toHaveAttribute("aria-selected", "true");
     expect(tabs[1]).toHaveFocus();
     fireEvent.keyDown(tabs[1], { key: "End" });
-    expect(tabs[3]).toHaveAttribute("aria-selected", "true");
-    fireEvent.keyDown(tabs[3], { key: "ArrowRight" });
+    expect(tabs[last]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(tabs[last], { key: "ArrowRight" });
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     fireEvent.keyDown(tabs[0], { key: "ArrowLeft" });
-    expect(tabs[3]).toHaveAttribute("aria-selected", "true");
-    expect(tabs[3]).toHaveAttribute("tabindex", "0");
+    expect(tabs[last]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[last]).toHaveAttribute("tabindex", "0");
     expect(tabs[0]).toHaveAttribute("tabindex", "-1");
   });
 
