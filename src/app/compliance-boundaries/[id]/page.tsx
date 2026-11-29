@@ -7,6 +7,7 @@ import { canCurateBoundaries, canManageBoundaryMembers } from "@/lib/compliance-
 import { readBoundaryStatement } from "@/lib/boundary-statement";
 import { readBoundaryPerimeter } from "@/lib/boundary-perimeter";
 import { readBoundaryComplianceTrends } from "@/lib/compliance-snapshots";
+import { listBoundaryReleases } from "@/lib/oscal/boundary-releases";
 import { getBoundary, getBoundaryCompliance, loadMemberCandidates, loadPreparedCandidates } from "@/lib/compliance-boundary-data";
 import "@/app/home/home.css";
 import "../compliance-boundaries.css";
@@ -37,8 +38,9 @@ export default async function ComplianceBoundaryPage({ params }: PageProps<"/com
     const compliance = active ? await getBoundaryCompliance(id, boundary.frameworks.map((framework) => framework.id), tx) : [];
     const trends = active ? await readBoundaryComplianceTrends(id, tx) : {};
     const statement = (await readBoundaryStatement(id, user, tx))!;
+    const releases = await listBoundaryReleases(id, tx);
     const perimeter = active ? await readBoundaryPerimeter(id, user, tx) : null;
-    return { boundary, compliance, trends, statement, perimeter, linkableSystemIds: visible.map((system) => system.id), candidates: manage && active ? await loadMemberCandidates(id, tx) : [], prepared: manage && active ? await loadPreparedCandidates(id, tx) : [] };
+    return { boundary, compliance, trends, statement, perimeter, releases, linkableSystemIds: visible.map((system) => system.id), candidates: manage && active ? await loadMemberCandidates(id, tx) : [], prepared: manage && active ? await loadPreparedCandidates(id, tx) : [] };
   }, READ_SNAPSHOT);
 
   if (!data) {
@@ -54,7 +56,7 @@ export default async function ComplianceBoundaryPage({ params }: PageProps<"/com
     );
   }
 
-  const { boundary, compliance, trends, statement, perimeter, linkableSystemIds, candidates, prepared } = data;
+  const { boundary, compliance, trends, statement, perimeter, releases, linkableSystemIds, candidates, prepared } = data;
   const canManageMembers = canManageBoundaryMembers(user, { boundaryOwnerId: boundary.boundaryOwner?.id ?? null });
   // Keyed on the acting user, so switching user starts from a clean state; a refresh after a change keeps the open drawer.
   return (
@@ -68,6 +70,7 @@ export default async function ComplianceBoundaryPage({ params }: PageProps<"/com
       candidates={candidates}
       prepared={prepared}
       perimeter={perimeter}
+      releases={releases.map((release) => ({ id: release.id, number: release.number, createdAt: release.createdAt.toISOString(), createdBy: release.createdBy, sha256: release.sha256, systemCount: release.systemCount }))}
       canManageMembers={canManageMembers}
       canCurate={canCurateBoundaries(user)}
     />

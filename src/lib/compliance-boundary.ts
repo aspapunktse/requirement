@@ -11,6 +11,7 @@ import type { Prisma, UserRole } from "@prisma/client";
  * - Every signed-in role reads the list, each Boundary and its members' names.
  * - A Compliance Manager or an Admin creates a Boundary and edits its name, description, Business Unit, Frameworks and Boundary Owner.
  * - The Boundary Owner of that Boundary, a Compliance Manager or an Admin adds and removes member Systems, and retires the Boundary (#424).
+ * - The same three make a Boundary release (#470); every signed-in role lists and downloads one, as they read the Boundary.
  * Curating a Boundary is not a Change Event; a System joining or leaving, or a Boundary gaining or dropping a Framework, is a scope change that recomputes applicability.
  */
 
@@ -32,6 +33,8 @@ export const CLOSED_MEMBER_REFUSAL = "A closed System (Rejected or Not selected)
 export const RETIRE_FORBIDDEN_MESSAGE = "Only the Boundary Owner, a Compliance Manager or an Admin can retire a Compliance Boundary.";
 /** The 409 every write on a retired Boundary answers with (#424): retiring is final, the Boundary is a read-only record. */
 export const RETIRED_REFUSAL = "This Compliance Boundary is retired. It is a read-only record: create a new Compliance Boundary instead.";
+export const DOWNLOAD_RELEASE_FORBIDDEN_MESSAGE = "Only the Boundary Owner, a Compliance Manager or an Admin can download a Boundary release.";
+export const MAKE_RELEASE_FORBIDDEN_MESSAGE = "Only the Boundary Owner, a Compliance Manager or an Admin can make a Boundary release.";
 export const ALREADY_RETIRED_REFUSAL = "This Compliance Boundary is already retired.";
 export const MAX_RETIREMENT_COMMENT_LENGTH = 1000;
 export const ALREADY_MEMBER_REFUSAL = "That System is already in this Compliance Boundary.";

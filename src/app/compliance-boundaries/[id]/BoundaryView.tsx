@@ -7,6 +7,7 @@ import { frameworkLabel } from "@/lib/framework-label";
 import { formatCompliancePercentage } from "@/lib/requirement-status-rules";
 import type { BoundaryStatement } from "@/lib/boundary-statement-rules";
 import { ExportLinks, StatementPanel } from "./StatementPanel";
+import { BoundaryReleases, type BoundaryReleaseRow } from "./BoundaryReleases";
 import { PerimeterDiagram } from "./PerimeterDiagram";
 import type { BoundaryPerimeter } from "@/lib/boundary-perimeter-rules";
 import { ComplianceTrend } from "@/components/ComplianceTrend";
@@ -29,6 +30,7 @@ export function BoundaryView({
   candidates,
   prepared,
   perimeter = null,
+  releases = [],
   canManageMembers,
   canCurate,
 }: {
@@ -42,6 +44,8 @@ export function BoundaryView({
   prepared: PreparedCandidate[];
   /** The perimeter diagram data (#433); null for a retired Boundary, which has none. */
   perimeter?: BoundaryPerimeter | null;
+  /** The Boundary releases, newest first (#470). */
+  releases?: BoundaryReleaseRow[];
   canManageMembers: boolean;
   canCurate: boolean;
 }) {
@@ -237,6 +241,7 @@ export function BoundaryView({
           <a href="#scope">1 Scope</a>
           <a href="#perimeter">2 Perimeter</a>
           <a href="#statement">3 Statement of Applicability</a>
+          <a href="#releases">4 Boundary releases</a>
         </nav>
       )}
 
@@ -355,6 +360,8 @@ export function BoundaryView({
       )}
 
       <StatementPanel statement={statement} number={retired ? undefined : 3} />
+
+      {(releases.length > 0 || !retired) && <BoundaryReleases boundaryId={boundary.id} releases={releases} canMake={canManageMembers && !retired} canDownload={canManageMembers} number={retired ? undefined : 4} />}
 
       {drawerOpen && canChangeMembers && (
         <MembershipDrawer
