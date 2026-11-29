@@ -14,6 +14,8 @@ A **Framework** contains **Requirements**. A **Control** is a safeguard that can
 
 The app uses the System's Framework Scope and classification to determine which Controls apply. The **Controls** tab shows that work. The **Requirements** tab shows how the applicable Controls contribute to Requirement status in each Framework. A Framework's **Compliance Percentage** is the share of its applicable Requirements that are Met. The **Statement of Applicability** lets you examine applicability and coverage across Systems in scope.
 
+![Framework Scope and classification determine which System Controls apply. The System Assessment and any inherited implementation determine each Control’s effective status. Organizational Controls contribute their Organization status directly. Control Mappings connect these statuses to Requirements and the Compliance Percentage.](/help-diagrams/control-applicability.svg)
+
 ## Assess Controls, document evidence, and review Risks
 
 On the **Controls** tab, the System's owner records an Assessment and adds evidence. The Organization or a **Provider System** can supply a Control the HR System inherits. The app considers that inheritance and the System's own Assessment when it determines the Control's effective status.
