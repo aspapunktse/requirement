@@ -303,6 +303,25 @@ describe("callback: which User signs in", () => {
   });
 });
 
+describe("two different Entra accounts with one email, against one unlinked User", () => {
+  afterEach(async () => {
+    await prisma.user.deleteMany({ where: { name: { startsWith: PREFIX } } });
+  });
+
+  it.each([1, 2, 3, 4, 5])("exactly one links; the other is an email clash; the row keeps the winner's oid (run %i)", async () => {
+    const existing = await prisma.user.create({ data: { name: `${PREFIX}Race Admin`, email: email("race-admin"), role: "ADMIN" } });
+    const identity = (objectId: string) => ({ tenantId: TENANT, objectId, email: email("race-admin"), name: `${PREFIX}Race Admin` });
+    const results = await Promise.all([resolveEntraUser(identity(OID)), resolveEntraUser(identity(OTHER_OID))]);
+    const wins = results.filter((result) => result.ok);
+    const refused = results.filter((result) => !result.ok);
+    expect(wins).toHaveLength(1);
+    expect(refused).toEqual([{ ok: false, reason: "email-clash", userId: existing.id }]);
+    const winner = results[0].ok ? OID : OTHER_OID;
+    expect(wins[0]).toMatchObject({ ok: true, how: "linked" });
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: existing.id } })).toMatchObject({ entraObjectId: winner, entraTenantId: TENANT, role: "ADMIN" });
+  });
+});
+
 describe("sign-out", () => {
   it("clears the session cookie and goes to Entra's logout endpoint, returning to the start page", async () => {
     const token = await sealSession(SESSION_SECRET, { userId: "u", oid: OID, tid: TENANT });

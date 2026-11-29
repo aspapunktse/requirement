@@ -47,11 +47,17 @@ async function resolveInTransaction(tx: Tx, identity: EntraIdentity): Promise<Us
       return { ok: false, reason: "email-clash", userId: byEmail.id };
     }
     if (byEmail.deactivatedAt) return { ok: false, reason: "deactivated", userId: byEmail.id };
-    const user = await tx.user.update({
-      where: { id: byEmail.id },
+    // A conditional update: two Entra accounts with this email signing in at once can both have read "no identity yet", and an
+    // update by id alone would let the second overwrite the first. Only one update matches; the other re-reads below.
+    const claimed = await tx.user.updateMany({
+      where: { id: byEmail.id, entraTenantId: null, entraObjectId: null, deactivatedAt: null },
       data: { entraTenantId: tenantId, entraObjectId: objectId },
     });
-    return { ok: true, user, how: "linked" };
+    const current = await tx.user.findUniqueOrThrow({ where: { id: byEmail.id } });
+    if (claimed.count === 1) return { ok: true, user: current, how: "linked" };
+    if (current.deactivatedAt) return { ok: false, reason: "deactivated", userId: current.id };
+    if (current.entraTenantId === tenantId && current.entraObjectId === objectId) return { ok: true, user: current, how: "matched" };
+    return { ok: false, reason: "email-clash", userId: current.id };
   }
 
   const user = await tx.user.create({
