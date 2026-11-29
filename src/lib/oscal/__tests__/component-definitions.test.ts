@@ -16,7 +16,10 @@ import {
 import {
   buildOscalPackage,
   loadOscalPackage,
+  organizationDefinitionUuid,
   organizationProvidedUuid,
+  providedDefinitionUuid,
+  responsibilityDefinitionUuid,
   providedUuid,
   responsibilityUuid,
   type OscalPackage,
@@ -117,30 +120,38 @@ describe("OSCAL Component Definitions and native inheritance (DB)", () => {
     expect(full["component-uuid"]).toBe(providerUuid());
     expect(full.inherited).toHaveLength(1);
     expect(full.inherited[0]["provided-uuid"]).toBe(providedUuid(ids.fullOffering));
+    // The inherited item is an export.provided item of the Provider's by-component, not a Component Definition item.
+    expect(full.export.provided.map((p: Doc) => p.uuid)).toEqual([providedUuid(ids.fullOffering)]);
+    expect(full.export.responsibilities).toBeUndefined();
 
     const bs = requirementOf(shared.code)["by-components"] as Doc[];
     const providerPart = bs.find((b) => b["component-uuid"] === providerUuid())!;
     const ownPart = bs.find((b) => b["component-uuid"] === oscalUuid("System", ids.system))!;
     expect(providerPart.inherited[0]["provided-uuid"]).toBe(providedUuid(ids.sharedOffering));
+    expect(providerPart.export.provided[0].uuid).toBe(providedUuid(ids.sharedOffering));
+    expect(providerPart.export.responsibilities).toEqual([
+      expect.objectContaining({ uuid: responsibilityUuid(ids.sharedOffering), "provided-uuid": providedUuid(ids.sharedOffering), description: "Configure the tenant yourself." }),
+    ]);
     expect(ownPart.satisfied).toHaveLength(1);
     expect(ownPart.satisfied[0]["responsibility-uuid"]).toBe(responsibilityUuid(ids.sharedOffering));
 
     const organization = requirementOf(fx.controls.both.code)["by-components"][0] as Doc;
     expect(organization["component-uuid"]).toBe(oscalUuid("Organization", "organization"));
     expect(organization.inherited[0]["provided-uuid"]).toBe(organizationProvidedUuid(ids.organization));
+    expect(organization.export.provided[0].uuid).toBe(organizationProvidedUuid(ids.organization));
 
     // The uuids resolve in the Component Definitions of the package.
     const provider = pkg.providerComponentDefinitions!.find((p) => p.file === providerComponentDefinitionFile(providerUuid()))!.document as Doc;
     const requirements = provider["component-definition"].components[0]["control-implementations"][0]["implemented-requirements"] as Doc[];
-    expect(requirements.map((r) => r.uuid).sort()).toEqual([providedUuid(ids.fullOffering), providedUuid(ids.sharedOffering)].sort());
-    const sharedRequirement = requirements.find((r) => r.uuid === providedUuid(ids.sharedOffering))!;
+    expect(requirements.map((r) => r.uuid).sort()).toEqual([providedDefinitionUuid(ids.fullOffering), providedDefinitionUuid(ids.sharedOffering)].sort());
+    const sharedRequirement = requirements.find((r) => r.uuid === providedDefinitionUuid(ids.sharedOffering))!;
     expect(sharedRequirement.statements).toEqual([
-      { "statement-id": `${controlId(shared.code)}_smt`, uuid: responsibilityUuid(ids.sharedOffering), description: "Configure the tenant yourself." },
+      { "statement-id": `${controlId(shared.code)}_smt`, uuid: responsibilityDefinitionUuid(ids.sharedOffering), description: "Configure the tenant yourself." },
     ]);
-    expect(requirements.find((r) => r.uuid === providedUuid(ids.fullOffering))!.statements).toBeUndefined();
+    expect(requirements.find((r) => r.uuid === providedDefinitionUuid(ids.fullOffering))!.statements).toBeUndefined();
     const org = (pkg.organizationComponentDefinition as Doc)["component-definition"].components[0];
     expect(org.type).toBe("policy");
-    expect(org["control-implementations"][0]["implemented-requirements"].map((r: Doc) => r.uuid)).toContain(organizationProvidedUuid(ids.organization));
+    expect(org["control-implementations"][0]["implemented-requirements"].map((r: Doc) => r.uuid)).toContain(organizationDefinitionUuid(ids.organization));
   });
 
   it("validates each Component Definition against NIST's v1.2.3 component-definition schema", () => {
@@ -262,7 +273,7 @@ describe("Component Definitions: hand-built snapshots (pure)", () => {
     const errors = broken((p) => {
       p.ssp["system-security-plan"]["control-implementation"]["implemented-requirements"][0]["by-components"][0].inherited[0]["provided-uuid"] = "00000000-0000-4000-8000-000000000000";
     });
-    expect(errors.map((e) => e.message).join("\n")).toContain("is not defined in any Component Definition");
+    expect(errors.map((e) => e.message).join("\n")).toContain("is not an export.provided item of the SSP");
     expect(errors[0]).toMatchObject({ layer: "reference", document: "ssp" });
     expect(errors[0].path).toMatch(/\/inherited\/0\/provided-uuid$/);
   });
@@ -277,7 +288,24 @@ describe("Component Definitions: hand-built snapshots (pure)", () => {
       const own = p.ssp["system-security-plan"]["control-implementation"]["implemented-requirements"][1]["by-components"].find((b: Doc) => b.satisfied);
       own.satisfied[0]["responsibility-uuid"] = "00000000-0000-4000-8000-000000000000";
     });
-    expect(undefinedResponsibility.map((e) => e.message).join("\n")).toContain("is not defined in any Component Definition");
+    expect(undefinedResponsibility.map((e) => e.message).join("\n")).toContain("is not an export.responsibilities item of the SSP");
+  });
+
+  it("reports a responsibility whose provided-uuid is not an exported item of its by-component", () => {
+    const errors = broken((p) => {
+      const ir = p.ssp["system-security-plan"]["control-implementation"]["implemented-requirements"][1];
+      const provider = ir["by-components"].find((b: Doc) => b.export?.responsibilities);
+      provider.export.responsibilities[0]["provided-uuid"] = "00000000-0000-4000-8000-000000000000";
+    });
+    expect(errors.map((e) => e.message).join("\n")).toContain("is not an export.provided item of the same by-component");
+  });
+
+  it("reports a duplicate export uuid", () => {
+    const errors = broken((p) => {
+      const irs = p.ssp["system-security-plan"]["control-implementation"]["implemented-requirements"];
+      irs[1]["by-components"].find((b: Doc) => b.export).export.provided[0].uuid = irs[0]["by-components"][0].export.provided[0].uuid;
+    });
+    expect(errors.map((e) => e.message).join("\n")).toContain("is used twice in the SSP");
   });
 
   it("reports a Component Definition whose source, control or component does not resolve, naming the file", () => {

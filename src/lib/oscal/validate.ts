@@ -303,16 +303,14 @@ export function referenceErrors(pkg: OscalPackage): OscalValidationError[] {
 /**
  * Component Definitions and the inheritance linkage (#469). In a Component Definition: the control-implementation's `source` must be
  * the package's Catalog, every control-id in it, and every uuid (components, control-implementations, implemented-requirements,
- * statements) unique across the package; a defined component must be a component of the SSP. In the SSP: an `inherited`
- * `provided-uuid` must be an implemented-requirement of a Component Definition, of the same component and the same Control as the
- * by-component; a `satisfied` `responsibility-uuid` must be a statement of such a requirement of the same Control.
+ * statements) unique across the package; a defined component must be a component of the SSP. In the SSP, following the NIST
+ * metaschema: an `inherited` `provided-uuid` must be an `export.provided` item of the leveraged component's by-component, for the
+ * same Control; a `satisfied` `responsibility-uuid` must be an `export.responsibilities` item for the same Control; a
+ * responsibility's own `provided-uuid` must be an `export.provided` item of the same by-component; export uuids are unique.
  */
 function componentDefinitionReferenceErrors(pkg: OscalPackage, ssp: Json, sspComponents: Set<string>): OscalValidationError[] {
   const errors: OscalValidationError[] = [];
   const catalogIds = catalogControlIds(pkg.catalog);
-  /** provided uuid -> its component and Control; responsibility uuid -> its component and Control. */
-  const provided = new Map<string, { component: string; control: string }>();
-  const responsibilities = new Map<string, { component: string; control: string }>();
   const seen = new Set<string>();
 
   for (const { file, doc } of componentDefinitions(pkg)) {
@@ -342,38 +340,74 @@ function componentDefinitionReferenceErrors(pkg: OscalPackage, ssp: Json, sspCom
           const control = typeof req["control-id"] === "string" ? req["control-id"] : "";
           unique(`${rp}/uuid`, req.uuid);
           if (control && !catalogIds.has(control)) add(`${rp}/control-id`, `control "${control}" is not in the Catalog`);
-          if (typeof req.uuid === "string") provided.set(req.uuid, { component: componentUuid, control });
           asArray(req.statements).forEach((st, m) => {
             if (!isObject(st)) return;
             unique(`${rp}/statements/${m}/uuid`, st.uuid);
-            if (typeof st.uuid === "string") responsibilities.set(st.uuid, { component: componentUuid, control });
           });
         });
       });
     });
   }
 
-  asArray((isObject(ssp["control-implementation"]) ? ssp["control-implementation"] : {})["implemented-requirements"]).forEach((ir, i) => {
+  const requirements = asArray((isObject(ssp["control-implementation"]) ? ssp["control-implementation"] : {})["implemented-requirements"]);
+  const sspPath = "/system-security-plan/control-implementation/implemented-requirements";
+  const sspError = (path: string, message: string) => errors.push({ layer: "reference", document: "ssp", path, message });
+
+  // First every export of the SSP, so a reference resolves wherever the item sits.
+  /** export.provided uuid -> its component and Control; export.responsibilities uuid -> the same. */
+  const provided = new Map<string, { component: unknown; control: string }>();
+  const responsibilities = new Map<string, { component: unknown; control: string }>();
+  const exportUuids = new Set<string>();
+  const uniqueExport = (path: string, uuid: unknown) => {
+    if (typeof uuid !== "string") return;
+    if (exportUuids.has(uuid)) sspError(path, `export uuid "${uuid}" is used twice in the SSP`);
+    exportUuids.add(uuid);
+  };
+  requirements.forEach((ir, i) => {
+    if (!isObject(ir)) return;
+    const control = typeof ir["control-id"] === "string" ? ir["control-id"] : "";
+    asArray(ir["by-components"]).forEach((bc, j) => {
+      if (!isObject(bc) || !isObject(bc.export)) return;
+      const ep = `${sspPath}/${i}/by-components/${j}/export`;
+      const own = new Set<string>();
+      asArray(bc.export.provided).forEach((item, k) => {
+        if (!isObject(item) || typeof item.uuid !== "string") return;
+        uniqueExport(`${ep}/provided/${k}/uuid`, item.uuid);
+        provided.set(item.uuid, { component: bc["component-uuid"], control });
+        own.add(item.uuid);
+      });
+      asArray(bc.export.responsibilities).forEach((item, k) => {
+        if (!isObject(item) || typeof item.uuid !== "string") return;
+        uniqueExport(`${ep}/responsibilities/${k}/uuid`, item.uuid);
+        responsibilities.set(item.uuid, { component: bc["component-uuid"], control });
+        const link = item["provided-uuid"];
+        if (typeof link === "string" && !own.has(link)) {
+          sspError(`${ep}/responsibilities/${k}/provided-uuid`, `provided item "${link}" is not an export.provided item of the same by-component`);
+        }
+      });
+    });
+  });
+
+  requirements.forEach((ir, i) => {
     if (!isObject(ir)) return;
     const control = typeof ir["control-id"] === "string" ? ir["control-id"] : "";
     asArray(ir["by-components"]).forEach((bc, j) => {
       if (!isObject(bc)) return;
-      const bp = `/system-security-plan/control-implementation/implemented-requirements/${i}/by-components/${j}`;
-      const add = (path: string, message: string) => errors.push({ layer: "reference", document: "ssp", path, message });
+      const bp = `${sspPath}/${i}/by-components/${j}`;
       asArray(bc.inherited).forEach((inh, k) => {
         if (!isObject(inh) || typeof inh["provided-uuid"] !== "string") return;
         const target = provided.get(inh["provided-uuid"]);
         const path = `${bp}/inherited/${k}/provided-uuid`;
-        if (!target) add(path, `provided item "${inh["provided-uuid"]}" is not defined in any Component Definition of the package`);
-        else if (target.component !== bc["component-uuid"]) add(path, `provided item "${inh["provided-uuid"]}" belongs to another component than the by-component's`);
-        else if (target.control !== control) add(path, `provided item "${inh["provided-uuid"]}" is for control "${target.control}", not "${control}"`);
+        if (!target) sspError(path, `provided item "${inh["provided-uuid"]}" is not an export.provided item of the SSP`);
+        else if (target.component !== bc["component-uuid"]) sspError(path, `provided item "${inh["provided-uuid"]}" is exported by another component than the by-component's`);
+        else if (target.control !== control) sspError(path, `provided item "${inh["provided-uuid"]}" is for control "${target.control}", not "${control}"`);
       });
       asArray(bc.satisfied).forEach((sat, k) => {
         if (!isObject(sat) || typeof sat["responsibility-uuid"] !== "string") return;
         const target = responsibilities.get(sat["responsibility-uuid"]);
         const path = `${bp}/satisfied/${k}/responsibility-uuid`;
-        if (!target) add(path, `responsibility "${sat["responsibility-uuid"]}" is not defined in any Component Definition of the package`);
-        else if (target.control !== control) add(path, `responsibility "${sat["responsibility-uuid"]}" is for control "${target.control}", not "${control}"`);
+        if (!target) sspError(path, `responsibility "${sat["responsibility-uuid"]}" is not an export.responsibilities item of the SSP`);
+        else if (target.control !== control) sspError(path, `responsibility "${sat["responsibility-uuid"]}" is for control "${target.control}", not "${control}"`);
       });
     });
   });
