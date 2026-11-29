@@ -5,7 +5,6 @@ import { ACTING_USER_COOKIE } from "@/lib/acting-user";
 import { deactivateUser, LAST_ACTIVE_ADMIN_REFUSAL } from "@/lib/user-deactivation";
 import { LAST_ADMIN_REFUSAL, updateUser } from "@/lib/user-admin";
 import { changeSystemOwners } from "@/lib/system-owner";
-import { evaluateCheckUp } from "@/lib/check-up-evaluations";
 import { createCheckUpScenario } from "@/test/check-up-fixtures";
 import { getNeedsNewOwnerTasks } from "@/lib/needs-new-owner-tasks";
 import { DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
@@ -299,12 +298,13 @@ describe("Deactivating Users", () => {
     const closedRisk = await risk("closed", onlyClosed, closedSystem.id);
     const closedRisk2 = await risk("closed2", mixed, closedSystem.id);
     const openRisk = await risk("open", mixed, openSystem.id);
-    // An Organization Risk comes from an Organization-level Nonconformity (the database refuses a Risk with neither System nor Check-up).
+    // An Organization Risk needs a Check-up (the database refuses a Risk with neither System nor Check-up). The Check-up is launched but
+    // never evaluated, so no Nonconformity makes an ownerless Risk; the Risk is created directly, owner included, in one statement.
     const scenario = await createCheckUpScenario("365r", { systemControls: 0, organizationControls: 1 });
     const orgCheckUp = scenario.find(scenario.organizationControls[0].code, true);
-    await scenario.answer(orgCheckUp.id, scenario.controlOwner);
-    await evaluateCheckUp(orgCheckUp.id, { id: scenario.roleUser.INTERNAL_AUDITOR, role: "INTERNAL_AUDITOR" }, { outcome: "NONCONFORMITY", comment: "Test 365 gap" });
-    const orgRisk = await prisma.risk.update({ where: { checkUpId: orgCheckUp.id }, data: { ownerId: mixed } });
+    const orgRisk = await prisma.risk.create({
+      data: { checkUpId: orgCheckUp.id, title: `Test 365 org ${suffix}`, description: "d", severity: "LOW", likelihood: "LOW", ownerId: mixed },
+    });
     try {
       await prisma.user.updateMany({ where: { id: { in: [onlyClosed, mixed] } }, data: { deactivatedAt: new Date() } });
       const heldOf = async (id: string) => (await (await held(asRequest(adminId, "http://localhost/x", "GET"), idCtx(id))).json()).held;
@@ -318,7 +318,7 @@ describe("Deactivating Users", () => {
       expect((await prisma.risk.findUniqueOrThrow({ where: { id: closedRisk.id } })).ownerId).toBe(onlyClosed);
       expect((await prisma.risk.findUniqueOrThrow({ where: { id: closedRisk2.id } })).ownerId).toBe(mixed);
     } finally {
-      await prisma.risk.deleteMany({ where: { id: { in: [closedRisk.id, closedRisk2.id, openRisk.id] } } });
+      await prisma.risk.deleteMany({ where: { id: { in: [closedRisk.id, closedRisk2.id, openRisk.id, orgRisk.id] } } });
       await prisma.system.deleteMany({ where: { id: { in: [closedSystem.id, openSystem.id] } } });
       await scenario.cleanup();
     }
