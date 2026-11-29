@@ -125,6 +125,16 @@
 .help-table table { border-collapse: collapse; width: 100%; }
 .help-table :is(th, td) { padding: 8px 10px; border: 1px solid var(--rg-line); text-align: start; }
 .help-table th { background: var(--rg-paper); color: var(--rg-ink); }
+.help-diagram { display: grid; justify-items: start; gap: 10px; min-width: 0; }
+.help-diagram > div { width: 100%; min-width: 0; }
+.help-diagram-frame {
+  display: block;
+  width: 100%;
+  height: clamp(28rem, 80dvh, 54rem);
+  border: 1px solid var(--rg-line);
+  border-radius: var(--rg-radius-md);
+  background: var(--rg-paper);
+}
 
 @media (max-width: 840px) {
   .help-reader { grid-template-columns: minmax(0, 1fr); }

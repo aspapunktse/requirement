@@ -135,6 +135,8 @@ Not cut into issues: the PRD's "could" feature F-IMP.4 (UI upload of Framework f
 
 ### Done (one line each)
 
+- In-app Help (#502) includes interactive Sketchy walkthroughs for Control applicability, staged evaluation, and Check-ups.
+
 - In-app Help (#493) opens the Proposal A catalog from the main menu and Ctrl+K, and uses the Proposal B reader for guides and indexes.
 
 **PRD 0001 · M3 Inheritance**, closed 2026-10-04, in the order worked:

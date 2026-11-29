@@ -1,0 +1,33 @@
+title Staged evaluation: Standard and Enhanced
+subtitle Path to authorization when the System proceeds at each gate
+dir down
+first First round ~ The System's owner submits the required Assessments after the first Risk Analysis.
+og1 OG1: Choose Path !accent ~ Base review and applicable Review Groups give verdicts that determine which path the System follows.
+qual Qualification ~ The Business System Owner decides whether to continue the Enhanced evaluation.
+docs First documentation ~ The System's owner submits the required documents.
+oag1 First OAG review ~ The Onboarding Advisory Group records Recommendations.
+og2 OG2: Proceed ~ The Business System Owner decides whether to proceed.
+second Second round ~ The System's owner submits the required Assessments and documents.
+risk Risk Analysis ~ Complete the Risk Analysis after the second round.
+oag2 Second OAG review ~ The Onboarding Advisory Group records further Recommendations on the Enhanced path.
+og3 OG3: Authorization !accent ~ The Business System Owner decides whether the System may operate.
+ato ATO ~ The System is authorized to operate.
+onboarded Onboarded ~ The System's owner or an Admin marks it Onboarded after cutover.
+first -> og1
+og1 -> second Standard
+og1 -> qual Enhanced
+qual -> docs
+docs -> oag1
+oag1 -> og2
+og2 -> second
+second -> risk
+risk -> og3 Standard
+risk -> oag2 Enhanced
+oag2 -> og3
+og3 -> ato Authorize
+ato -> onboarded After cutover
+step Choose the path: The verdicts at OG1 determine whether the System follows Standard or Enhanced. | first og1 og1->second og1->qual
+step Follow the Enhanced path: Qualification and OG2 are business decisions. The first OAG review records Recommendations before OG2. | qual docs oag1 og2
+step Rejoin for the second round: Both paths need the second-round submission and a completed Risk Analysis. | second risk
+step Decide at OG3: Enhanced gets a second OAG review first. At OG3, the Business System Owner can authorize, reject, or send back. | risk oag2 og3
+step Record the cutover: ATO grants permission to operate. Mark the System Onboarded after it actually moves into operation. | og3 ato onboarded
