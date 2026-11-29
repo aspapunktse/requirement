@@ -262,3 +262,87 @@ describe("describeHoldings", () => {
     expect(lines[2]).toContain("1 Business Unit as a Business Risk Owner");
   });
 });
+
+describe("UsersManager: deactivating and reactivating (#365)", () => {
+  const held = {
+    held: [
+      { key: "systems", label: "Owned Systems", href: "/systems?owners=u2", items: [{ id: "s1", label: "Test Payroll", href: "/systems/s1" }] },
+      { key: "controls", label: "Owned Controls", href: "/organization/controls", items: [{ id: "c1", label: "A.5.1 Policies", href: "/controls/A.5.1" }] },
+    ],
+    reviewGroups: [{ id: "g1", name: "Test Group" }],
+  };
+
+  it("lists what the User holds with links to hand it over, and says Review Group seats go", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(held)));
+    renderManager();
+    await userEvent.click(screen.getByRole("button", { name: "Deactivate Test Bo Owner" }));
+    const dialog = await screen.findByRole("dialog", { name: /Deactivate Test Bo Owner/ });
+    expect(await within(dialog).findByText(/Owned Systems: 1/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Test Payroll" })).toHaveAttribute("href", "/systems/s1");
+    expect(within(dialog).getAllByRole("link", { name: "Hand over" })[0]).toHaveAttribute("href", "/systems?owners=u2");
+    expect(within(dialog).getByText(/Removed from Review Group: Test Group/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Deactivate" })).toBeEnabled();
+  });
+
+  it("deactivates on confirm, marks the row and offers Reactivate", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.endsWith("/held")
+        ? json(held)
+        : json({ user: { ...users[1], deactivatedAt: "2026-11-29T10:00:00.000Z" }, changed: true, removedReviewGroups: ["Test Group"] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const changed = vi.fn();
+    window.addEventListener(USERS_CHANGED_EVENT, changed);
+    renderManager();
+    await userEvent.click(screen.getByRole("button", { name: "Deactivate Test Bo Owner" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/Owned Systems: 1/);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(fetchMock).toHaveBeenCalledWith("/api/users/u2/deactivate", { method: "POST" });
+    expect(screen.getByText(/Deactivated Test Bo Owner\. Removed from Test Group\./)).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: "Edit Test Bo Owner" }).closest("tr") as HTMLElement;
+    expect(within(row).getByText("(deactivated)")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Reactivate Test Bo Owner" })).toBeInTheDocument();
+    expect(changed).toHaveBeenCalled();
+    window.removeEventListener(USERS_CHANGED_EVENT, changed);
+  });
+
+  it("disables Deactivate for the only active Admin", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => (url.endsWith("/held") ? json({ held: [], reviewGroups: [] }) : json({ error: "This is the last active Admin. Make another User an Admin first." }, 409))),
+    );
+    renderManager([users[0], users[1]], "u2");
+    // The only Admin: the dialog says so and the button is disabled.
+    await userEvent.click(screen.getByRole("button", { name: "Deactivate Test Ada Admin" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/last active Admin/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Deactivate" })).toBeDisabled();
+  });
+
+  it("reports a refused deactivation from the server on the dialog", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => (url.endsWith("/held") ? json({ held: [], reviewGroups: [] }) : json({ error: "This is the last active Admin. Make another User an Admin first." }, 409))),
+    );
+    renderManager();
+    await userEvent.click(screen.getByRole("button", { name: "Deactivate Test Di Owner" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/holds nothing/);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("last active Admin");
+    expect(screen.getByRole("button", { name: "Deactivate Test Di Owner" })).toBeInTheDocument();
+  });
+
+  it("reactivates a deactivated User", async () => {
+    const fetchMock = vi.fn(async () => json({ user: { ...users[3], deactivatedAt: null }, changed: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderManager([users[0], users[1], users[2], { ...users[3], deactivatedAt: "2026-11-01T10:00:00.000Z" }]);
+    await userEvent.click(screen.getByRole("button", { name: "Reactivate Test Di Owner" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Deactivate Test Di Owner" })).toBeInTheDocument());
+    expect(fetchMock).toHaveBeenCalledWith("/api/users/u4/reactivate", { method: "POST" });
+    expect(screen.getByText(/Reactivated Test Di Owner as System Owner/)).toBeInTheDocument();
+  });
+});

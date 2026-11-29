@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
 import { prisma } from "@/lib/prisma";
 import { ACTING_USER_COOKIE, isDevAuthStubEnabled, resolveActingUser } from "@/lib/acting-user";
 
@@ -27,6 +28,10 @@ export async function POST(request: NextRequest) {
   const user = await prisma.user.findUnique({ where: { id: parsed.data.userId } });
   if (!user) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
+  }
+
+  if (user.deactivatedAt) {
+    return NextResponse.json({ error: DEACTIVATED_ASSIGNEE_ERROR }, { status: 403 });
   }
 
   const response = NextResponse.json({ user });

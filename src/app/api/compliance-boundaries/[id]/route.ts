@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
+import { ACTIVE_USER } from "@/lib/active-user";
 import { prisma } from "@/lib/prisma";
 import { authenticate, authorize } from "@/lib/api-authz";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
@@ -43,7 +44,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/compli
     let reconcile: string[] = [];
     const outcome = await recordProviderChanges(memberIds, () => prisma.$transaction(async (tx) => {
       await lockBoundary(tx, id); // first, before any System lock; also keeps a retire from racing an edit
-      const existing = await tx.complianceBoundary.findUnique({ where: { id }, select: { id: true, retiredAt: true, frameworks: { select: { frameworkId: true } } } });
+      const existing = await tx.complianceBoundary.findUnique({ where: { id }, select: { id: true, retiredAt: true, boundaryOwnerId: true, frameworks: { select: { frameworkId: true } } } });
       if (!existing) return { error: NOT_FOUND_MESSAGE, status: 404 };
       if (existing.retiredAt) return { error: RETIRED_REFUSAL, status: 409 }; // a retired Boundary is a read-only record (#424)
       if (name !== undefined) {
@@ -60,7 +61,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/compli
       if (businessUnitId && !(await tx.businessUnit.findUnique({ where: { id: businessUnitId }, select: { id: true } }))) {
         return { error: "That Business Unit no longer exists. Reload and pick again.", status: 400 };
       }
-      if (boundaryOwnerId && !(await tx.user.findUnique({ where: { id: boundaryOwnerId }, select: { id: true } }))) {
+      if (boundaryOwnerId && !(await tx.user.findFirst({ where: { id: boundaryOwnerId, ...(boundaryOwnerId === existing.boundaryOwnerId ? {} : ACTIVE_USER) }, select: { id: true } }))) {
         return { error: "That User no longer exists. Reload and pick again.", status: 400 };
       }
       await tx.complianceBoundary.update({

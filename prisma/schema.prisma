@@ -104,6 +104,12 @@ model User {
   requirementRevisions RequirementRevision[] @relation("RequirementRevisionAuthor")
   role                 UserRole       @default(VIEWER)
   createdAt            DateTime       @default(now())
+  // Deactivation (#365): set by `deactivateUser`, which Admin -> Users calls and Entra provisioning will later (#494). A
+  // deactivated User can't act (every request is refused) and is hidden from every picker; the row, role and history stay.
+  deactivatedAt        DateTime?
+  deactivatedById      String?
+  deactivatedBy        User?          @relation("UserDeactivatedBy", fields: [deactivatedById], references: [id], onDelete: SetNull)
+  deactivatedUsers     User[]         @relation("UserDeactivatedBy")
 
   statSnapshots                      StatSnapshot[]
   appSettingsChanged                 AppSetting[]                        @relation("AppSettingUpdatedBy")
@@ -1310,6 +1316,14 @@ enum ChangeEventAction {
   // An Admin changed a User's role (#364). System-less, actor the Admin; the detail names the old and the new role. A change
   // of name and role in one save writes both events.
   USER_ROLE_CHANGED
+  // An Admin (or, later, Entra provisioning) deactivated a User (#365). System-less, actor the one who did it; the detail names
+  // the User and what they still held. A deactivation that removed Review Group seats also writes REVIEW_GROUP_MEMBER_REMOVED.
+  USER_DEACTIVATED
+  // A deactivated User was reactivated (#365). System-less; the detail names the User and the role they come back with.
+  USER_REACTIVATED
+  // A User's seat in a Review Group was removed because they were deactivated (#365). System-less, actor as for the deactivation;
+  // the detail names the User and the group. One event per group.
+  REVIEW_GROUP_MEMBER_REMOVED
   // A staged System moved to another evaluation stage (#328): created at the first round, submitted to OG1, or sent on by
   // OG1 with its Track (the detail says which). System-scoped, actor the person who caused it, or "system" when OG1 closed
   // because the last open participant left the review.

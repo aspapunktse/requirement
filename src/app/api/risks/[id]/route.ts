@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { RiskStatus } from "@prisma/client";
+import { ACTIVE_USER } from "@/lib/active-user";
 import { prisma } from "@/lib/prisma";
 import { authorize } from "@/lib/api-authz";
 import { logChangeEvent } from "@/lib/change-events";
@@ -49,7 +50,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/risks/
     await tx.$queryRaw`SELECT "id" FROM "Risk" WHERE "id" = ${id} FOR UPDATE`;
     const existing = await tx.risk.findFirst({ where: { id, systemId: null } });
     if (!existing) return { kind: "not-found" as const };
-    if (ownerId && !(await tx.user.findFirst({ where: { id: ownerId }, select: { id: true } }))) return { kind: "bad-owner" as const };
+    if (ownerId && !(await tx.user.findFirst({ where: { id: ownerId, ...(ownerId === existing.ownerId ? {} : ACTIVE_USER) }, select: { id: true } }))) return { kind: "bad-owner" as const };
 
     const risk = await tx.risk.update({
       where: { id },

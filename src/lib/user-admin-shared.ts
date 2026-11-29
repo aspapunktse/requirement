@@ -18,7 +18,13 @@ export const ALL_ROLES: UserRole[] = [
 /** Dispatched on `window` after Admin -> Users saves a User, so the header's acting-user switcher refetches. */
 export const USERS_CHANGED_EVENT = "users-changed";
 
-export type AdminUser = { id: string; name: string; email: string; role: UserRole; createdAt: string };
+/** `deactivatedAt` is an ISO timestamp, or null while the User is active (#365). */
+export type AdminUser = { id: string; name: string; email: string; role: UserRole; createdAt: string; deactivatedAt?: string | null };
+
+/** One kind of thing a User holds that needs a new owner if they leave (#365), with where to hand it over. */
+export type HeldGroup = { key: string; label: string; href: string; items: { id: string; label: string; href: string }[] };
+/** Everything a User holds, only the groups that are not empty. */
+export type UserHeld = HeldGroup[];
 
 export const roleName = (role: UserRole) =>
   role

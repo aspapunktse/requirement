@@ -1,3 +1,4 @@
+import { ACTIVE_USER } from "@/lib/active-user";
 import type { ControlAssessmentStatus, Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { roleLabel } from "@/app/home/role-label";
@@ -141,7 +142,7 @@ export async function loadControlLibraryView(user: { id: string; name: string; r
           ...EFFECTIVE_SCOPE_SELECT,
         },
       })).map(withEffectiveScope);
-      const users = canEdit ? await tx.user.findMany({ select: { id: true, name: true, role: true }, orderBy: { name: "asc" } }) : [];
+      const users = canEdit ? await tx.user.findMany({ where: ACTIVE_USER, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } }) : [];
 
       const frameworkById = new Map(frameworks.map((framework) => [framework.id, framework]));
       const baseFramework = frameworks.find((framework) => framework.isBase && (framework.status === "PUBLISHED" || showDrafts));

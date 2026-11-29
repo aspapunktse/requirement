@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
+import { DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
 import { prisma } from "@/lib/prisma";
 import { authenticate, authorize } from "@/lib/api-authz";
 import { ROLES_ALLOWED_TO_MANAGE_REQUIREMENT_DATABASE } from "@/lib/catalog";
@@ -94,8 +95,9 @@ export async function PATCH(request: NextRequest) {
   try {
     const controls = await prisma.$transaction(async (tx) => {
       if (ownerId) {
-        const owner = await tx.user.findUnique({ where: { id: ownerId }, select: { id: true, role: true } });
+        const owner = await tx.user.findUnique({ where: { id: ownerId }, select: { id: true, role: true, deactivatedAt: true } });
         if (!owner) return NextResponse.json({ error: "Control Owner not found: no User has that id" }, { status: 400 });
+        if (owner.deactivatedAt) return NextResponse.json({ error: DEACTIVATED_ASSIGNEE_ERROR }, { status: 400 });
         if (!canBeControlOwner(owner)) return NextResponse.json({ error: CONTROL_OWNER_REFUSAL }, { status: 400 });
       }
       const existing = await tx.control.findMany({ where: { id: { in: controlIds } }, select: { id: true } });

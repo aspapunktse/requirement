@@ -1,3 +1,4 @@
+import { ACTIVE_USER, DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
 import { closedRefusalText } from "@/lib/system-closed";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -37,7 +38,7 @@ export async function changeSystemOwners(actor: Actor, systemIds: string[], owne
   }
   try {
     return await prisma.$transaction(async (tx) => {
-      const newOwner = await tx.user.findUnique({ where: { id: ownerId }, select: { id: true, name: true, role: true } });
+      const newOwner = await tx.user.findUnique({ where: { id: ownerId }, select: { id: true, name: true, role: true, deactivatedAt: true } });
       const systems = await tx.system.findMany({
         where: { AND: [{ id: { in: ids } }, await visibleSystemsWhere(actor, tx)] },
         select: { id: true, name: true, ownerId: true, businessSystemOwnerId: true, evaluationClosedAt: true, status: true, owner: { select: { name: true } } },
@@ -62,6 +63,7 @@ export async function changeSystemOwners(actor: Actor, systemIds: string[], owne
       if (!newOwner || !canBeSystemOwner(newOwner)) {
         throw new Abort({ ok: false, status: 400, error: NEW_OWNER_REFUSAL });
       }
+      if (newOwner.deactivatedAt) throw new Abort({ ok: false, status: 400, error: DEACTIVATED_ASSIGNEE_ERROR });
       // The owner can't be the System's Business System Owner (#321): refused for the whole request, ids named.
       const businessOwned = systems.filter((system) => system.businessSystemOwnerId === newOwner.id).map((system) => system.id);
       if (businessOwned.length > 0) {
@@ -128,7 +130,7 @@ export async function mayListBusinessSystemOwnerCandidates(actor: Actor): Promis
 /** Users who may become a System's owner: those with a System-creating role. */
 export function listOwnerCandidates() {
   return prisma.user.findMany({
-    where: { role: { in: ROLES_ALLOWED_TO_CREATE_SYSTEM } },
+    where: { role: { in: ROLES_ALLOWED_TO_CREATE_SYSTEM }, ...ACTIVE_USER },
     select: { id: true, name: true, email: true, role: true },
     orderBy: { name: "asc" },
   });

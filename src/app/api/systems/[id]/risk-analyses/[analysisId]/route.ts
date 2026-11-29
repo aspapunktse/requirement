@@ -60,7 +60,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/system
       if (locked.length === 0) return { status: "missing" as const };
       if (locked[0].completedAt !== null) return { status: "completed" as const };
 
-      const links = await resolveLinks(tx, system.id, parsed.data);
+      const links = await resolveLinks(tx, system.id, parsed.data, analysisId);
       await tx.riskAnalysis.update({
         where: { id: analysisId },
         data: {

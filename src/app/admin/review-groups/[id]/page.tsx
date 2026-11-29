@@ -1,3 +1,4 @@
+import { ACTIVE_USER } from "@/lib/active-user";
 import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
@@ -21,7 +22,7 @@ export default async function ReviewGroupPage({ params }: PageProps<"/admin/revi
     loadReviewGroup(id),
     // An Internal Auditor can't be a member, so they are not offered.
     prisma.user.findMany({
-      where: { role: { not: "INTERNAL_AUDITOR" } },
+      where: { role: { not: "INTERNAL_AUDITOR" }, ...ACTIVE_USER },
       select: { id: true, name: true, email: true },
       orderBy: { name: "asc" },
     }),

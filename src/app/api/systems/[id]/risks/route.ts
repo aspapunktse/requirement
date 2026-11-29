@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { RiskSeverity } from "@prisma/client";
+import { ACTIVE_USER } from "@/lib/active-user";
 import { prisma } from "@/lib/prisma";
 import { authenticate } from "@/lib/api-authz";
 import { getVisibleSystem } from "@/lib/system-visibility";
@@ -66,7 +67,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/systems
 
   // The Risk and the Change Event that records it commit together (#245).
   const risk = await prisma.$transaction(async (tx) => {
-    if (ownerId && !(await tx.user.findUnique({ where: { id: ownerId }, select: { id: true } }))) return null;
+    if (ownerId && !(await tx.user.findFirst({ where: { id: ownerId, ...ACTIVE_USER }, select: { id: true } }))) return null;
     const created = await tx.risk.create({
       // The source is the server's to set: an ad hoc Risk, whatever the body says (the schema has no such field).
       data: { ...riskFields, ...(ownerId ? { ownerId } : {}), systemId: system.id, source: "AD_HOC" },

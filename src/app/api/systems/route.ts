@@ -1,3 +1,4 @@
+import { ACTIVE_USER } from "@/lib/active-user";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { ImpactLevel } from "@prisma/client";
@@ -119,7 +120,7 @@ export async function POST(request: NextRequest) {
         // The creator becomes the owner, so can't also be the Business System Owner (#321); the User must exist.
         if (businessSystemOwnerId === auth.user.id) throw new CreateRefused(400, BSO_IS_CREATOR);
         const businessSystemOwner = businessSystemOwnerId
-          ? await tx.user.findUnique({ where: { id: businessSystemOwnerId }, select: { id: true, name: true } })
+          ? await tx.user.findFirst({ where: { id: businessSystemOwnerId, ...ACTIVE_USER }, select: { id: true, name: true } })
           : null;
         if (businessSystemOwnerId && !businessSystemOwner) throw new CreateRefused(400, BSO_UNKNOWN_USER_REFUSAL);
 

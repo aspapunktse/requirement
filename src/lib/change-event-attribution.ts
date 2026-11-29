@@ -1,3 +1,4 @@
+import { userLabel } from "@/lib/active-user";
 import type { ChangeEventAction, UserRole } from "@prisma/client";
 import type { prisma } from "@/lib/prisma";
 import { SYSTEM_ACTOR } from "@/lib/change-events";
@@ -75,8 +76,8 @@ export async function loadAttribution(
   extraActorIds: string[] = [],
 ) {
   const personIds = [...new Set([...events.map((event) => event.actorId), ...extraActorIds].filter((id) => id !== SYSTEM_ACTOR && id !== viewer.id))];
-  const people = personIds.length === 0 ? [] : await db.user.findMany({ where: { id: { in: personIds } }, select: { id: true, name: true } });
-  const nameOf = new Map(people.map((person) => [person.id, person.name]));
+  const people = personIds.length === 0 ? [] : await db.user.findMany({ where: { id: { in: personIds } }, select: { id: true, name: true, deactivatedAt: true } });
+  const nameOf = new Map(people.map((person) => [person.id, userLabel(person)]));
   if (viewer.name !== undefined) nameOf.set(viewer.id, viewer.name);
 
   const decisions = events.filter((event) => event.action === "APPROVAL_DECIDED" && event.actorId !== SYSTEM_ACTOR && event.systemId !== null);

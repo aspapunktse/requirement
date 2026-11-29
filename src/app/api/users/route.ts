@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { UserRole } from "@prisma/client";
+import { ACTIVE_USER } from "@/lib/active-user";
 import { prisma } from "@/lib/prisma";
 import { isDevAuthStubEnabled, type PublicUser } from "@/lib/acting-user";
 import { authenticate, authorize } from "@/lib/api-authz";
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
   // ADMIN is one of these roles, so this still covers what an Admin could always do.
   if (!("response" in auth) && ROLES_ALLOWED_TO_MANAGE_REQUIREMENT_DATABASE.includes(auth.user.role)) {
     const users: PublicUser[] = await prisma.user.findMany({
-      where: roleFilter ? { role: roleFilter } : undefined,
+      where: { ...ACTIVE_USER, ...(roleFilter ? { role: roleFilter } : {}) },
       select: { id: true, name: true, email: true, role: true },
       orderBy: { name: "asc" },
     });
@@ -35,6 +36,7 @@ export async function GET(request: NextRequest) {
   }
 
   const users: PublicUser[] = await prisma.user.findMany({
+    where: ACTIVE_USER,
     select: { id: true, name: true, email: true, role: true },
     orderBy: { name: "asc" },
   });
