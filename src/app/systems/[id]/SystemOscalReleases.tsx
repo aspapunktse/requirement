@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import type { OscalReleaseTrigger } from "@prisma/client";
 import { TRIGGER_LABEL } from "@/lib/oscal/release-labels";
 import { formatDay } from "./system-page-logic";
 import { useRemote } from "./use-remote";
@@ -9,7 +10,7 @@ import { useRemote } from "./use-remote";
 export type OscalReleaseRow = {
   id: string;
   number: number;
-  trigger: "MANUAL" | "INTERNAL_AUDIT_CLOSE";
+  trigger: OscalReleaseTrigger;
   createdAt: string;
   createdBy: { id: string; name: string } | null;
   sha256: string;

@@ -109,6 +109,7 @@ model User {
   // Compliance Boundaries this User is the Boundary Owner of (#418), and the membership rows they added.
   ownedBoundaries                    ComplianceBoundary[]                @relation("BoundaryOwner")
   retiredBoundaries                  ComplianceBoundary[]                @relation("BoundaryRetiredBy")
+  boundaryReleasesCreated            BoundaryRelease[]                   @relation("BoundaryReleaseCreatedBy")
   boundaryFrameworksAdded            ComplianceBoundaryFramework[]       @relation("BoundaryFrameworkAddedBy")
   boundarySystemsAdded               ComplianceBoundarySystem[]          @relation("BoundarySystemAddedBy")
   boundaryJustificationsChanged      BoundaryExclusionJustification[]    @relation("BoundaryJustificationChangedBy")
@@ -1299,6 +1300,8 @@ enum ChangeEventAction {
   BOUNDARY_MEMBERSHIP_CHANGED
   // An OSCAL Release was made for a System (#453). System-scoped, actor the person; the detail names the release number and its trigger.
   OSCAL_RELEASE_MADE
+  // System-less (#470): a Boundary release was made. Actor the person; the detail names the Boundary, the release number and the Systems cut.
+  BOUNDARY_RELEASE_MADE
   // System-less (#475): an Internal Auditor created, changed, paused, resumed or deleted a Recurring Internal Audit
   // template. Actor the person; the detail names the template and what changed.
   RECURRING_AUDIT_TEMPLATE_CHANGED
@@ -1822,6 +1825,8 @@ model SystemDocumentFile {
 enum OscalReleaseTrigger {
   MANUAL
   INTERNAL_AUDIT_CLOSE
+  // Cut for a Boundary release (#470): every counted System gets a new release in the same transaction as the Boundary release.
+  BOUNDARY_RELEASE
 }
 
 // An OSCAL Release (#453, ADR 0018): one System's OSCAL Package as of one moment, stored and never changed. `number` counts
@@ -1846,6 +1851,27 @@ model OscalRelease {
 
   @@unique([systemId, number])
   @@index([internalAuditId])
+}
+
+// A Boundary release (#470, ADR 0018): a Compliance Boundary's OSCAL package as of one moment, stored and never changed, like an
+// OscalRelease. `number` counts 1, 2, 3 ... per Boundary. `data` is the zip (every counted System's documents, the shared
+// Component Definitions once, the Statement of Applicability as CSV and print form, and manifest.json); `manifest` is the same
+// manifest as JSON and `sha256` the hash of the zip. Making one cuts a new OscalRelease of every counted System in the same
+// transaction. There is no update or delete.
+model BoundaryRelease {
+  id          String             @id @default(cuid())
+  boundaryId  String
+  boundary    ComplianceBoundary @relation(fields: [boundaryId], references: [id], onDelete: Restrict)
+  number      Int
+  createdAt   DateTime           @default(now())
+  createdById String?
+  createdBy   User?              @relation("BoundaryReleaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  data        Bytes
+  sha256      String
+  manifest    Json
+
+  @@unique([boundaryId, number])
+  @@index([createdById])
 }
 
 // A Comparison (#372; CONTEXT.md "Evaluation"): a named record that sets two to five Systems side by side to help choose
@@ -1952,6 +1978,8 @@ model ComplianceBoundary {
   // Why a Requirement is not in this Boundary's Statement of Applicability (#420).
   exclusionJustifications BoundaryExclusionJustification[]
   complianceSnapshots     BoundaryComplianceSnapshot[]
+  // Stored, immutable OSCAL packages of the whole Boundary (#470). Restrict: a Boundary with releases can't be deleted.
+  releases                BoundaryRelease[]
 
   @@index([businessUnitId])
   @@index([boundaryOwnerId])

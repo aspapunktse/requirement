@@ -16,6 +16,9 @@ import { buildOscalPackage, loadOscalSnapshot, PACKAGE_FILES, type OscalSnapshot
 import { isProviderComponentDefinitionFile } from "@/lib/oscal/ids";
 import { jsonBytes, packageFileBytes, zipFiles } from "@/lib/oscal/package-zip";
 
+/** How a release was made, for its Change Event. */
+const TRIGGER_DETAIL: Record<OscalReleaseTrigger, string> = { MANUAL: "by hand", INTERNAL_AUDIT_CLOSE: "when an Internal Audit closed", BOUNDARY_RELEASE: "for a Boundary release" };
+
 export const MANIFEST_FILE = "manifest.json";
 
 export type OscalReleaseManifest = {
@@ -112,7 +115,7 @@ async function createIn(tx: Prisma.TransactionClient, input: CreateOscalReleaseI
   await logChangeEvent(
     input.systemId,
     "OSCAL_RELEASE_MADE",
-    `OSCAL Release ${number} made (${input.trigger === "MANUAL" ? "by hand" : "when an Internal Audit closed"})`,
+    `OSCAL Release ${number} made (${TRIGGER_DETAIL[input.trigger]})`,
     actor.id,
     tx,
   );
