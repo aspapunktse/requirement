@@ -56,6 +56,21 @@ describe("AppHeader", () => {
     expect(screen.queryByRole("button", { name: "Acting as Ada Admin" })).not.toBeInTheDocument();
   });
 
+  it("shows a Sign out button, a POST form to the sign-out route, when the dev stub is off (#494)", () => {
+    const { container } = render(<AppHeader devStub={false} user={acting} />);
+
+    const form = container.querySelector("form[action='/api/auth/sign-out']");
+    expect(form).toHaveAttribute("method", "post");
+    expect(within(form as HTMLElement).getByRole("button", { name: "Sign out" })).toHaveAttribute("type", "submit");
+  });
+
+  it("has no Sign out button when the dev stub is on", async () => {
+    render(<AppHeader devStub user={acting} />);
+
+    await screen.findByRole("button", { name: "Acting as Ada Admin" });
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+  });
+
   it("shows the role switcher when the dev stub is on", async () => {
     render(<AppHeader devStub user={acting} />);
 

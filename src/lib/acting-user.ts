@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_USER } from "@/lib/active-user";
+import { ENTRA_SESSION_COOKIE, resolveEntraSessionUser } from "@/lib/entra-session";
 
 export const ACTING_USER_COOKIE = "acting-user-id";
 
@@ -28,11 +29,20 @@ export function resolveActingUser(userId: string | undefined) {
 }
 
 /**
- * The dev-only "acting as" user for the current session, read from a cookie.
- * Returns null when no user has been selected yet, or the cookie no longer
- * matches a seeded User.
+ * The signed-in User for a request, given a cookie reader: the one place that switches between the two ways to act (#494).
+ * With the dev stub on, the acting-user cookie decides, exactly as before, and an Entra session is ignored. With it off, only a
+ * valid Entra session does, and when Entra is not (fully) configured nobody resolves: it fails closed.
+ */
+export function resolveUserFromCookies(read: (name: string) => string | undefined) {
+  if (isDevAuthStubEnabled()) return resolveActingUser(read(ACTING_USER_COOKIE));
+  return resolveEntraSessionUser(read(ENTRA_SESSION_COOKIE));
+}
+
+/**
+ * The signed-in User for the current request: the dev-only "acting as" user (read from a cookie) while the stub is on, the
+ * Entra session's User when it is off. Returns null when nobody is signed in, or the cookie no longer matches an active User.
  */
 export async function getActingUser() {
   const store = await cookies();
-  return resolveActingUser(store.get(ACTING_USER_COOKIE)?.value);
+  return resolveUserFromCookies((name) => store.get(name)?.value);
 }

@@ -63,7 +63,7 @@ The queue and what to do next are in [`HANDOFF.md`](HANDOFF.md). The per-issue r
 
 ### Deliberately deferred
 
-- **Real authentication (SSO/OIDC).** Still the dev-only role switcher. It is a go-live gate (PRD 0001 §11).
+- **Switching on real authentication (SSO/OIDC).** Sign in with Microsoft Entra ID is built (a new User is a Viewer, roles stay in the app) but not switched on: the dev-only role switcher stays until the app registration and the production variables are set ([setup guide](docs/entra-sign-in.md)). It is a go-live gate (PRD 0001 §11).
 - **Multi-tenancy.** The app is single-tenant, and tenant scoping is meant to come later.
 - **Notifications.** The app relies on "My tasks".
 - **Retiring a Control** from the Control Library (see [issue #13](https://github.com/aspapunktse/requirement/issues/13)'s closing comment).

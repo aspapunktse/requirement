@@ -306,7 +306,21 @@ ${user?.id ?? ""}`;
           )}
           <ThemeMenu open={themeOpen} onOpenChange={setThemeOpen} />
           <ModeSwitch className="hidden sm:inline-flex" />
-          {devStub ? <RoleSwitcher /> : user && <UserChip user={user} />}
+          {devStub ? (
+            <RoleSwitcher />
+          ) : (
+            user && (
+              <>
+                <UserChip user={user} />
+                {/* Entra sign-in (#494): a POST form, so signing out can't be triggered by a link or a prefetch. */}
+                <form method="post" action="/api/auth/sign-out">
+                  <button type="submit" className={BUTTON}>
+                    Sign out
+                  </button>
+                </form>
+              </>
+            )
+          )}
         </div>
       )}
 
