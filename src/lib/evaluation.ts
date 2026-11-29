@@ -1,3 +1,4 @@
+import { userLabel } from "@/lib/active-user";
 import type { EvaluationStage, EvaluationTrack, Prisma, RecommendationKind, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logChangeEvent } from "@/lib/change-events";
@@ -338,7 +339,7 @@ export async function loadEvaluationView(viewer: { id: string; role: UserRole },
       if (!system || !system.evaluationStage || !system.evaluationStageEnteredAt) return null;
       const stage = system.evaluationStage;
       const groups = new Set(groupIds);
-      const nameOfPerson = async (ids: string[]) => new Map((await tx.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+      const nameOfPerson = async (ids: string[]) => new Map((await tx.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, deactivatedAt: true } })).map((u) => [u.id, userLabel(u)]));
 
       let og1: EvaluationView["og1"] = null;
       if (stage === "OG1") {

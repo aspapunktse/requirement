@@ -1,3 +1,4 @@
+import { DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -26,6 +27,9 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/review-
   const user = await prisma.user.findUnique({ where: { id: parsed.data.userId } });
   if (!user) {
     return NextResponse.json({ error: "User not found" }, { status: 400 });
+  }
+  if (user.deactivatedAt) {
+    return NextResponse.json({ error: DEACTIVATED_ASSIGNEE_ERROR }, { status: 400 });
   }
   if (user.role === "INTERNAL_AUDITOR") {
     return NextResponse.json({ error: INTERNAL_AUDITOR_MEMBER_ERROR }, { status: 400 });

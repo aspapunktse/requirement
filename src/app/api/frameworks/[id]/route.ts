@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { reconcileAllReviewSteps } from "@/lib/review-steps";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
+import { DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
 import { prisma } from "@/lib/prisma";
 import { authenticate, authorize } from "@/lib/api-authz";
 import { ROLES_ALLOWED_TO_MANAGE_REQUIREMENT_DATABASE } from "@/lib/catalog";
@@ -150,8 +151,9 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/framew
   }
 
   if (parsed.data.ownerId) {
-    const owner = await prisma.user.findUnique({ where: { id: parsed.data.ownerId }, select: { role: true } });
+    const owner = await prisma.user.findUnique({ where: { id: parsed.data.ownerId }, select: { role: true, deactivatedAt: true } });
     if (!owner) return NextResponse.json({ error: "Framework Owner not found: no User has that id" }, { status: 400 });
+    if (owner.deactivatedAt && parsed.data.ownerId !== existing.ownerId) return NextResponse.json({ error: DEACTIVATED_ASSIGNEE_ERROR }, { status: 400 });
     if (!canBeControlOwner(owner)) return NextResponse.json({ error: CONTROL_OWNER_REFUSAL.replace("Control Owner", "Framework Owner") }, { status: 400 });
   }
 

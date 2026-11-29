@@ -1,3 +1,4 @@
+import { DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
 import { Prisma, type UserRole } from "@prisma/client";
 import { EFFECTIVE_SCOPE_SELECT, withEffectiveScope } from "@/lib/effective-framework-scope";
 import { z } from "zod";
@@ -463,8 +464,9 @@ export function updateComparison(actor: Actor, id: string, update: ComparisonUpd
     const handsOver = update.ownerId !== undefined && update.ownerId !== comparison.ownerId;
     if (handsOver && actor.role !== "ADMIN") throw refuse(403, "Only an Admin can change a Comparison's owner");
     if (handsOver) {
-      const next = await tx.user.findUnique({ where: { id: update.ownerId }, select: { id: true, role: true } });
+      const next = await tx.user.findUnique({ where: { id: update.ownerId }, select: { id: true, role: true, deactivatedAt: true } });
       if (!next) throw refuse(400, "The new owner doesn't exist");
+      if (next.deactivatedAt) throw refuse(400, DEACTIVATED_ASSIGNEE_ERROR);
       if (!canBeSystemOwner(next)) throw refuse(400, NEW_OWNER_REFUSAL);
       // The new owner no longer needs to be named a participant.
       await tx.comparisonParticipant.deleteMany({ where: { comparisonId: id, userId: next.id } });
@@ -897,7 +899,9 @@ export function addParticipant(actor: Actor, id: string, userId: string) {
     if (!canManage(actor, comparison)) throw refuse(403, "Only the Comparison's owner or an Admin can name participants");
     requireOpen(comparison);
     if (userId === comparison.ownerId) throw refuse(400, "The owner is already part of the Comparison");
-    if (!(await tx.user.findUnique({ where: { id: userId }, select: { id: true } }))) throw refuse(400, "That user doesn't exist");
+    const participant = await tx.user.findUnique({ where: { id: userId }, select: { id: true, deactivatedAt: true } });
+    if (!participant) throw refuse(400, "That user doesn't exist");
+    if (participant.deactivatedAt) throw refuse(400, DEACTIVATED_ASSIGNEE_ERROR);
     if (isParticipant({ id: userId }, comparison)) throw refuse(409, "This user is already a participant");
     return tx.comparisonParticipant.create({ data: { comparisonId: id, userId } });
   });

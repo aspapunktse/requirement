@@ -1,3 +1,4 @@
+import { userLabel } from "@/lib/active-user";
 import type { Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
@@ -54,7 +55,7 @@ export async function readSystemRows(
       isProvider: true,
       status: true,
       ownerId: true,
-      owner: { select: { name: true } },
+      owner: { select: { name: true, deactivatedAt: true } },
       deploymentFacets: { select: { id: true, name: true }, orderBy: { name: "asc" } },
       businessUnits: { select: { id: true, name: true }, orderBy: { name: "asc" } },
       sensitivityLevel: true,
@@ -98,7 +99,7 @@ export async function readSystemRows(
       isProvider: system.isProvider,
       status: system.status,
       ownerId: system.ownerId,
-      ownerName: system.owner.name,
+      ownerName: userLabel(system.owner),
       facets: system.deploymentFacets,
       businessUnits: system.businessUnits,
       sensitivityLevel: system.sensitivityLevel,

@@ -1,3 +1,4 @@
+import { ACTIVE_USER } from "@/lib/active-user";
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
 import { canManageOrganizationRisks, canReadOrganizationRisks, getOrganizationRisks } from "@/lib/risks";
@@ -27,7 +28,7 @@ export default async function OrganizationRisksPage() {
     getOrganizationRisks(),
     canManage
       ? // A Risk owner can be any User, whatever their role (#322).
-      prisma.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } })
+      prisma.user.findMany({ where: ACTIVE_USER, select: { id: true, name: true }, orderBy: { name: "asc" } })
       : Promise.resolve([]),
   ]);
   const risks: Risk[] = rows.map((risk) => ({

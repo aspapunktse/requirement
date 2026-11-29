@@ -2,20 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { UserRole } from "@prisma/client";
 import { Icon } from "@/app/home/HomeGraphics";
 import { useSearchHotkey } from "@/app/home/JumpPalette";
 import { usePagePalette } from "@/components/PaletteProvider";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { ALL_ROLES, USERS_CHANGED_EVENT, describeHoldings, roleName, type AdminUser, type UserHoldings } from "@/lib/user-admin-shared";
+import { DEACTIVATED_MARK } from "@/lib/active-user";
+import { ALL_ROLES, USERS_CHANGED_EVENT, describeHoldings, roleName, type AdminUser, type UserHeld, type UserHoldings } from "@/lib/user-admin-shared";
 import "@/app/home/home.css";
 import "@/app/systems/systems.css";
 import "./users.css";
 
 export type ManagedUser = AdminUser & { holdings: UserHoldings };
 
-type FormState = { mode: "new" } | { mode: "edit"; id: string } | null;
+type FormState = { mode: "new" } | { mode: "edit"; id: string } | { mode: "deactivate"; id: string } | null;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const day = (iso: string) => iso.slice(0, 10);
@@ -33,12 +34,27 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
   const [roleFilter, setRoleFilter] = useState<UserRole | "">("");
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FormState>(null);
+  // The button that opened the card: focus goes back to it when the card closes.
+  const openedFrom = useRef<HTMLElement | null>(null);
+  function openForm(next: NonNullable<FormState>) {
+    openedFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setForm(next);
+  }
+  function closeForm() {
+    setForm(null);
+    const target = openedFrom.current;
+    openedFrom.current = null;
+    if (target?.isConnected) setTimeout(() => target.focus(), 0);
+  }
   const [notice, setNotice] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   useSearchHotkey(searchRef);
 
   const editing = form?.mode === "edit" ? (users.find((user) => user.id === form.id) ?? null) : null;
-  const adminCount = users.filter((user) => user.role === "ADMIN").length;
+  const deactivating = form?.mode === "deactivate" ? (users.find((user) => user.id === form.id) ?? null) : null;
+  // A deactivated Admin doesn't count: the last active Admin can't be demoted or deactivated (#365).
+  const adminCount = users.filter((user) => user.role === "ADMIN" && !user.deactivatedAt).length;
+  const [reactivating, setReactivating] = useState<string | null>(null);
 
   // Ctrl+K: each User opens in the form, in place.
   const paletteItems = useMemo(
@@ -50,7 +66,7 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
     placeholder: "Find a User",
     onSelect: (item) => {
       const user = users.find((candidate) => `${candidate.email} · ${roleName(candidate.role)}` === item.meta && candidate.name === item.label);
-      if (user) setForm({ mode: "edit", id: user.id });
+      if (user) openForm({ mode: "edit", id: user.id });
     },
   });
 
@@ -64,11 +80,39 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
   function saved(user: ManagedUser, created: boolean) {
     setUsers((current) => (created ? [...current, user] : current.map((item) => (item.id === user.id ? user : item))));
     setNotice(created ? `Created ${user.name}.` : `Saved ${user.name}.`);
-    setForm(null);
+    closeForm();
     // The header's acting-user switcher lists every User with their role: tell it to refetch.
     window.dispatchEvent(new Event(USERS_CHANGED_EVENT));
     // An Admin who gave themself another role is no longer allowed on this page: reload it, which shows that.
     if (user.id === actingUserId && user.role !== "ADMIN") router.refresh();
+  }
+
+  /** Replaces one User after a deactivation or reactivation, and tells the header's switcher. */
+  function replaced(user: ManagedUser, message: string) {
+    setUsers((current) => current.map((item) => (item.id === user.id ? user : item)));
+    setNotice(message);
+    closeForm();
+    window.dispatchEvent(new Event(USERS_CHANGED_EVENT));
+    // An Admin who deactivated themself is signed out of this page.
+    if (user.id === actingUserId) router.refresh();
+  }
+
+  async function reactivate(user: ManagedUser) {
+    setReactivating(user.id);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/users/${user.id}/reactivate`, { method: "POST" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setNotice(body.error ?? "Could not reactivate the User.");
+        return;
+      }
+      replaced({ ...user, ...(body.user as AdminUser) }, `Reactivated ${user.name} as ${roleName(user.role)}. Nothing they handed over comes back.`);
+    } catch {
+      setNotice("Could not reactivate the User.");
+    } finally {
+      setReactivating(null);
+    }
   }
 
   return (
@@ -111,16 +155,32 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
         ))}
       </section>
 
-      {form && (
+      {form && form.mode !== "deactivate" && (
         <UserForm
           // A new form state for each User opened (or a new one), so its fields start from that User.
-          key={form.mode === "new" ? "new" : form.id}
+          key={form.mode === "new" ? "new" : `edit-${form.id}`}
           user={editing}
           users={users}
-          isLastAdmin={editing?.role === "ADMIN" && adminCount === 1}
+          isLastAdmin={editing?.role === "ADMIN" && !editing.deactivatedAt && adminCount === 1}
           isYou={editing?.id === actingUserId}
-          onCancel={() => setForm(null)}
+          onCancel={() => closeForm()}
           onSaved={saved}
+        />
+      )}
+
+      {deactivating && (
+        <DeactivateDialog
+          key={`deactivate-${deactivating.id}`}
+          user={deactivating}
+          isLastAdmin={deactivating.role === "ADMIN" && adminCount === 1}
+          isYou={deactivating.id === actingUserId}
+          onCancel={() => closeForm()}
+          onDone={(saved, removed) =>
+            replaced(
+              { ...deactivating, ...saved },
+              `Deactivated ${deactivating.name}.${removed.length > 0 ? ` Removed from ${removed.join(", ")}.` : ""}`,
+            )
+          }
         />
       )}
 
@@ -142,7 +202,7 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
             />
           </label>
           <span className="us-grow" />
-          <button type="button" className="hc-btn primary" onClick={() => setForm({ mode: "new" })}>
+          <button type="button" className="hc-btn primary" onClick={() => openForm({ mode: "new" })}>
             New user
           </button>
         </div>
@@ -178,6 +238,7 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
                     <div className="name">
                       <b>{user.name}</b>
                       {user.id === actingUserId && <span className="us-you">you</span>}
+                      {user.deactivatedAt && <span className="us-you">{DEACTIVATED_MARK}</span>}
                     </div>
                   </td>
                   <td>{user.email}</td>
@@ -194,9 +255,18 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
                   </td>
                   <td className="muted">{day(user.createdAt)}</td>
                   <td className="us-actions">
-                    <button type="button" className="hc-btn" aria-label={`Edit ${user.name}`} onClick={() => setForm({ mode: "edit", id: user.id })}>
+                    <button type="button" className="hc-btn" aria-label={`Edit ${user.name}`} onClick={() => openForm({ mode: "edit", id: user.id })}>
                       Edit
                     </button>
+                    {user.deactivatedAt ? (
+                      <button type="button" className="hc-btn" aria-label={`Reactivate ${user.name}`} disabled={reactivating === user.id} onClick={() => reactivate(user)}>
+                        Reactivate
+                      </button>
+                    ) : (
+                      <button type="button" className="hc-btn" aria-label={`Deactivate ${user.name}`} onClick={() => openForm({ mode: "deactivate", id: user.id })}>
+                        Deactivate
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -220,6 +290,16 @@ export function UsersManager({ initialUsers, actingUserId }: { initialUsers: Man
   );
 }
 
+/** Scrolls a card into view and focuses its heading when it opens, so an Admin who opened it from a row far down the page sees it. */
+function useRevealOnOpen() {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return heading;
+}
+
 /** The create / edit form. Sends POST /api/users or PATCH /api/users/:id and hands the saved User back. */
 function UserForm({
   user,
@@ -237,6 +317,7 @@ function UserForm({
   onCancel: () => void;
   onSaved: (user: ManagedUser, created: boolean) => void;
 }) {
+  const headingRef = useRevealOnOpen();
   const [name, setName] = useState(user?.name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [role, setRole] = useState<UserRole | "">(user?.role ?? "");
@@ -279,7 +360,7 @@ function UserForm({
   return (
     <section className="hc-card" aria-labelledby="us-form-h">
       <div className="hc-card-h">
-        <h2 id="us-form-h">{user ? `Edit ${user.name}` : "New user"}</h2>
+        <h2 id="us-form-h" ref={headingRef} tabIndex={-1}>{user ? `Edit ${user.name}` : "New user"}</h2>
       </div>
       <form className="us-form" onSubmit={submit}>
         <div className="us-fields">
@@ -338,6 +419,139 @@ function UserForm({
           </button>
         </div>
       </form>
+    </section>
+  );
+}
+
+type HeldState = { held: UserHeld; reviewGroups: { id: string; name: string }[] } | "loading" | "failed";
+
+/**
+ * Deactivating a User (#365). It is never blocked by what they hold: this lists it (Systems, Controls, Boundaries, Comparisons, open
+ * Risks, Business Risk Owner scopes) with a link to the page that hands each kind over, says their Review Group seats go, and
+ * confirms. Handing over first is encouraged, not required; what is left becomes a "needs a new owner" task on Home.
+ */
+function DeactivateDialog({
+  user,
+  isLastAdmin,
+  isYou,
+  onCancel,
+  onDone,
+}: {
+  user: ManagedUser;
+  isLastAdmin: boolean;
+  isYou: boolean;
+  onCancel: () => void;
+  onDone: (user: AdminUser, removedReviewGroups: string[]) => void;
+}) {
+  const headingRef = useRevealOnOpen();
+  const [state, setState] = useState<HeldState>("loading");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/users/${user.id}/held`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("failed");
+        return response.json();
+      })
+      .then((body) => {
+        if (!cancelled) setState({ held: body.held as UserHeld, reviewGroups: body.reviewGroups });
+      })
+      .catch(() => {
+        if (!cancelled) setState("failed");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user.id]);
+
+  async function confirm() {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/users/${user.id}/deactivate`, { method: "POST" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(body.error ?? "Could not deactivate the User.");
+        return;
+      }
+      onDone(body.user as AdminUser, body.removedReviewGroups ?? []);
+    } catch {
+      setError("Could not deactivate the User.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="hc-card" role="dialog" aria-modal="false" aria-labelledby="us-deact-h">
+      <div className="hc-card-h">
+        <h2 id="us-deact-h" ref={headingRef} tabIndex={-1}>Deactivate {user.name}</h2>
+      </div>
+      <div className="us-form">
+        <p>
+          A deactivated User can&apos;t sign in or act, and is hidden from every picker. Their name stays in history, marked {DEACTIVATED_MARK}. An Admin can reactivate
+          them later with their {roleName(user.role)} role.
+        </p>
+        {isLastAdmin && <p className="us-error">This is the last active Admin. Make another User an Admin first.</p>}
+        {isYou && <p className="us-error">This is you: you will lose access once you deactivate yourself.</p>}
+        {state === "loading" && <p className="muted">Loading what {user.name} holds…</p>}
+        {state === "failed" && <p className="us-error">Could not load what this User holds. You can still deactivate.</p>}
+        {typeof state === "object" && (
+          <>
+            {state.held.length === 0 ? (
+              <p>{user.name} holds nothing that needs a new owner.</p>
+            ) : (
+              <div className="us-banner warn">
+                <div>
+                  <b>{user.name} still holds these. Handing them over first is optional; what is left becomes a &quot;needs a new owner&quot; task for Admins and Compliance Managers.</b>
+                  <ul>
+                    {state.held.map((group) => (
+                      <li key={group.key}>
+                        {group.label}: {group.items.length}{" "}
+                        <Link href={group.href} className="us-link">
+                          Hand over
+                        </Link>
+                        <ul>
+                          {group.items.slice(0, 5).map((item) => (
+                            <li key={item.id}>
+                              <Link href={item.href} className="us-link">
+                                {item.label}
+                              </Link>
+                            </li>
+                          ))}
+                          {group.items.length > 5 && <li className="muted">and {group.items.length - 5} more</li>}
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+            {state.reviewGroups.length > 0 && (
+              <p>
+                Removed from {state.reviewGroups.length === 1 ? "Review Group" : "Review Groups"}: {state.reviewGroups.map((group) => group.name).join(", ")}. Recommendations
+                already given stay.
+              </p>
+            )}
+          </>
+        )}
+        {error && (
+          <p className="us-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="us-formacts">
+          <button type="button" className="hc-btn primary" disabled={saving || isLastAdmin} onClick={confirm}>
+            {saving ? "Deactivating…" : "Deactivate"}
+          </button>
+          <button type="button" className="hc-btn" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </div>
     </section>
   );
 }

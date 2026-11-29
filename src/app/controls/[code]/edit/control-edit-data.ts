@@ -1,3 +1,4 @@
+import { ACTIVE_USER, userLabel } from "@/lib/active-user";
 import type { ControlApplicability, ImpactLevel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { frameworkLabel } from "@/lib/framework-label";
@@ -63,13 +64,13 @@ export async function loadControlEditView(code: string): Promise<ControlEditView
           minIntegrityImpactLevel: true,
           minAvailabilityImpactLevel: true,
           evidenceValidityMonths: true,
-          owner: { select: { id: true, name: true } },
+          owner: { select: { id: true, name: true, deactivatedAt: true } },
         },
       });
       if (!control) return null;
 
       const deploymentFacets = await tx.deploymentFacet.findMany({ select: { id: true, name: true } });
-      const users = await tx.user.findMany({ select: { id: true, name: true, role: true } });
+      const users = await tx.user.findMany({ where: ACTIVE_USER, select: { id: true, name: true, role: true } });
       const sensitivityLevels = await listSensitivityLevels(tx);
       const mappings = await tx.controlMapping.findMany({
         where: { controlId: control.id },
@@ -95,7 +96,7 @@ export async function loadControlEditView(code: string): Promise<ControlEditView
           minAvailabilityImpactLevel: control.minAvailabilityImpactLevel,
           evidenceValidityMonths: control.evidenceValidityMonths,
           ownerId: control.owner?.id ?? null,
-          ownerName: control.owner?.name ?? null,
+          ownerName: control.owner ? userLabel(control.owner) : null,
         },
         deploymentFacets: deploymentFacets.sort((a, b) => collator.compare(a.name, b.name)),
         owners: users

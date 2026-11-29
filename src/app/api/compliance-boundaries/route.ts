@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
+import { ACTIVE_USER } from "@/lib/active-user";
 import { prisma } from "@/lib/prisma";
 import { authenticate, authorize } from "@/lib/api-authz";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
       if (businessUnitId && !(await tx.businessUnit.findUnique({ where: { id: businessUnitId }, select: { id: true } }))) {
         return { error: "That Business Unit no longer exists. Reload and pick again.", status: 400 };
       }
-      if (boundaryOwnerId && !(await tx.user.findUnique({ where: { id: boundaryOwnerId }, select: { id: true } }))) {
+      if (boundaryOwnerId && !(await tx.user.findFirst({ where: { id: boundaryOwnerId, ...ACTIVE_USER }, select: { id: true } }))) {
         return { error: "That User no longer exists. Reload and pick again.", status: 400 };
       }
       const created = await tx.complianceBoundary.create({

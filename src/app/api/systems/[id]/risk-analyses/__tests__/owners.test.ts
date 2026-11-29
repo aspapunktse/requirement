@@ -213,4 +213,37 @@ describe("the Risk Facilitator in a Risk Analysis (#362)", { timeout: 30_000 }, 
     expect((await record(users.facilitatorOwner, facilitatorOwnedId, { ...BODY, newRisks: [NEW_RISK] })).status).toBe(403);
     expect(await snapshot(facilitatorOwnedId)).toEqual(before);
   });
+
+  it("lets a Risk keep its own deactivated owner, but not hand that User to another Risk or a new one (#365)", async () => {
+    const sid = await makeSystem("owner");
+    const kept = await makeRisk(sid, "deact-kept", { ownerId: users.assignee2 });
+    const other = await makeRisk(sid, "deact-other");
+    await prisma.user.update({ where: { id: users.assignee2 }, data: { deactivatedAt: new Date() } });
+    try {
+      // The bypass: the User owns `kept`, so they were accepted for `other` too.
+      const before = await snapshot(sid);
+      const toOther = await record(users.riskOwner, sid, {
+        ...BODY,
+        reviewedRiskIds: [kept.id, other.id],
+        riskOwners: [{ riskId: kept.id, ownerId: users.assignee2 }, { riskId: other.id, ownerId: users.assignee2 }],
+      });
+      expect(toOther.status).toBe(400);
+      const toNew = await record(users.riskOwner, sid, {
+        ...BODY,
+        reviewedRiskIds: [kept.id],
+        riskOwners: [{ riskId: kept.id, ownerId: users.assignee2 }],
+        newRisks: [{ ...NEW_RISK, ownerId: users.assignee2 }],
+      });
+      expect(toNew.status).toBe(400);
+      expect(await snapshot(sid)).toEqual(before);
+      expect(await ownerOf(other.id)).toBeNull();
+
+      // Re-sending its own owner is not an assignment.
+      const keeping = await record(users.riskOwner, sid, { ...BODY, reviewedRiskIds: [kept.id], riskOwners: [{ riskId: kept.id, ownerId: users.assignee2 }] });
+      expect(keeping.status).toBe(201);
+      expect(await ownerOf(kept.id)).toBe(users.assignee2);
+    } finally {
+      await prisma.user.update({ where: { id: users.assignee2 }, data: { deactivatedAt: null } });
+    }
+  });
 });

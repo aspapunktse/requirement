@@ -13,6 +13,7 @@ import { scopedSystemsWhere, getAssignedScope } from "@/lib/business-risk-owner"
 import { getActionableQueries } from "@/lib/assessment-queries";
 import { getOwnerTasks, mergeTaskRows } from "@/lib/owner-tasks";
 import { getControlOwnerTasks } from "@/lib/control-owner-tasks";
+import { getNeedsNewOwnerTasks } from "@/lib/needs-new-owner-tasks";
 import { getRiskOwnerTasks } from "@/lib/risk-owner-tasks";
 import { getRiskAnalysisTasks } from "@/lib/risk-analysis-tasks";
 import { getCheckUpTasks, MY_CHECK_UPS_HREF } from "@/lib/check-up-tasks";
@@ -167,6 +168,8 @@ export function taskAction(row: { kind: string; status: string }, role: UserRole
       return "Conduct";
     case "Control":
       return row.status === "Not started" ? "Start" : "Continue";
+    case "User":
+      return "Hand over";
     case "Audit":
       if (row.status === "Draft") return "Continue draft";
       if (row.status === "Ready to close") return "Close audit";
@@ -361,7 +364,7 @@ async function roleDraftView(user: { id: string; name: string; role: UserRole })
  * answered ones included, also gets the "Your Check-ups" tile.
  */
 export async function roleView(user: { id: string; name: string; role: UserRole }, now = new Date()): Promise<RoleView> {
-  const [view, owner, controlRows, riskOwnerRows, riskAnalysisRows, checkUps, inReviewRows, activity] = await Promise.all([
+  const [view, owner, controlRows, riskOwnerRows, riskAnalysisRows, checkUps, inReviewRows, activity, newOwnerRows] = await Promise.all([
     roleDraftView(user),
     getOwnerTasks(user),
     getControlOwnerTasks(user),
@@ -370,13 +373,14 @@ export async function roleView(user: { id: string; name: string; role: UserRole 
     getCheckUpTasks(user),
     ownedInReviewRows(user),
     loadRecentActivity(user, now),
+    getNeedsNewOwnerTasks(user),
   ]);
   const isSystemOwnerRole = user.role === "SYSTEM_OWNER";
   if (checkUps.total > 0) view.tiles = [...view.tiles, MY_CHECK_UPS_TILE];
 
   let stats = [...view.stats];
   let tasks = view.tasks ?? [];
-  if (isSystemOwnerRole || owner.ownedCount > 0 || controlRows.length > 0 || riskOwnerRows.length > 0 || riskAnalysisRows.length > 0 || checkUps.rows.length > 0) {
+  if (isSystemOwnerRole || owner.ownedCount > 0 || controlRows.length > 0 || riskOwnerRows.length > 0 || riskAnalysisRows.length > 0 || checkUps.rows.length > 0 || newOwnerRows.length > 0) {
     if (isSystemOwnerRole) {
       stats.push({ label: "Needing attention", value: owner.needingAttentionCount });
       stats.push({ label: "Open questions", value: owner.openQuestionCount });
@@ -391,7 +395,7 @@ export async function roleView(user: { id: string; name: string; role: UserRole 
         stats.push({ label: "Open questions", value: owner.openQuestionCount });
       }
     }
-    tasks = mergeTaskRows([...owner.rows, ...controlRows, ...riskOwnerRows, ...riskAnalysisRows, ...checkUps.rows], tasks);
+    tasks = mergeTaskRows([...owner.rows, ...controlRows, ...riskOwnerRows, ...riskAnalysisRows, ...checkUps.rows, ...newOwnerRows], tasks);
   }
   tasks = [...tasks, ...inReviewRows];
   stats = stats.map(decorateStat);

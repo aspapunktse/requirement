@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { ACTIVE_USER } from "@/lib/active-user";
 
 export const ACTING_USER_COOKIE = "acting-user-id";
 
@@ -22,7 +23,8 @@ export function isDevAuthStubEnabled() {
 
 export function resolveActingUser(userId: string | undefined) {
   if (!userId) return null;
-  return prisma.user.findUnique({ where: { id: userId } });
+  // A deactivated User resolves to nobody (#365): every API route refuses them with 401 and every page asks to pick a User.
+  return prisma.user.findFirst({ where: { id: userId, ...ACTIVE_USER } });
 }
 
 /**

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { userLabel } from "@/lib/active-user";
 import { frameworkLabel } from "@/lib/framework-label";
 
 type CatalogItem = { id: string; name: string; version?: string };
-type User = { id: string; name: string; email: string };
+type User = { id: string; name: string; email: string; deactivatedAt?: string | null };
 
 /**
  * Admin screen for assigning each BUSINESS_RISK_OWNER User their Business
@@ -22,7 +23,7 @@ export function BusinessRiskOwnerAssignments() {
 
   async function loadAll() {
     const [usersRes, businessUnitsRes, frameworksRes] = await Promise.all([
-      fetch("/api/users?role=BUSINESS_RISK_OWNER"),
+      fetch("/api/users?role=BUSINESS_RISK_OWNER&includeDeactivated=1"),
       fetch("/api/business-units"),
       fetch("/api/frameworks"),
     ]);
@@ -114,7 +115,7 @@ export function BusinessRiskOwnerAssignments() {
         return (
           <div key={user.id} className="rounded border border-rg-line p-3">
             <h3 className="text-sm font-semibold">
-              {user.name} <span className="font-normal text-rg-muted">({user.email})</span>
+              {userLabel(user)} <span className="font-normal text-rg-muted">({user.email})</span>
             </h3>
 
             <fieldset className="mt-2 flex flex-col gap-1">
@@ -124,6 +125,7 @@ export function BusinessRiskOwnerAssignments() {
                   <input
                     type="checkbox"
                     checked={assignedBU.has(bu.id)}
+                    disabled={!!user.deactivatedAt && !assignedBU.has(bu.id)}
                     onChange={() => toggleBusinessUnit(user.id, bu.id, assignedBU.has(bu.id))}
                   />
                   {bu.name}
@@ -138,6 +140,7 @@ export function BusinessRiskOwnerAssignments() {
                   <input
                     type="checkbox"
                     checked={assignedFW.has(framework.id)}
+                    disabled={!!user.deactivatedAt && !assignedFW.has(framework.id)}
                     onChange={() => toggleFramework(user.id, framework.id, assignedFW.has(framework.id))}
                   />
                   {frameworkLabel(framework)}

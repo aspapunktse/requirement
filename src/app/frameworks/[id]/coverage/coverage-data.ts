@@ -1,3 +1,4 @@
+import { ACTIVE_USER, userLabel } from "@/lib/active-user";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { roleLabel } from "@/app/home/role-label";
@@ -41,7 +42,7 @@ export async function loadCoverageView(
           strictComplianceRequired: true,
           reviewGroup: { select: { name: true } },
           ownerId: true,
-          owner: { select: { id: true, name: true } },
+          owner: { select: { id: true, name: true, deactivatedAt: true } },
           mappingsSignedOffAt: true,
           mappingsSignedOffDigest: true,
           mappingsSignedOffBy: { select: { name: true } },
@@ -132,7 +133,7 @@ export async function loadCoverageView(
       }
       const firstRound = [...mappedControls.values()].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
       const owners = canAssignOwner
-        ? (await tx.user.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, role: true } }))
+        ? (await tx.user.findMany({ where: ACTIVE_USER, orderBy: { name: "asc" }, select: { id: true, name: true, role: true } }))
             .filter((candidate) => canBeControlOwner(candidate))
             .map(({ id, name }) => ({ id, name }))
         : [];
@@ -151,7 +152,7 @@ export async function loadCoverageView(
           isBase: framework.isBase,
           strict: framework.strictComplianceRequired,
           reviewGroup: framework.reviewGroup?.name ?? null,
-          owner: framework.owner,
+          owner: framework.owner && { id: framework.owner.id, name: userLabel(framework.owner) },
           systems,
         },
         canAssignOwner,

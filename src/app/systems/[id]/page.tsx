@@ -1,3 +1,4 @@
+import { ACTIVE_USER } from "@/lib/active-user";
 import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
 import { canWriteSystems } from "@/lib/system-visibility";
@@ -89,7 +90,7 @@ export default async function SystemDetailPage({ params }: PageProps<"/systems/[
   const canAssignOwner = canAssignRiskOwner(user, system);
   const canRecordAnalysis = canRecordRiskAnalysis(user, system);
   // Recording a Risk Analysis is a subset of assigning owners, so `riskOwners` serves its participants too.
-  const riskOwners = canAssignOwner || canRecordAnalysis ? await prisma.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
+  const riskOwners = canAssignOwner || canRecordAnalysis ? await prisma.user.findMany({ where: ACTIVE_USER, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
   const canChangeClassification = canChangeSystemClassification(user, system);
   // The Compliance Boundaries the System is in (#418), read-only on its Profile.
   const boundaries = await prisma.$transaction((tx) => listBoundariesOfSystem(system.id, tx), READ_SNAPSHOT);

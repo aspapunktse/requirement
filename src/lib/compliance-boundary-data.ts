@@ -1,3 +1,4 @@
+import { ACTIVE_USER, userLabel } from "@/lib/active-user";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
@@ -17,7 +18,7 @@ const LIST_SELECT = {
   name: true,
   description: true,
   businessUnit: { select: { id: true, name: true } },
-  boundaryOwner: { select: { id: true, name: true } },
+  boundaryOwner: { select: { id: true, name: true, deactivatedAt: true } },
   frameworks: { select: { framework: { select: { id: true, name: true, version: true } } }, orderBy: FRAMEWORK_ORDER },
   _count: { select: { systems: true } },
   retiredAt: true,
@@ -28,7 +29,7 @@ const DETAIL_SELECT = {
   name: true,
   description: true,
   businessUnit: { select: { id: true, name: true } },
-  boundaryOwner: { select: { id: true, name: true } },
+  boundaryOwner: { select: { id: true, name: true, deactivatedAt: true } },
   frameworks: { select: { framework: { select: { id: true, name: true, version: true } } }, orderBy: FRAMEWORK_ORDER },
   systems: {
     select: {
@@ -56,7 +57,7 @@ export async function listBoundaries(db: Db = prisma, { includeRetired = false }
       name: row.name,
       description: row.description,
       businessUnit: row.businessUnit,
-      boundaryOwner: row.boundaryOwner,
+      boundaryOwner: row.boundaryOwner && { id: row.boundaryOwner.id, name: userLabel(row.boundaryOwner) },
       frameworks: row.frameworks.map((entry) => entry.framework),
       systemCount: row._count.systems,
       retiredAt: row.retiredAt?.toISOString() ?? null,
@@ -84,7 +85,7 @@ export async function getBoundary(id: string, db: Db = prisma): Promise<Boundary
     name: row.name,
     description: row.description,
     businessUnit: row.businessUnit,
-    boundaryOwner: row.boundaryOwner,
+    boundaryOwner: row.boundaryOwner && { id: row.boundaryOwner.id, name: userLabel(row.boundaryOwner) },
     frameworks: row.frameworks.map((entry) => entry.framework),
     members,
     retirement: row.retiredAt ? { retiredAt: row.retiredAt.toISOString(), retiredByName: row.retiredBy?.name ?? null, comment: row.retirementComment ?? "" } : null,
@@ -125,7 +126,7 @@ export async function loadBoundaryChoices(db: Db = prisma) {
   const [frameworks, businessUnits, users] = await Promise.all([
     db.framework.findMany({ where: { status: "PUBLISHED" }, select: { id: true, name: true, version: true }, orderBy: [{ name: "asc" }, { version: "asc" }] }),
     db.businessUnit.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    db.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.user.findMany({ where: ACTIVE_USER, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   return { frameworks, businessUnits, users };
 }
@@ -211,14 +212,14 @@ export async function listBoundariesOfSystem(systemId: string, db: Db = prisma) 
     select: {
       id: true,
       name: true,
-      boundaryOwner: { select: { name: true } },
+      boundaryOwner: { select: { name: true, deactivatedAt: true } },
       frameworks: { select: { framework: { select: { id: true, name: true, version: true } } }, orderBy: FRAMEWORK_ORDER },
       retiredAt: true,
     },
   });
   // A retired Boundary stays listed, marked Retired, so the System's history shows (#424); it brings no Framework into scope.
   return rows
-    .map((row) => ({ id: row.id, name: row.name, ownerName: row.boundaryOwner?.name ?? null, frameworks: row.frameworks.map((entry) => entry.framework), retired: row.retiredAt !== null }))
+    .map((row) => ({ id: row.id, name: row.name, ownerName: row.boundaryOwner ? userLabel(row.boundaryOwner) : null, frameworks: row.frameworks.map((entry) => entry.framework), retired: row.retiredAt !== null }))
     .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
 }
 export type SystemBoundaryRow = Awaited<ReturnType<typeof listBoundariesOfSystem>>[number];

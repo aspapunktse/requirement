@@ -1,3 +1,4 @@
+import { ACTIVE_USER, DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logChangeEvent } from "@/lib/change-events";
@@ -63,8 +64,11 @@ export async function changeBusinessSystemOwner(
       if (businessSystemOwnerId === null) {
         if (!BSO_MAY_BE_CLEARED && system.businessSystemOwner) throw new Abort({ ok: false, status: 400, error: BSO_CLEAR_REFUSAL });
       } else {
-        next = await tx.user.findUnique({ where: { id: businessSystemOwnerId }, select: { id: true, name: true } });
-        if (!next) throw new Abort({ ok: false, status: 400, error: BSO_UNKNOWN_USER_REFUSAL });
+        const candidate = await tx.user.findUnique({ where: { id: businessSystemOwnerId }, select: { id: true, name: true, deactivatedAt: true } });
+        if (!candidate) throw new Abort({ ok: false, status: 400, error: BSO_UNKNOWN_USER_REFUSAL });
+        // Keeping the current Business System Owner is not an assignment (#365).
+        if (candidate.deactivatedAt && candidate.id !== system.businessSystemOwner?.id) throw new Abort({ ok: false, status: 400, error: DEACTIVATED_ASSIGNEE_ERROR });
+        next = { id: candidate.id, name: candidate.name };
         if (next.id === system.ownerId) throw new Abort({ ok: false, status: 400, error: BSO_IS_OWNER_REFUSAL });
       }
 
@@ -98,6 +102,7 @@ export async function changeBusinessSystemOwner(
 /** Every User who may be picked as a Business System Owner: any User, whatever the role. */
 export function listBusinessSystemOwnerCandidates() {
   return prisma.user.findMany({
+    where: ACTIVE_USER,
     select: { id: true, name: true, email: true, role: true },
     orderBy: { name: "asc" },
   });

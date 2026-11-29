@@ -1,3 +1,4 @@
+import { userLabel } from "@/lib/active-user";
 import type { EvaluationStage, EvaluationTrack, Prisma, RecommendationKind, UserRole } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -410,7 +411,7 @@ export async function loadChangeReviewView(viewer: Actor, systemId: string): Pro
       if (!system) return null;
       const groups = new Set(groupIds);
       const people = new Map(
-        (await tx.user.findMany({ where: { id: { in: open.participants.flatMap((p) => (p.recommendation ? [p.recommendation.givenById] : [])) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]),
+        (await tx.user.findMany({ where: { id: { in: open.participants.flatMap((p) => (p.recommendation ? [p.recommendation.givenById] : [])) } }, select: { id: true, name: true, deactivatedAt: true } })).map((u) => [u.id, userLabel(u)]),
       );
       return {
         id: open.review.id,

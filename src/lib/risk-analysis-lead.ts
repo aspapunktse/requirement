@@ -1,3 +1,4 @@
+import { ACTIVE_USER, DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
 import type { Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logChangeEvent } from "@/lib/change-events";
@@ -64,8 +65,9 @@ export async function changeRiskAnalysisLead(actor: { id: string; role: UserRole
 
       let next: { id: string; name: string } | null = null;
       if (leadId !== null) {
-        const candidate = await tx.user.findUnique({ where: { id: leadId }, select: { id: true, name: true, role: true } });
+        const candidate = await tx.user.findUnique({ where: { id: leadId }, select: { id: true, name: true, role: true, deactivatedAt: true } });
         if (!candidate || !isEligibleAsRiskAnalysisLead(candidate, system)) throw new Abort({ ok: false, status: 400, error: RISK_ANALYSIS_LEAD_INELIGIBLE });
+        if (candidate.deactivatedAt && candidate.id !== system.riskAnalysisLead?.id) throw new Abort({ ok: false, status: 400, error: DEACTIVATED_ASSIGNEE_ERROR });
         next = { id: candidate.id, name: candidate.name };
       }
       const current = system.riskAnalysisLead;
@@ -94,7 +96,7 @@ export async function changeRiskAnalysisLead(actor: { id: string; role: UserRole
 /** Every User who may be picked as a lead on a System: the eligible roles, minus the System's owner. */
 export function listRiskAnalysisLeadCandidates(system: { ownerId: string }, db: Pick<Prisma.TransactionClient, "user"> = prisma) {
   return db.user.findMany({
-    where: { role: { in: ROLES_ELIGIBLE_AS_RISK_ANALYSIS_LEAD }, id: { not: system.ownerId } },
+    where: { role: { in: ROLES_ELIGIBLE_AS_RISK_ANALYSIS_LEAD }, id: { not: system.ownerId }, ...ACTIVE_USER },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
