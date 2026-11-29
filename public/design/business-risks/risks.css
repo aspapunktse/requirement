@@ -1,0 +1,20 @@
+/* Parts the three Business Risk Owner proposals share. */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.toolbar label { display: grid; gap: 3px; font-size: .78rem; font-weight: 650; color: var(--muted); }
+.pct { font-variant-numeric: tabular-nums; font-weight: 740; }
+.meter { height: 8px; border-radius: 99px; background: var(--line-soft); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 99px; background: var(--ok); }
+.meter i.mid { background: var(--gold); } .meter i.low { background: var(--bad); }
+.sys { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-decoration: none; color: inherit; font-size: .86rem; }
+.sys:hover { border-color: var(--accent); }
+.sys small, .rk small { color: var(--muted); font-size: .78rem; }
+.sysgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.rk { list-style: none; display: grid; gap: 4px; padding: 12px 18px; border-top: 1px solid var(--line-soft); }
+.rk b { font-weight: 650; }
+.rk .t { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.rks { list-style: none; margin: 0; padding: 0; }
+.ro { font-size: .78rem; color: var(--muted); }
+.gate { padding: 40px 18px; }
+.hero > div { min-width: 0; }
+.hero .chip { white-space: normal; }
+@media (max-width: 760px) { .hero { grid-template-columns: minmax(0, 1fr); } }

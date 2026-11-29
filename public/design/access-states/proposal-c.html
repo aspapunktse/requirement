@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Access states, proposal C</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="access.css">
+<style>
+/* Proposal C: role-aware help. The page answers "what do I do now?" for the acting role: who to ask (by name), a message to copy, the Help guide
+   for the task, and what that role can do instead. Small improvement (not in the app): a prefilled request to copy; nothing is sent. */
+.help { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; align-items: start; max-width: 1000px; margin: 0 auto; width: 100%; }
+@media (max-width: 760px) { .help { grid-template-columns: 1fr; } }
+.help .card-b { display: grid; gap: 14px; } .help h1 { font-size: 1.5rem; } .help h2 { font-size: 1rem; }
+.person { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
+.person .av { width: 36px; height: 36px; }
+.person small { display: block; color: var(--muted); }
+.msg { border: 1px dashed var(--line); border-radius: 12px; padding: 12px; background: var(--surface); font-size: .88rem; white-space: pre-wrap; }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.guide { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; color: var(--ink); background: var(--surface); }
+.guide:hover { border-color: var(--accent); } .guide small { display: block; color: var(--muted); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app">
+  <div id="sw"></div>
+  <div class="help" id="help" aria-live="polite"></div>
+</main>
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script>
+  Appbar.mount({ current: 'help', proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] } });
+  const $ = (id) => document.getElementById(id), e = Kit.esc, A = Access;
+  let message = '';
+  function render(ex) {
+    const v = A.viewer(ex), r = v.role, h = $('help');
+    const asker = ex.state === 'closed' ? (ex.reopen ? A.label(ex.reopen) : null) : ex.state === 'nouser' ? null : A.askRole(ex);
+    const t = { role: [`${e(ex.title)} is ${A.allowed(ex).length === 1 ? 'work for one role' : 'for a few roles'}`, `As ${e(r.label)} you can&rsquo;t ${e(ex.does)}. That is on purpose, not a fault with your account.`],
+      nouser: ['Choose who you are acting as', 'Nobody is acting yet, so there is nothing to show. Choosing a user opens the page with the right view for their role.'],
+      missing: [`We can&rsquo;t find that ${e(ex.thing)}`, ex.ambiguous ? 'Either it does not exist or it was not sent to you. For privacy the page does not say which.' : 'It was probably deleted, or the link is old.'],
+      closed: [`${e(ex.title)} is closed`, `${e(ex.closedBy)}, so it is read-only now. ${ex.reopen ? 'It can be reopened.' : 'That is final.'}`] }[ex.state];
+    const pv = v.preview ? `<p class="muted" style="font-size:.8rem">Shown as ${e(r.person)} (${r.label}).</p>` : '';
+    message = asker ? `Hi ${asker.person.split(' ')[0]}, I'm ${r.person} (${r.label}). I need to ${ex.does}${ex.state === 'closed' ? ' for Payroll, which is closed' : ''}. Could you help, or do it for me? Page: ${ex.path}` : '';
+    const who = ex.state === 'nouser'
+      ? `<h2>Which user fits?</h2><div class="who links">${Appbar.ROLES.map((x) => `<a href="#" data-k="${x.key}">${e(x.person)}, ${x.label}</a>`).join('')}</div>`
+      : asker ? `<h2>${ex.state === 'closed' ? 'Who can reopen it' : 'Who can do this'}</h2><div class="person">${A.avatar(asker)}<span><b>${e(asker.person)}</b><small>${asker.label}</small></span></div><div class="msg" id="msg">${e(message)}</div><div><button class="btn primary" type="button" id="copy">Copy message</button></div>`
+        : '<h2>Who can reopen it</h2><p>Nobody. A rejected System stays closed.</p>';
+    h.innerHTML = `<article class="card"><div class="card-b"><p class="eyebrow">${e(ex.path)}</p><h1>${t[0]}</h1><p class="muted">${t[1]}</p>${pv}${who}<p class="today"><b>Today the page says only:</b> ${e(ex.line)}</p></div></article>
+      <aside class="card"><div class="card-b"><h2>Meanwhile, ${e(r.label)} can</h2><ul class="steps">${A.navFor(r.key).filter((n) => n !== 'Home').slice(0, 4).map((n) => `<li>Open <b>${n}</b></li>`).join('')}</ul>
+      <a class="guide" href="#" data-t="Opens the Help guide"><span><b>Guide: ${e(ex.help[0])}</b><small>How this works, step by step</small></span></a>
+      <a class="btn" href="#" data-t="Opens Home">Back to Home</a></div></aside>`;
+  }
+  $('help').addEventListener('click', (ev) => {
+    const u = ev.target.closest('[data-k]'), t = ev.target.closest('[data-t]');
+    if (ev.target.id === 'copy') { navigator.clipboard && navigator.clipboard.writeText(message).catch(() => {}); Kit.toast('Message copied. Nothing was sent.'); }
+    else if (u) { ev.preventDefault(); Appbar.setRole(u.dataset.k); Kit.toast('Acting as ' + Appbar.role().person); }
+    else if (t) { ev.preventDefault(); Kit.toast(t.dataset.t); }
+  });
+  A.switcher($('sw'), render);
+</script>
+</body>
+</html>

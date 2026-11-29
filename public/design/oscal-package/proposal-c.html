@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>OSCAL Package review, proposal C</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<style>
+/* Proposal C: written for someone who does not read OSCAL. A "before you download" checklist of what the package holds and what to look at,
+   then the Controls grouped by who does the work, with the identifiers hidden until "Show identifiers" is on.
+   Small improvement: the review notes are computed from the package (nothing is stored). Print: identifiers follow the toggle. */
+.checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; padding: 14px 18px 18px; }
+.check { border: 1px solid var(--line-soft); border-radius: 12px; padding: 10px 12px; background: var(--raised); }
+.check b { display: block; } .check p { color: var(--muted); font-size: .82rem; margin-top: 2px; }
+.notes { list-style: none; margin: 0; padding: 0 18px 16px; display: grid; gap: 6px; }
+.notes li { display: flex; gap: 8px; align-items: baseline; font-size: .88rem; }
+.toggle { display: inline-flex; gap: 8px; align-items: center; font-size: .86rem; cursor: pointer; }
+.toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
+.who { border-top: 1px solid var(--line-soft); }
+.ctl { padding: 12px 18px; border-top: 1px solid var(--line-soft); display: grid; gap: 4px; }
+.ctl-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .ctl-h b { margin-right: auto; }
+.faint { color: var(--faint); font-size: .8rem; } .ids { display: none; } body.ids-on .ids { display: block; }
+code { font-family: var(--mono); font-size: .76rem; color: var(--muted); overflow-wrap: anywhere; }
+@media print {
+  #appbar, .actions, .toggle, .kbd { display: none !important; }
+  body { background: #fff; } .app { max-width: none; padding: 0; gap: 12px; }
+  .card, .hero { box-shadow: none; } .hero { background: none; } .hero::before { display: none; } .ctl { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow" id="eyebrow"></p>
+      <h1 id="pageH">OSCAL Package review</h1>
+      <p class="lede" id="lede"></p>
+      <div class="actions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center">
+        <a class="btn primary" href="#" id="dl">Download this OSCAL Package</a>
+        <button class="btn" type="button" onclick="window.print()">Print / Save as PDF</button>
+        <label class="toggle"><input type="checkbox" id="ids"> Show identifiers</label>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="chkH">
+    <div class="card-h"><h2 id="chkH">What is in the package</h2><p>Same package as the download, generated <span id="gen"></span></p></div>
+    <div class="checks" id="checks"></div>
+  </section>
+  <section class="card" aria-labelledby="noteH">
+    <div class="card-h"><h2 id="noteH">Worth a look before you hand it over</h2><p>Computed from the package, never stored</p></div>
+    <ul class="notes" id="notes" style="margin-top:10px"></ul>
+  </section>
+  <div id="groups" style="display:grid;gap:18px"></div>
+</main>
+<script src="data.js"></script>
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script>
+  Appbar.mount({ current: 'systems', proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] } });
+  const D = window.OSCAL, $ = (id) => document.getElementById(id), e = Kit.esc, role = () => Appbar.role().label;
+  $('eyebrow').textContent = D.system + ' · ' + D.state + ' · version ' + D.version;
+  $('gen').textContent = D.generatedAt.slice(0, 10);
+  const lede = () => $('lede').textContent = role() === 'Internal Auditor' ? 'Read it the way you would test it: each Control, who claims to do the work, what you found, and what is still open.' : 'See what an auditor will receive: each Control, who does the work, and what is still open. Then download or print it.';
+  lede(); addEventListener('appbar:role', lede);
+  $('dl').onclick = (ev) => { ev.preventDefault(); Kit.toast('Downloads oscal-package.json'); };
+  $('ids').onchange = (ev) => document.body.classList.toggle('ids-on', ev.target.checked);
+  $('checks').innerHTML = [['System Security Plan', D.rows.length + ' Controls implemented', true], ['Component Definitions', 'Provider and Organization inheritance', true],
+    ['Assessment Plan and Results', D.audit ? 'From the closed ' + D.audit.title + ', ' + D.audit.closed : 'No closed Internal Audit', !!D.audit], ['Plan of Action and Milestones', D.poam.length + ' open or accepted Risks', D.poam.length > 0]]
+    .map(([t, s, ok]) => `<div class="check"><span class="chip ${ok ? 'success' : 'plain'}">${ok ? 'Included' : 'Not included'}</span><b style="margin-top:6px">${t}</b><p>${e(s)}</p></div>`).join('');
+  const notMet = D.rows.filter((r) => r.status === 'Not met'), bare = D.rows.filter((r) => !r.entries.length), nc = D.findings.filter((f) => f.kind === 'Non-conformity');
+  $('notes').innerHTML = [[notMet.length, 'Not met: ' + notMet.map((r) => r.code).join(', '), 'danger'], [bare.length, 'No component entry, so nobody is named as doing the work: ' + bare.map((r) => r.code).join(', '), 'warn'],
+    [nc.length, 'Non-conformity in the Assessment Results: ' + nc.map((f) => f.code).join(', ') + ', also in the POA&M', 'warn'], [D.rows.filter((r) => r.overrides).length, 'Own status overrides an inherited one: ' + D.rows.filter((r) => r.overrides).map((r) => r.code).join(', '), 'done']]
+    .filter((n) => n[0]).map(([, t, c]) => `<li><span class="chip ${c}">Note</span><span>${e(t)}</span></li>`).join('');
+  const label = { System: 'Done by the System itself', Organization: 'Provided by the Organization', Provider: 'Provided by a Provider (Nordic Cloud)' };
+  $('groups').innerHTML = Object.keys(label).map((w) => { const rows = D.rows.filter((r) => r.source === w); if (!rows.length) return '';
+    return `<section class="card" aria-labelledby="g-${w}"><div class="card-h"><h2 id="g-${w}">${label[w]}</h2><p>${rows.length} Control${rows.length === 1 ? '' : 's'}</p></div><div class="card-b" style="padding-inline:0;padding-bottom:0">` + rows.map((r) => {
+      const f = D.findings.find((x) => x.code === r.code);
+      return `<div class="ctl"><div class="ctl-h"><b>${e(r.code)} ${e(r.title)}</b>${f ? `<span class="chip ${D.chip(f.kind)}">${f.kind}</span>` : ''}<span class="chip ${D.chip(r.status)}">${r.status}</span></div>
+        ${r.entries.map((x) => `<p>${e(x.note)} <span class="faint">${e(x.comp)}</span></p>`).join('') || '<p class="faint">No component entry.</p>'}${f ? `<p class="faint">Auditor: ${e(f.text)}</p>` : ''}
+        <div class="ids"><code>Requirement ${r.uuid}</code>${r.entries.filter((x) => x.risk).map((x) => `<br><code>Risk ${x.risk}</code>`).join('')}</div></div>`; }).join('') + '</div></section>'; }).join('');
+</script>
+</body>
+</html>

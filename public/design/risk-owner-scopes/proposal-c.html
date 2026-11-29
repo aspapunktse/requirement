@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Risk Owner Coverage</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="risk-owner-scopes.css">
+<style>
+/* Proposal C: assign from the other side. Instead of starting from a person, start from what needs an owner: every Business Unit
+   and every Framework, with the Business Risk Owners who hold it and the Systems it brings in. A hero ring and a "Not seen by any
+   owner" list show the gaps (Systems no active owner can see); the same assignments as today, read as coverage.
+   New: the coverage ring and the gap list. Toggling a person on a row is the same assign / unassign. */
+.tabsc { display: flex; gap: 2px; padding: 10px 12px 0; border-bottom: 1px solid var(--line-soft); } 
+.rowx { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(0, 1.6fr) minmax(0, 1fr); gap: 8px 18px; padding: 14px 18px; border-top: 1px solid var(--line-soft); align-items: start; } .rowx:first-of-type { border-top: 0; }
+.rowx h3 { font-size: .98rem; } .rowx small { color: var(--faint); display: block; }
+@media (max-width: 760px) { .rowx { grid-template-columns: 1fr; } }
+.gaps { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 18px 18px; } .gaps span { border: 1px solid var(--gold); background: var(--gold-soft); border-radius: 10px; padding: 3px 10px; font-size: .84rem; } .gaps span small { color: var(--gold-ink); }
+.sysl { font-size: .8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="page"></main>
+<script src="../shared/appbar.js"></script>
+<script src="../shared/kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { esc, owners, units, frameworks, SYS } = RO;
+const S = { tab: 'bus', hideGaps: false };
+const $ = (s) => document.querySelector(s);
+function row(v, axis) {
+  const systems = axis === 'bus' ? RO.unitSystems(v) : RO.fwSystems(v), hold = owners.filter((o) => o[axis].includes(v)), base = v === RO.BASE;
+  const pills = owners.map((o) => { const on = o[axis].includes(v); return `<button class="tog" data-o="${o.id}" data-a="${axis}" data-v="${esc(v)}" aria-pressed="${on}" ${o.deactivated && !on ? 'disabled title="Deactivated: can\'t be given more"' : ''}>${esc(o.name)}${o.deactivated ? ' (deactivated)' : ''}</button>`; }).join('');
+  return `<div class="rowx"><div><h3>${esc(v)}${base ? ' <span class="facet">base</span>' : ''}</h3><small>${RO.plural(systems.length, 'System')}${base ? ' (all of them)' : ''}</small>
+    ${hold.length ? '' : '<span class="chip warn" style="margin-top:4px">No Business Risk Owner</span>'}</div><div role="group" aria-label="Business Risk Owners for ${esc(v)}">${pills}</div>
+    <div class="sysl">${systems.slice(0, 6).map((s) => esc(s.name)).join(', ') || 'No System declares it'}${systems.length > 6 ? ` and ${systems.length - 6} more` : ''}</div></div>`;
+}
+function render() {
+  if (Appbar.roleKey() !== 'ADMIN') { $('#page').innerHTML = RO.gate(); return; }
+  const gaps = RO.uncovered(), cov = SYS.length - gaps.length, list = S.tab === 'bus' ? units : frameworks, bare = (a, l) => l.filter((v) => !owners.some((o) => o[a].includes(v))).length;
+  const tab = (k, l, c) => `<button role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l} <span class="n">${c}</span></button>`;
+  $('#page').innerHTML = `<section class="hero" aria-labelledby="t"><div><span class="eyebrow">Admin / Business Risk Owners</span><h1 id="t">Who covers what</h1>
+    <p class="lede">Pick the Business Risk Owners for each Business Unit and each Framework. A Business Risk Owner sees Risks and compliance for the Systems that match any unit or Framework they hold; the gaps below are Systems nobody sees.</p></div>
+    <div class="move">${Kit.ring([[cov / SYS.length, 'var(--ok)'], [gaps.length / SYS.length, 'var(--gold)']], 84, 10, cov + '/' + SYS.length, 'covered')}<ul><li><i style="background:var(--ok)"></i><b>${cov}</b> Systems an active owner sees</li><li><i style="background:var(--gold)"></i><b>${gaps.length}</b> not seen by any owner</li></ul></div></section>
+  <section class="card"><div class="tabs" role="tablist">${tab('bus', 'Business Units', units.length)}${tab('fws', 'Frameworks', frameworks.length)}<span style="flex:1"></span></div>
+    <div role="tabpanel">${list.map((v) => row(v, S.tab)).join('')}</div>
+    <div class="lane-h"><i style="background:${bare(S.tab, list) ? 'var(--gold)' : 'var(--ok)'}"></i>${bare(S.tab, list) ? RO.plural(bare(S.tab, list), list === units ? 'Business Unit' : 'Framework') + ' without an owner' : 'Every ' + (list === units ? 'Business Unit' : 'Framework') + ' has an owner'}</div></section>
+  <section class="card" aria-labelledby="gh"><div class="card-h"><h2 id="gh">Not seen by any active owner</h2><p>${gaps.length ? 'Giving one of these Systems\' units or Frameworks to an owner closes the gap' : ''}</p></div>
+    ${gaps.length ? `<div class="gaps">${gaps.map((s) => `<span>${esc(s.name)} <small>${esc(s.bus.join(', '))} · ${esc(s.fws.join(', ') || 'base only')}</small></span>`).join('')}</div>` : `<div class="done-state">${Kit.CHECK}<h3>Every System is covered.</h3><p>At least one active Business Risk Owner sees each System.</p></div>`}</section>`;
+}
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-tab],[data-o]'); if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; render(); return; }
+  const o = owners.find((x) => x.id === t.dataset.o), r = RO.toggle(o, t.dataset.a, t.dataset.v); Kit.toast(`${o.name}: ${t.dataset.v} ${r}`); render();
+  const n = document.querySelector(`[data-o="${o.id}"][data-a="${t.dataset.a}"][data-v="${CSS.escape(t.dataset.v)}"]`); if (n) n.focus(); });
+addEventListener('appbar:role', render);
+Appbar.mount({ current: 'admin', proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+  items: () => units.map((u) => ({ group: 'Business Units', label: u, icon: 'admin', run: () => { S.tab = 'bus'; render(); } })).concat(frameworks.map((f) => ({ group: 'Frameworks', label: f, icon: 'framework', run: () => { S.tab = 'fws'; render(); } }))) });
+render();
+</script>
+</body>
+</html>

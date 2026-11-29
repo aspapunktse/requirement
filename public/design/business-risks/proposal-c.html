@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>My Business Risks</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="risks.css">
+<style>
+/* Proposal C: risk first. A Business Risk Owner is asked about Risks, so the page opens on a severity-by-likelihood map of the open Risks;
+   pressing a square lists them. Scope (Business Unit, Framework) is a side panel, and Systems and Compliance are tabs beside the Risks.
+   (New: the map of open Risks. Everything else is the data the page shows today.) */
+.cols { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+.scope { display: grid; gap: 2px; }
+.scope h3 { font-size: .74rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 12px 0 4px; }
+.scope button { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 10px; font-size: .88rem; }
+.scope button:hover { background: var(--raised); } .scope button[aria-pressed="true"] { background: var(--accent-soft); font-weight: 700; }
+.scope button:focus-visible { outline: 2px solid var(--accent); }
+.map { display: grid; grid-template-columns: auto repeat(3, minmax(60px, 1fr)); gap: 6px; align-items: stretch; font-size: .78rem; color: var(--muted); }
+.map button { all: unset; cursor: pointer; display: grid; place-items: center; min-height: 48px; border-radius: 10px; font-weight: 760; font-size: 1.1rem; color: var(--ink); border: 1px solid var(--line-soft); background: var(--raised); }
+.map button.h1 { background: var(--gold-soft); } .map button.h2 { background: var(--bad-soft); color: var(--bad); }
+.map button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.map button:focus-visible { outline: 2px solid var(--accent); }
+.map .ax { align-self: center; } .map .col { text-align: center; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="root"></main>
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script>
+  if (!/role=/.test(location.hash)) history.replaceState(null, '', '#role=BUSINESS_RISK_OWNER'); // this page is for the Business Risk Owner
+  Appbar.mount({ current: 'risks', proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] } });
+  const root = document.getElementById('root'), esc = Kit.esc, B = BRO, SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'], LIK = ['LOW', 'MEDIUM', 'HIGH'];
+  let bu = '', fw = '', src = '', tab = 'risks', cellSel = null;
+  function draw() {
+    if (!B.allowed(Appbar.roleKey())) { root.innerHTML = `<section class="card gate"><div class="done-state"><h3>Only Business Risk Owners and Admins can view this dashboard</h3><p>Switch the acting user in the header to Lena Holm (Business Risk Owner).</p></div></section>`; return; }
+    const v = B.view(bu, fw), open = v.risks.filter((r) => r.status === 'OPEN');
+    const rs = v.risks.filter((r) => (!src || r.source === src) && (!cellSel || (r.status === 'OPEN' && r.sev === cellSel[0] && r.lik === cellSel[1])));
+    const opt = (items, cur, key) => `<button type="button" data-${key}="" aria-pressed="${cur === ''}">All assigned</button>` + items.map((i) => `<button type="button" data-${key}="${i.id}" aria-pressed="${cur === i.id}"><span>${esc(i.version ? B.fwLabel(i) : i.name)}</span></button>`).join('');
+    const tabs = [['risks', 'Risks', rs.length], ['systems', 'Systems', v.systems.length], ['compliance', 'Compliance', v.byFramework.length]];
+    root.innerHTML = `<section class="hero"><div><p class="eyebrow">Business Risk Owner</p><h1>My Business Risks</h1><p class="lede">${open.length} open Risk${open.length === 1 ? '' : 's'} across ${v.systems.length} Systems in your Business Units. Read-only.</p></div>
+      <div class="move">${Kit.ring([[(v.total.pct || 0) / 100, 'var(--ok)']], 64, 8, B.fmt(v.total.pct), 'met')}<ul><li>${esc(B.fwLabel(v.fw))}</li><li><b>${v.total.met}</b>/${v.total.applicable} Requirements</li></ul></div></section>
+      <div class="cols"><aside class="card" aria-label="Scope"><div class="card-b scope"><h3 style="margin-top:0">Business Unit</h3>${opt(B.businessUnits, bu, 'bu')}<h3>Framework</h3>${opt(B.frameworks, fw, 'fw')}<p class="ro" style="margin-top:12px">Only the Business Units and Frameworks assigned to you are listed.</p></div></aside>
+      <div style="display:grid;gap:16px;min-width:0"><section class="card" aria-labelledby="mH"><div class="card-h"><h2 id="mH">Open Risks by severity and likelihood</h2>${cellSel ? '<button class="btn ghost" type="button" id="clr">Clear square</button>' : ''}</div><div class="card-b"><div class="map" role="group" aria-label="Open Risks by severity and likelihood">
+        <span></span>${LIK.map((l) => `<span class="col">${B.word(l)} likelihood</span>`).join('')}
+        ${SEV.map((s) => `<span class="ax">${B.word(s)}</span>` + LIK.map((l) => { const n = open.filter((r) => r.sev === s && r.lik === l).length, hot = (s === 'CRITICAL' || s === 'HIGH') && l !== 'LOW' ? 'h2' : n && (s === 'MEDIUM' || l === 'HIGH') ? 'h1' : ''; return `<button type="button" class="${n ? hot : ''}" data-cell="${s}|${l}" aria-pressed="${!!cellSel && cellSel[0] === s && cellSel[1] === l}" aria-label="${n} open, ${B.word(s)} severity, ${B.word(l)} likelihood">${n || '·'}</button>`; }).join('')).join('')}</div></div></section>
+      <section class="card"><div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}">${l}<span class="n">${n}</span></button>`).join('')}</div>
+      ${tab === 'risks' ? `<div class="card-b" style="padding-bottom:0"><label class="ro">Risk Source <select class="sel" id="src" aria-label="Filter Risks by Risk Source"><option value="">All sources</option>${Object.entries(B.SOURCES).map(([k, l]) => `<option value="${k}" ${k === src ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div><ul class="rks" style="margin-top:12px">${rs.length ? rs.map((r) => `<li class="rk"><div class="t"><b>${esc(r.title)}</b><span class="chip ${B.sevTone(r.sev)}">${B.word(r.sev)}</span><span class="chip ${B.statusTone(r.status)}">${B.word(r.status)}</span></div><small>${esc(B.sysById(r.sys).name)} &middot; ${B.SOURCES[r.source]}${r.from ? ' &middot; from ' + r.from : ''} &middot; likelihood ${B.word(r.lik)}</small><span>${esc(r.desc)}</span></li>`).join('') : '<li class="gate ro">No Risks in scope.</li>'}</ul>` : ''}
+      ${tab === 'systems' ? `<div class="card-b sysgrid">${v.systems.map((s) => `<a class="sys" href="#" onclick="return false"><span><span class="chip ${B.STATUS[s.status][1]}">${B.STATUS[s.status][0]}</span></span><b>${esc(s.name)}</b>${s.vendor ? `<small>${esc(s.vendor)}</small>` : ''}<small>${B.fmt(s.pct)} Requirements met &middot; ${s.open} open Risk${s.open === 1 ? '' : 's'}</small></a>`).join('')}</div>` : ''}
+      ${tab === 'compliance' ? `<div class="card-b">${v.byFramework.map((x) => `<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between"><b>${esc(B.fwLabel(x.f))}</b><span class="pct">${B.fmt(x.pct)} <span class="ro">(${x.met}/${x.applicable})</span></span></div><div class="meter"><i class="${B.tone(x.pct)}" style="width:${x.pct || 0}%"></i></div></div>`).join('')}<p class="ro">Pooled across ${v.systems.length} Systems; with no Framework chosen the headline is the base Framework.</p></div>` : ''}</section></div></div>`;
+    root.querySelectorAll('[data-bu]').forEach((b) => b.onclick = () => { bu = b.dataset.bu; draw(); });
+    root.querySelectorAll('[data-fw]').forEach((b) => b.onclick = () => { fw = b.dataset.fw; draw(); });
+    root.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { tab = b.dataset.tab; draw(); });
+    root.querySelectorAll('[data-cell]').forEach((b) => b.onclick = () => { const c = b.dataset.cell.split('|'); cellSel = cellSel && cellSel[0] === c[0] && cellSel[1] === c[1] ? null : c; tab = 'risks'; draw(); });
+    root.querySelector('#clr')?.addEventListener('click', () => { cellSel = null; draw(); });
+    root.querySelector('#src')?.addEventListener('change', (e) => { src = e.target.value; draw(); document.getElementById('src').focus(); });
+  }
+  addEventListener('appbar:role', draw);
+  draw();
+</script>
+</body>
+</html>

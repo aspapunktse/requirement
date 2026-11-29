@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Access states, proposal B</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="access.css">
+<style>
+/* Proposal B: the page frame stays. The visitor sees the page they asked for (title, tabs, the shape of its content) as a read-only,
+   greyed preview, with a banner on top that says why it is not usable. For "not found" the frame is the list the record belongs to.
+   Small improvement: the preview shows the page's structure only, never real data, so nothing leaks to a refused role. */
+.frame { position: relative; display: grid; gap: 16px; }
+.frame-h { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; }
+.frame-h h1 { margin-right: auto; }
+.ghost-body { display: grid; gap: 10px; padding: 18px; filter: grayscale(1); opacity: .55; pointer-events: none; user-select: none; }
+.bar { height: 12px; border-radius: 6px; background: var(--line-soft); } .bar.w1 { width: 62%; } .bar.w2 { width: 40%; } .bar.w3 { width: 78%; }
+.ghost-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.notice { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; padding: 16px 18px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); border-left: 5px solid var(--accent); }
+.notice.warn { border-left-color: var(--gold); } .notice h2 { font-size: 1.02rem; } .notice p { color: var(--muted); }
+.notice .grow { flex: 1 1 280px; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick button { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
+.pick button:hover { border-color: var(--accent); }
+.q { display: flex; gap: 8px; flex-wrap: wrap; padding: 14px 18px; border-top: 1px solid var(--line-soft); }
+.q input { flex: 1 1 220px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: var(--surface); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app">
+  <div id="sw"></div>
+  <div class="frame" id="frame" aria-live="polite"></div>
+</main>
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script>
+  Appbar.mount({ current: 'audits', proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] } });
+  const $ = (id) => document.getElementById(id), e = Kit.esc, A = Access;
+  const ghost = (n) => '<div class="ghost-body" aria-hidden="true"><div class="bar w1"></div><div class="bar w2"></div>' + Array.from({ length: n }, () => '<div class="ghost-row"><div class="bar w3"></div><div class="bar"></div><div class="bar w2"></div></div>').join('') + '</div>';
+  const head = (ex, tag) => `<div class="frame-h"><h1>${e(ex.title)}</h1><span class="chip ${tag[0]}">${tag[1]}</span><span class="url">${e(ex.path)}</span></div>`;
+  function render(ex) {
+    const v = A.viewer(ex), r = v.role, f = $('frame'), pv = v.preview ? `<p class="muted" style="font-size:.8rem">Shown as ${e(r.person)} (${r.label}).</p>` : '';
+    const today = `<p class="today"><b>Today the page says only:</b> ${e(ex.line)}</p>`;
+    let top, body = ghost(4);
+    if (ex.state === 'role') {
+      const roles = A.allowed(ex).map((k) => A.label(k).label);
+      top = head(ex, ['warn', 'View only']) + `<div class="notice warn"><div class="grow"><h2>${e(r.label)} can&rsquo;t open this page</h2><p>It is for ${roles.join(', ')}. You can see its layout so you know what you would get.</p></div><a class="btn" href="#" data-t="Opens Home">Back to Home</a></div>${pv}`;
+    } else if (ex.state === 'nouser') {
+      top = head(ex, ['plain', 'Not signed in']) + `<div class="notice"><div class="grow"><h2>Pick a user to act as</h2><p>The page opens as soon as you choose. You only see what fits that user&rsquo;s role.</p></div>
+        <div class="pick" role="group" aria-label="Users">${Appbar.ROLES.map((x) => `<button type="button" data-k="${x.key}">${e(x.person)}, ${x.label}</button>`).join('')}</div></div>`;
+    } else if (ex.state === 'missing') {
+      top = head({ title: ex.list[0], path: ex.list[1] }, ['plain', 'Not found']) + `<div class="notice warn"><div class="grow"><h2>That ${e(ex.thing)} isn&rsquo;t here</h2><p>${ex.ambiguous ? 'It does not exist or is not addressed to you; the page does not say which.' : 'It may have been deleted, or the link is out of date.'} Here is where it would be.</p></div></div>
+        <div class="card"><div class="q"><label class="muted" for="s">Find a ${e(ex.thing)}</label><input id="s" type="search" placeholder="Search ${e(ex.list[0])}"><button class="btn primary" type="button" data-t="Searches ${e(ex.list[0])}">Search</button></div>${ghost(3)}</div>`;
+      body = '';
+    } else {
+      const tag = ex.reopen ? 'An Admin can reopen it' : 'Final';
+      top = head(ex, ['done', 'Read-only']) + `<div class="notice warn"><div class="grow"><h2>${e(ex.closedBy)}</h2><p>The page is kept for reading but no longer changes${ex.reopen ? '' : ' and cannot be reopened'}. ${tag}.</p></div><a class="btn" href="#" data-t="Opens the record">Back to the record</a></div>`;
+    }
+    f.innerHTML = top + (body ? `<div class="card">${body}</div>` : '') + today;
+  }
+  $('frame').addEventListener('click', (ev) => {
+    const u = ev.target.closest('[data-k]'), t = ev.target.closest('[data-t]');
+    if (u) { Appbar.setRole(u.dataset.k); Kit.toast('Acting as ' + Appbar.role().person + ': the page opens'); }
+    else if (t) { ev.preventDefault(); Kit.toast(t.dataset.t); }
+  });
+  A.switcher($('sw'), render);
+</script>
+</body>
+</html>

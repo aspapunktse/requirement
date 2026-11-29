@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Business Unit Catalog Health</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="business-units.css">
+<style>
+/* Proposal C: keep the catalog tidy, like an inbox. A quick-add line on top, then "Needs a look": one task per problem the catalog
+   has (a unit nothing uses, a unit without a description, two units with near-identical names), each with the fix in the row.
+   Below, every unit in a plain list for the rest of the editing. New: the checks are computed from the data; no merge exists, so
+   near-identical names are fixed by renaming. Empty, it shows the done state. */
+.qa { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 16px 18px; } .qa h1 { font-size: 1.4rem; flex: 1 1 100%; } .qa p { flex: 1 1 100%; color: var(--muted); margin: -4px 0 4px; max-width: 64ch; }
+.qa .inp { flex: 1 1 200px; } .qa .ferr { flex: 1 1 100%; min-height: 0; }
+.task { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(220px, 1.2fr); gap: 4px 14px; padding: 14px 18px; border-top: 1px solid var(--line-soft); align-items: center; }
+.task .ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-weight: 800; background: var(--gold-soft); color: var(--gold-ink); } .task .ic.i { background: var(--raised); color: var(--muted); }
+.task h3 { font-size: .94rem; } .task p { font-size: .82rem; color: var(--muted); }
+.task .fix { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: flex-end; } .task .fix .inp { flex: 1 1 160px; padding: 6px 9px; }
+@media (max-width: 760px) { .task { grid-template-columns: 34px 1fr; } .task .fix { grid-column: 1 / -1; justify-content: flex-start; } }
+.row { display: grid; grid-template-columns: minmax(120px, .6fr) minmax(0, 1.6fr) auto auto; gap: 10px 14px; padding: 11px 18px; border-top: 1px solid var(--line-soft); align-items: center; font-size: .88rem; }
+.row .inp { padding: 6px 9px; } @media (max-width: 760px) { .row { grid-template-columns: 1fr auto; } .row .d { grid-column: 1 / -1; order: 3; } }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="page"></main>
+<script src="../shared/appbar.js"></script>
+<script src="../shared/kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { esc, units } = BU;
+const S = { edit: null, ask: null, err: {}, tab: 'all' };
+const $ = (s) => document.querySelector(s);
+const words = (n) => n.toLowerCase().split(/\s+/);
+function issues() {
+  const out = [];
+  units.forEach((u) => { if (!u.systems.length) out.push({ k: 'unused', u, t: `Nothing uses ${u.name}`, d: 'No System declares it, so it can be retired.' });
+    if (!u.description) out.push({ k: 'nodesc', u, t: `${u.name} has no description`, d: 'A line on what the unit covers helps owners pick the right one.' }); });
+  units.forEach((a, i) => units.slice(i + 1).forEach((b) => { const x = words(a.name), y = words(b.name); if (x.length !== y.length && (x.every((w) => y.includes(w)) || y.every((w) => x.includes(w))))
+    [a, b].forEach((u, j) => out.push({ k: 'similar', u, t: `${u.name} looks like ${[b, a][j].name}`, d: `Owners may not know which to pick. ${u.systems.length ? BU.plural(u.systems.length, 'System') + ' use' + (u.systems.length === 1 ? 's' : '') + ' ' + u.name + '.' : 'No System uses ' + u.name + '.'}` })); }));
+  return out;
+}
+const err = (id) => S.err[id] ? `<div class="ferr" role="alert" style="flex:1 1 100%;text-align:right">${esc(S.err[id])}</div>` : '';
+function fix(i) { const u = i.u, id = u.id + i.k;
+  if (i.k === 'unused') return S.ask === id ? `<span>Retire for good?</span><button class="btn sm danger" data-yes="${u.id}">Retire</button><button class="btn sm" data-no>Keep</button>` : `<button class="btn sm danger" data-ask="${id}" aria-label="Retire ${esc(u.name)}">Retire</button>`;
+  if (i.k === 'nodesc') return `<input class="inp" data-desc="${u.id}" aria-label="Description for ${esc(u.name)}" placeholder="Describe ${esc(u.name)}"><button class="btn sm primary" data-sd="${u.id}">Save description</button>`;
+  return `<input class="inp" data-ren="${id}" aria-label="New name for ${esc(u.name)}" value="${esc(u.name)}"><button class="btn sm primary" data-sr="${u.id}|${id}">Rename</button>${err(id)}`;
+}
+function render() {
+  if (Appbar.roleKey() !== 'ADMIN') { $('#page').innerHTML = BU.gate(); return; }
+  const all = issues(), shown = all.filter((i) => S.tab === 'all' || i.k === S.tab), c = (k) => all.filter((i) => i.k === k).length;
+  const tab = (k, l) => `<button role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l} <span class="n">${k === 'all' ? all.length : c(k)}</span></button>`;
+  const list = units.map((u) => S.edit === u.id ? `<div class="row" data-u="${u.id}" style="background:var(--accent-soft)"><input class="inp" data-en aria-label="Name for ${esc(u.name)}" value="${esc(u.name)}"><input class="inp d" data-ed aria-label="Description for ${esc(u.name)}" value="${esc(u.description)}" placeholder="Description (optional)"><button class="btn primary sm" data-save="${u.id}">Save</button><button class="btn sm" data-cancel>Cancel</button>${err('e' + u.id) ? `<div style="grid-column:1/-1">${err('e' + u.id)}</div>` : ''}</div>`
+    : `<div class="row"><b>${esc(u.name)}</b><span class="d">${u.description ? esc(u.description) : '<span class="nodesc">No description</span>'}</span><span class="chip ${u.systems.length ? 'done' : 'warn'}">${u.systems.length ? BU.plural(u.systems.length, 'System') : 'Unused'}</span><button class="btn sm" data-edit="${u.id}" aria-label="Edit ${esc(u.name)}">Edit</button></div>`).join('');
+  $('#page').innerHTML = `<section class="card" aria-labelledby="t"><form class="qa" id="addf"><div style="flex:1 1 100%"><span class="eyebrow">Admin / Business Units</span></div><h1 id="t">Business Units</h1><p>Add a unit in one line, then clear what needs a look. A unit only groups Systems for reporting; one a System still declares can't be retired.</p>
+    <label class="sr" for="an">Name</label><input class="inp" id="an" placeholder="Name" required><label class="sr" for="ad">Description (optional)</label><input class="inp" id="ad" placeholder="Description (optional)" style="flex:2 1 260px"><button class="btn primary">Add</button>${err('add')}</form></section>
+  <section class="card" aria-labelledby="nh"><div class="card-h"><h2 id="nh">Needs a look</h2><p>${all.length ? BU.plural(all.length, 'thing') + ' to tidy' : 'Nothing to tidy'}</p></div><div class="tabs" role="tablist" style="margin-top:8px">${tab('all', 'All')}${tab('unused', 'Unused')}${tab('nodesc', 'No description')}${tab('similar', 'Similar names')}</div>
+    ${shown.length ? shown.map((i) => `<div class="task"><span class="ic ${i.k === 'unused' ? '' : 'i'}" aria-hidden="true">${i.k === 'unused' ? '0' : i.k === 'nodesc' ? '¶' : '≈'}</span><div><h3>${esc(i.t)}</h3><p>${esc(i.d)}</p></div><div class="fix">${fix(i)}</div></div>`).join('') : `<div class="done-state">${Kit.CHECK}<h3>The catalog is tidy.</h3><p>Every unit is used, described and clearly named.</p></div>`}</section>
+  <section class="card" aria-labelledby="ah"><div class="card-h"><h2 id="ah">All units</h2><p>${units.length}</p></div><div style="margin-top:10px">${list}</div></section>`;
+}
+document.addEventListener('submit', (e) => { if (e.target.id !== 'addf') return; e.preventDefault(); const er = BU.nameError($('#an').value); S.err = {};
+  if (er) S.err.add = er; else { const u = BU.add($('#an').value, $('#ad').value); Kit.toast(u.name + ' added'); } render(); if (er) $('#an').setAttribute('aria-invalid', 'true'); });
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-tab],[data-ask],[data-yes],[data-no],[data-sd],[data-sr],[data-edit],[data-save],[data-cancel]'); if (!t) return; const d = t.dataset; S.err = {};
+  if (d.tab) S.tab = d.tab; else if (d.ask) S.ask = d.ask; else if (d.no !== undefined) S.ask = null;
+  else if (d.yes) { const u = BU.by(d.yes); BU.retire(u); S.ask = null; Kit.toast(u.name + ' retired'); }
+  else if (d.sd) { const v = document.querySelector(`[data-desc="${d.sd}"]`).value.trim(); if (!v) { S.err = {}; return Kit.toast('Write a description first'); } BU.by(d.sd).description = v; Kit.toast('Description saved'); }
+  else if (d.sr) { const [id, key] = d.sr.split('|'), u = BU.by(id), n = document.querySelector(`[data-ren="${key}"]`).value, er = BU.nameError(n, id); if (er) S.err[key] = er; else { u.name = n.trim(); Kit.toast('Renamed'); } }
+  else if (d.edit) S.edit = d.edit; else if (d.cancel !== undefined) S.edit = null;
+  else if (d.save) { const row = t.closest('[data-u]'), n = row.querySelector('[data-en]').value, er = BU.nameError(n, d.save); if (er) S.err['e' + d.save] = er; else { BU.update(BU.by(d.save), n, row.querySelector('[data-ed]').value); S.edit = null; Kit.toast('Saved'); } }
+  render(); });
+addEventListener('appbar:role', render);
+Appbar.mount({ current: 'admin', proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+  items: () => units.map((u) => ({ group: 'Business Units', label: u.name, sub: BU.plural(u.systems.length, 'System'), icon: 'admin', run: () => { S.edit = u.id; render(); } })) });
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Organization Risks</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="org.css">
+<style>
+/* Proposal A: the same register as the System Risk register (stat cards that filter, three selects, a table), for Risks that belong to no System.
+   A switch at the top moves between the two registers. A row opens its management panel beside the table. (New: the switch, the owner filter and
+   the "Unassigned" and "Past deadline" cards; the panel has today's fields: owner, status, Mitigation Plan, deadline, milestones.) */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.cols.has { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+@media (max-width: 960px) { .cols.has { grid-template-columns: 1fr; } }
+.tw { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+th, td { text-align: left; padding: 10px 14px; border-top: 1px solid var(--line-soft); vertical-align: top; } th { color: var(--muted); font-size: .76rem; font-weight: 700; }
+tbody tr[aria-selected="true"] { background: var(--accent-soft); } tbody tr:hover { background: var(--raised); }
+td button { all: unset; cursor: pointer; font-weight: 650; color: var(--accent); } td button:focus-visible { outline: 2px solid var(--accent); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="root"></main>
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script>
+  ORG.roleDefault();
+  Appbar.mount({ current: 'risks', proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] } });
+  const root = document.getElementById('root'), O = ORG, esc = O.esc;
+  let f = '', status = '', sev = '', owner = '', sel = null;
+  const CARDS = [['', 'All'], ['open', 'Open'], ['unassigned', 'Unassigned'], ['late', 'Past deadline'], ['mitigated', 'Mitigated']];
+  const m = (r, k) => !k || (k === 'open' && r.status === 'OPEN') || (k === 'unassigned' && r.status === 'OPEN' && !r.owner) || (k === 'late' && r.status === 'OPEN' && O.late(r.deadline)) || (k === 'mitigated' && r.status === 'MITIGATED');
+  function draw() {
+    const k = Appbar.roleKey(); if (!O.canRead(k)) { O.gate(root); return; }
+    const shown = O.risks.filter((r) => m(r, f) && (!status || r.status === status) && (!sev || r.sev === sev) && (owner === '' || (owner === '-' ? !r.owner : r.owner === owner)));
+    const r0 = O.risks.find((r) => r.id === sel);
+    const sel2 = (id, label, opts, cur) => `<label class="ro" style="display:grid;gap:3px">${label}<select class="sel" id="${id}" aria-label="Filter by ${label.toLowerCase()}">${opts.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+    root.innerHTML = `<section class="hero"><div><p class="eyebrow">Risks</p><h1>Organization Risks</h1><p class="lede">Risks that belong to no System. An Internal Auditor's Nonconformity on the Organization's own implementation of a Control opens one, and it links to that finding. ${O.canManage(k) ? '' : 'You can read them; a Risk Owner or an Admin manages them.'}</p>
+      <div class="chips"><span class="seg" role="group" aria-label="Risk register"><button type="button" id="sysreg">System Risks</button><button type="button" aria-current="page">Organization Risks</button></span></div></div></section>
+      <section class="stats" aria-label="Filter Risks">${CARDS.map(([c, l]) => `<button type="button" class="card stat ${c === 'unassigned' || c === 'late' ? 'danger' : ''}" data-c="${c}" aria-pressed="${f === c}"><span class="k">${l}<em>Filter</em></span><span class="v">${O.risks.filter((r) => m(r, c)).length}</span></button>`).join('')}</section>
+      <div class="cols ${r0 ? 'has' : ''}"><section class="card" aria-labelledby="lH"><div class="card-h"><h2 id="lH">Risks</h2><p aria-live="polite">${shown.length} of ${O.risks.length} shown</p></div>
+        <div class="card-b toolbar" style="display:flex;gap:10px;flex-wrap:wrap">${sel2('fs', 'Status', [['', 'Any status']].concat(O.STATUSES.map((s) => [s, O.word(s)])), status)}${sel2('fv', 'Severity', [['', 'Any severity'], ['CRITICAL', 'Critical'], ['HIGH', 'High'], ['MEDIUM', 'Medium'], ['LOW', 'Low']], sev)}${sel2('fo', 'Owner', [['', 'Any owner'], ['-', 'Unassigned']].concat(O.owners.map((o) => [o, o])), owner)}</div>
+        <div class="tw">${shown.length ? `<table><thead><tr><th>Risk</th><th>Control</th><th>Severity</th><th>Likelihood</th><th>Status</th><th>Owner</th><th>Opened</th></tr></thead><tbody>${shown.map((r) => `<tr aria-selected="${r.id === sel}"><td><button type="button" data-id="${r.id}">${esc(r.title)}</button></td><td>${esc(r.control.split(' ')[0])}</td><td>${O.sev(r)}</td><td>${O.word(r.lik)}</td><td>${O.chip(r)}</td><td>${r.owner ? esc(r.owner) : '<span class="chip danger">Unassigned</span>'}</td><td class="ro">${r.opened}</td></tr>`).join('')}</tbody></table>` : '<p class="card-b ro">No Organization Risks match these filters. An Organization-level Nonconformity opens one.</p>'}</div></section>
+      ${r0 ? `<section class="card" aria-label="Manage the Risk"><div class="card-h"><h2>${esc(r0.title)}</h2><button class="btn ghost" type="button" id="close">Close</button></div><div class="card-b"><p style="margin-bottom:10px">${O.chip(r0)} ${O.sev(r0)}</p><div id="pn">${O.panel(r0, k)}</div></div></section>` : ''}</div>`;
+    root.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { f = f === b.dataset.c ? '' : b.dataset.c; draw(); });
+    root.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => { sel = b.dataset.id; draw(); });
+    [['fs', (v) => status = v], ['fv', (v) => sev = v], ['fo', (v) => owner = v]].forEach(([id, set]) => root.querySelector('#' + id).onchange = (e) => { set(e.target.value); draw(); document.getElementById(id).focus(); });
+    root.querySelector('#close')?.addEventListener('click', () => { sel = null; draw(); });
+    root.querySelector('#sysreg').onclick = () => Kit.toast('The System Risk register is its own page');
+    if (r0) O.bind(root, r0, draw);
+  }
+  addEventListener('appbar:role', () => { sel = null; draw(); });
+  draw();
+</script>
+</body>
+</html>

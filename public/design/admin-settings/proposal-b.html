@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Settings Impact Workbench</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="admin-settings.css">
+<style>
+/* Proposal B: a workbench built around "what would this do?". A rail lists every setting, Sensitivity Levels and the change
+   history; the chosen one opens beside it with its control (a slider for numbers), a Now / If saved comparison worked out on
+   sample Systems, where it is used, and its own history. New: the comparison, the slider and the history. */
+.wb { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .wb { grid-template-columns: minmax(0, 1fr); } }
+.rail { padding: 8px; display: grid; gap: 2px; position: sticky; top: 76px; } @media (max-width: 860px) { .rail { position: static; } }
+.rail h2 { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 10px 10px 4px; }
+.rail button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; cursor: pointer; font-size: .88rem; font-weight: 620; width: 100%; }
+.rail button:hover { background: var(--raised); } .rail button[aria-current="true"] { background: var(--accent-soft); color: var(--accent); } .rail button:focus-visible { outline: 2px solid var(--accent); }
+.rail small { margin-left: auto; font-weight: 600; color: var(--faint); }
+.pane { padding: 20px 22px 24px; display: grid; gap: 16px; }
+.pane h1 { font-size: 1.4rem; } .pane .help { color: var(--muted); max-width: 64ch; }
+.big { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.big input[type="range"] { flex: 1 1 240px; accent-color: var(--accent); } .big .inp { width: 6.5rem; font-size: 1.1rem; font-weight: 700; }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } @media (max-width: 640px) { .cmp { grid-template-columns: 1fr; } }
+.cmp > div { border: 1px solid var(--line-soft); border-radius: 14px; padding: 12px 14px; background: var(--raised); } .cmp > div.new { border-color: var(--accent); background: var(--accent-soft); }
+.cmp h3 { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; } .cmp ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: .84rem; }
+.hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .hist li { display: grid; grid-template-columns: 9.5rem 1fr; gap: 10px; font-size: .84rem; } .hist time { color: var(--faint); font-variant-numeric: tabular-nums; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .mode { border-radius: 14px; padding: 14px; display: grid; gap: 8px; align-content: start; }
+.mode.light { background: #f2f5f6; color: #142d3d; } .mode.dark { background: #0e1b22; color: #dbe7ec; } .mode .slev { justify-self: start; }
+#out { display: grid; gap: 16px; }
+.lvtabs { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="page"></main>
+<script src="../shared/appbar.js"></script>
+<script src="../shared/kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { esc } = AS;
+const S = { sel: 'systems.staleDraftDays', draft: {}, lv: {}, level: 1 };
+const $ = (s) => document.querySelector(s);
+const val = (s) => S.draft[s.key] ?? (s.type === 'boolean' ? s.value : String(s.value));
+
+function railHtml() {
+  return `<nav class="card rail" aria-label="Settings">${AS.SECTIONS.map((sec) => `<h2>${sec}</h2>${AS.settings.filter((s) => s.section === sec).map((s) => `<button data-sel="${s.key}" aria-current="${S.sel === s.key}">${esc(s.label)}<small>${AS.isDefault(s) ? '' : 'changed'}</small></button>`).join('')}`).join('')}
+    <h2>Sensitivity Levels</h2><button data-sel="levels" aria-current="${S.sel === 'levels'}">Five levels<small>${AS.levels.filter(AS.levelChanged).length ? 'customised' : ''}</small></button>
+    <h2>Record</h2><button data-sel="history" aria-current="${S.sel === 'history'}">Change history<small>${AS.log.length}</small></button></nav>`;
+}
+function settingPane(s) {
+  const d = val(s), bad = AS.problem(s, d);
+  const ctl = s.type === 'integer' ? `<div class="big"><input type="range" min="${s.min}" max="${s.max}" value="${bad ? s.value : AS.parse(s, d)}" data-r aria-label="${esc(s.label)} slider"><input class="inp" data-k inputmode="numeric" value="${esc(d)}" aria-label="${esc(s.label)}" aria-invalid="${!!bad}"><span class="muted">${esc(s.unit)}</span></div>`
+    : s.type === 'boolean' ? `<div class="seg" role="group" aria-label="${esc(s.label)}"><button data-b="false" aria-pressed="${!d}">Off</button><button data-b="true" aria-pressed="${!!d}">On</button></div>`
+    : `<input class="inp" data-k value="${esc(d)}" aria-label="${esc(s.label)}" aria-invalid="${!!bad}" style="max-width:34rem">`;
+  return `<section class="card pane" aria-labelledby="pt"><div><span class="eyebrow">${esc(s.section)}</span><h1 id="pt">${esc(s.label)}</h1><p class="help">${esc(s.help)}</p></div>${ctl}<div id="out">${outHtml(s)}</div></section>`;
+}
+function outHtml(s) {
+  const d = val(s), bad = AS.problem(s, d), now = AS.effect(s, s.value), nxt = AS.effect(s, d), same = !bad && AS.parse(s, d) === s.value, mine = AS.log.filter((h) => h.text.includes('(' + s.key + ')'));
+  return `<div class="ferr" role="alert">${bad}</div>
+    <div class="cmp"><div><h3>Now${AS.isDefault(s) ? ' (default)' : ''}</h3><b>${esc(now.text)}</b>${now.items.length ? `<ul>${now.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}</div>
+      <div class="new"><h3>If saved</h3><b>${esc(nxt.text)}</b>${nxt.items.length ? `<ul>${nxt.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}</div></div>
+    ${nxt.note ? `<div class="note"><span class="ni">i</span><div>${esc(nxt.note)}</div></div>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" data-save ${bad || same ? 'disabled' : ''}>Save</button><button class="btn" data-reset ${AS.parse(s, d) === s.def ? 'disabled' : ''}>Use default (${AS.fmtDef(s)})</button><span class="hint">Used by: ${esc(s.used)}. ${AS.lastChange(s)}</span></div>
+    <div><h2 style="font-size:.95rem;margin-bottom:6px">History</h2>${mine.length ? `<ul class="hist">${mine.map((h) => `<li><time>${h.when}</time><span>${esc(h.by)}: ${esc(h.text)}</span></li>`).join('')}</ul>` : '<p class="muted">Never changed; the default is in use.</p>'}</div>`;
+}
+function levelPane() {
+  const n = S.level, l = AS.levels.find((x) => x.level === n), d = S.lv[n] || { ...l }, probs = AS.levelProblems(d, n);
+  const ok = AS.isHex(AS.norm(d.textColor)) && AS.isHex(AS.norm(d.backgroundColor)), tc = ok ? AS.norm(d.textColor) : l.textColor, bc = ok ? AS.norm(d.backgroundColor) : l.backgroundColor, dk = AS.deriveDark(tc, bc), r = AS.ratio(tc, bc), lab = d.label.trim() || 'Label';
+  const dirty = ['label', 'description', 'textColor', 'backgroundColor'].some((k) => AS.norm(d[k]) !== AS.norm(l[k]));
+  const col = (k, nm) => `<label class="field">${nm}<span style="display:flex;gap:6px"><input type="color" class="inp" data-lf="${k}" aria-label="${nm} picker" value="${(AS.isHex(AS.norm(d[k])) ? AS.norm(d[k]) : l[k]).toLowerCase()}"><input class="inp hex" data-lf="${k}" aria-label="${nm} hex" value="${esc(d[k])}" maxlength="7"></span></label>`;
+  return `<section class="card pane" aria-labelledby="pt"><div><span class="eyebrow">Sensitivity Levels</span><h1 id="pt">Five levels, one scale</h1><p class="help">A System's owner picks one of five levels. Change the wording and colours; the levels stay fixed. Dark mode colours are derived, and both pairs need 4.5:1 (WCAG AA). Not recorded in Recent activity.</p></div>
+    <div class="lvtabs" role="group" aria-label="Level">${AS.levels.map((x) => `<button class="btn sm" data-lvl="${x.level}" aria-pressed="${x.level === n}" style="${x.level === n ? 'border-color:var(--accent);background:var(--accent-soft)' : ''}">${x.level} ${esc(x.label)}</button>`).join('')}</div>
+    <div class="modes"><div class="mode light"><b style="font-size:.72rem;letter-spacing:.05em">LIGHT</b>${AS.chip({ label: lab }, tc, bc)}<span class="${r >= AS.MIN ? 'ok-t' : 'bad-t'}" style="${r >= AS.MIN ? 'color:#0b7a4b' : 'color:#a33a2b'}">${r.toFixed(2)}:1 ${r >= AS.MIN ? 'Passes AA' : 'Fails AA'}</span></div>
+      <div class="mode dark"><b style="font-size:.72rem;letter-spacing:.05em">DARK (derived)</b>${AS.chip({ label: lab }, dk.textColor, dk.backgroundColor)}<span style="color:${dk.ratio >= AS.MIN ? '#5ccf95' : '#ef8d7d'}">${dk.ratio.toFixed(2)}:1 ${dk.ratio >= AS.MIN ? 'Passes AA' : 'Fails AA'}</span></div></div>
+    <label class="field">Label<input class="inp" data-lf="label" value="${esc(d.label)}"></label><label class="field">Description<textarea class="inp" data-lf="description" rows="2">${esc(d.description)}</textarea></label>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${col('textColor', 'Text colour')}${col('backgroundColor', 'Background colour')}</div>
+    ${dirty && probs.length ? `<div class="note bad" role="alert"><span class="ni">!</span><div>${probs.map(esc).join('<br>')}</div></div>` : ''}
+    <div class="note"><span class="ni">i</span><div>${AS.used[n].systems} Systems have this level and ${AS.used[n].controls} Controls set it as their minimum.</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-lsave ${!dirty || probs.length ? 'disabled' : ''}>Save level ${n}</button><button class="btn" data-lrev ${dirty ? '' : 'disabled'}>Revert</button><button class="btn" data-ldef>Default</button></div></section>`;
+}
+function historyPane() { return `<section class="card pane" aria-labelledby="pt"><div><span class="eyebrow">Record</span><h1 id="pt">Change history</h1><p class="help">Every saved App Setting is one APP_SETTING_CHANGED Change Event with the old and new value. Sensitivity Level edits are not recorded.</p></div>
+  <ul class="hist">${AS.log.map((h) => `<li><time>${h.when}</time><span>${esc(h.by)}: ${esc(h.text)}</span></li>`).join('')}</ul></section>`; }
+function render() {
+  if (Appbar.roleKey() !== 'ADMIN') { $('#page').innerHTML = AS.gate(); return; }
+  const pane = S.sel === 'levels' ? levelPane() : S.sel === 'history' ? historyPane() : settingPane(AS.def(S.sel));
+  const a = document.activeElement, key = a && (a.dataset.k !== undefined ? 'k' : a.dataset.lf ? 'lf:' + a.dataset.lf + ':' + a.type : null), pos = a && a.selectionStart;
+  $('#page').innerHTML = `<div class="wb">${railHtml()}<div>${pane}</div></div>`;
+  if (key) { const n = key === 'k' ? $('[data-k]') : (() => { const [, f, t] = key.split(':'); return [...document.querySelectorAll(`[data-lf="${f}"]`)].find((x) => x.type === t); })(); if (n) { n.focus(); if (n.type !== 'color' && pos != null) try { n.setSelectionRange(pos, pos); } catch (e) {} } }
+}
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-sel],[data-b],[data-save],[data-reset],[data-lvl],[data-lsave],[data-lrev],[data-ldef]'); if (!t) return;
+  const s = AS.settings.find((x) => x.key === S.sel);
+  if (t.dataset.sel) S.sel = t.dataset.sel;
+  else if (t.dataset.b) S.draft[s.key] = t.dataset.b === 'true';
+  else if (t.dataset.save) { AS.save(s, val(s)); delete S.draft[s.key]; Kit.toast(s.label + ' saved'); }
+  else if (t.dataset.reset) { S.draft[s.key] = s.type === 'boolean' ? s.def : String(s.def); AS.save(s, val(s)); delete S.draft[s.key]; Kit.toast('Back to the default'); }
+  else if (t.dataset.lvl) S.level = +t.dataset.lvl;
+  else if (t.dataset.lsave) { AS.saveLevel(S.level, S.lv[S.level]); delete S.lv[S.level]; Kit.toast(`Level ${S.level} saved`); }
+  else if (t.dataset.lrev) delete S.lv[S.level];
+  else if (t.dataset.ldef) S.lv[S.level] = { ...AS.DEF_LEVELS.find((x) => x.level === S.level) };
+  render(); });
+document.addEventListener('input', (e) => { const t = e.target;
+  if (t.matches('[data-r]') || (t.dataset.k !== undefined && S.sel !== 'levels')) { // keep the control (and a slider drag) in place; redraw only the result
+    const sd = AS.def(S.sel); S.draft[sd.key] = t.value; const num = $('[data-k]'), rg = $('[data-r]');
+    if (num !== t) num.value = t.value; if (rg && rg !== t && !AS.problem(sd, t.value)) rg.value = t.value; num.setAttribute('aria-invalid', String(!!AS.problem(sd, t.value)));
+    $('#out').innerHTML = outHtml(sd); }
+  else if (t.dataset.lf) { const l = AS.levels.find((x) => x.level === S.level); S.lv[S.level] = S.lv[S.level] || { ...l }; S.lv[S.level][t.dataset.lf] = t.type === 'color' ? t.value.toUpperCase() : t.value; render(); } });
+addEventListener('appbar:role', render);
+Appbar.mount({ current: 'admin', proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+  items: () => AS.settings.map((s) => ({ group: 'Settings', label: s.label, sub: s.section, icon: 'admin', run: () => { S.sel = s.key; render(); } })).concat([{ group: 'Settings', label: 'Sensitivity Levels', icon: 'admin', run: () => { S.sel = 'levels'; render(); } }]) });
+render();
+</script>
+</body>
+</html>

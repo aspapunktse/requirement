@@ -1,0 +1,48 @@
+/* Admin page parts shared by this part's three proposals (on top of systems.css, appbar.css and kit.css):
+   small buttons, fields, notes, the dialog, the register table and the segmented control. */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.grow { flex: 1; }
+.btn.sm { padding: 4px 10px; font-size: .8rem; }
+.btn.danger { color: var(--bad); } .btn.danger:hover { border-color: var(--bad); }
+.btn[disabled] { opacity: .5; cursor: not-allowed; } .btn[disabled]:hover { border-color: var(--line); }
+.hero .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 6px 11px; font-size: .82rem; font-weight: 650; color: var(--muted); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line-soft); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.field { display: grid; gap: 5px; font-size: .82rem; color: var(--muted); font-weight: 600; }
+.field input, .field textarea, .field select, .inp { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 10px; padding: 8px 10px; font: inherit; font-weight: 400; width: 100%; }
+.field textarea { min-height: 72px; resize: vertical; line-height: 1.5; }
+.field input:focus, .field textarea:focus, .field select:focus, .inp:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+[aria-invalid="true"] { border-color: var(--bad) !important; box-shadow: 0 0 0 3px var(--bad-soft); }
+.ferr { color: var(--bad); font-size: .78rem; font-weight: 650; min-height: 1.2em; }
+.hint { color: var(--faint); font-size: .76rem; font-weight: 500; }
+.note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: .84rem; background: var(--raised); border: 1px solid var(--line-soft); }
+.note.warn { background: var(--gold-soft); border-color: transparent; } .note.bad { background: var(--bad-soft); border-color: transparent; } .note.ok { background: var(--ok-soft); border-color: transparent; }
+.note .ni { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 800; color: var(--surface); background: var(--faint); }
+.note.warn .ni { background: var(--gold-ink); } .note.bad .ni { background: var(--bad); } .note.ok .ni { background: var(--ok); }
+dialog { border: 1px solid var(--line); border-radius: 18px; padding: 0; width: min(500px, calc(100vw - 32px)); background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px rgba(10, 25, 35, .3); }
+dialog::backdrop { background: rgba(10, 25, 35, .35); }
+dialog .in { padding: 20px; display: grid; gap: 12px; }
+dialog h2 { font-size: 1.1rem; } dialog .row { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
+.toolbar .search { flex: 1 1 240px; max-width: 360px; }
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; }
+thead th { background: var(--raised); text-align: left; font-size: .72rem; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 9px 12px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+tbody td { padding: 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+thead th:first-child, tbody td:first-child { padding-left: 18px; }
+tbody tr[data-id]:hover td { background: var(--raised); }
+.nm { font-weight: 680; } .nm small { display: block; font-weight: 400; color: var(--faint); font-size: .78rem; }
+.nodesc { color: var(--faint); font-style: italic; }
+.pill { display: inline-flex; align-items: center; gap: 5px; font-size: .78rem; font-weight: 650; background: var(--accent-soft); color: var(--accent); border-radius: 99px; padding: 1px 4px 1px 9px; margin: 2px 4px 2px 0; }
+.pill button { all: unset; cursor: pointer; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; line-height: 1; }
+.pill button:hover { background: var(--accent); color: var(--on-accent); } .pill button:focus-visible { outline: 2px solid var(--accent); }
+.pill.plain { padding-right: 9px; }
+.gate .done-state { padding: 48px 18px; }
+@media (max-width: 640px) { .toolbar .search { max-width: none; } }
+.slev { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.sw { display: inline-block; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); vertical-align: middle; }
+input[type="color"].inp { width: 40px; height: 36px; padding: 2px; flex: none; cursor: pointer; }
+.hex { width: 7.5rem !important; font-family: var(--mono); text-transform: uppercase; }
+.ok-t { color: var(--ok); font-weight: 650; } .bad-t { color: var(--bad); font-weight: 650; }
