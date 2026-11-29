@@ -94,7 +94,7 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.un) RG.untie(t.dataset.un);
   else if (t.id === 'am') { const v = $('#um').value; if (!v) return; RG.addMember(g, v); Kit.toast('Member added'); }
   else if (t.id === 'tf') { const v = $('#uf').value; if (!v) return; RG.tie(v, g.id); Kit.toast('Framework tied'); }
-  else if (t.id === 'del') { const r = RG.remove(g); if (r.error) { $('#de').textContent = r.error; return; } $('#ed').close(); Kit.toast('Review Group deleted'); }
+  else if (t.id === 'del') { const r = RG.remove(g); if (r.error) { $('#de').textContent = r.error; return; } $('#ed').close(); S.open = null; Kit.toast('Review Group deleted'); render(); return; }
   editor(); render();
 });
 document.addEventListener('submit', (e) => {

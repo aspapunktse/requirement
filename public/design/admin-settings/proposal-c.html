@@ -84,10 +84,10 @@ document.addEventListener('click', (e) => { const t = e.target.closest('[data-b]
   if (t.dataset.b) { const [k, v] = t.dataset.b.split(':'); S.draft[k] = v === 'true'; }
   else if (t.dataset.save || t.dataset.reset) { const s = AS.def(t.dataset.save || t.dataset.reset); if (t.dataset.reset) S.draft[s.key] = s.type === 'boolean' ? s.def : String(s.def); AS.save(s, val(s)); delete S.draft[s.key]; Kit.toast(s.label + ' saved'); }
   else if (t.dataset.open) S.open = S.open === +t.dataset.open ? null : +t.dataset.open;
-  else if (t.dataset.lsave) { AS.saveLevel(S.open, S.lv[S.open]); delete S.lv[S.open]; Kit.toast(`Level ${S.open} saved`); }
-  else if (t.dataset.lrev) delete S.lv[S.open];
-  else if (t.dataset.ldef) S.lv[S.open] = { ...AS.DEF_LEVELS.find((x) => x.level === S.open) };
-  else if (t.dataset.close) S.open = null;
+  else if ('lsave' in t.dataset) { AS.saveLevel(S.open, S.lv[S.open]); delete S.lv[S.open]; Kit.toast(`Level ${S.open} saved`); }
+  else if ('lrev' in t.dataset) delete S.lv[S.open];
+  else if ('ldef' in t.dataset) S.lv[S.open] = { ...AS.DEF_LEVELS.find((x) => x.level === S.open) };
+  else if ('close' in t.dataset) S.open = null;
   render(); });
 addEventListener('appbar:role', render);
 Appbar.mount({ current: 'admin', proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },

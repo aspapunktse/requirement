@@ -74,8 +74,8 @@ document.addEventListener('change', (e) => {
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-un],[data-tie],[data-del]'); if (!t) return; const g = RG.group(t.closest('[data-g]').dataset.g);
   if (t.dataset.un) { RG.untie(t.dataset.un); Kit.toast('Framework untied'); }
-  else if (t.dataset.tie) { const v = t.previousElementSibling.value; if (!v) return; RG.tie(v, g.id); Kit.toast('Framework tied'); }
-  else if (t.dataset.del) { const r = RG.remove(g); if (r.error) return Kit.toast(r.error); Kit.toast('Review Group deleted'); }
+  else if ('tie' in t.dataset) { const v = t.previousElementSibling.value; if (!v) return; RG.tie(v, g.id); Kit.toast('Framework tied'); }
+  else if ('del' in t.dataset) { const r = RG.remove(g); if (r.error) return Kit.toast(r.error); Kit.toast('Review Group deleted'); }
   render();
 });
 document.addEventListener('submit', (e) => { if (e.target.id !== 'addf') return; e.preventDefault(); const err = RG.nameError($('#an').value);

@@ -95,12 +95,12 @@ document.addEventListener('click', (e) => { const t = e.target.closest('[data-se
   const s = AS.settings.find((x) => x.key === S.sel);
   if (t.dataset.sel) S.sel = t.dataset.sel;
   else if (t.dataset.b) S.draft[s.key] = t.dataset.b === 'true';
-  else if (t.dataset.save) { AS.save(s, val(s)); delete S.draft[s.key]; Kit.toast(s.label + ' saved'); }
-  else if (t.dataset.reset) { S.draft[s.key] = s.type === 'boolean' ? s.def : String(s.def); AS.save(s, val(s)); delete S.draft[s.key]; Kit.toast('Back to the default'); }
+  else if ('save' in t.dataset) { AS.save(s, val(s)); delete S.draft[s.key]; Kit.toast(s.label + ' saved'); }
+  else if ('reset' in t.dataset) { S.draft[s.key] = s.type === 'boolean' ? s.def : String(s.def); AS.save(s, val(s)); delete S.draft[s.key]; Kit.toast('Back to the default'); }
   else if (t.dataset.lvl) S.level = +t.dataset.lvl;
-  else if (t.dataset.lsave) { AS.saveLevel(S.level, S.lv[S.level]); delete S.lv[S.level]; Kit.toast(`Level ${S.level} saved`); }
-  else if (t.dataset.lrev) delete S.lv[S.level];
-  else if (t.dataset.ldef) S.lv[S.level] = { ...AS.DEF_LEVELS.find((x) => x.level === S.level) };
+  else if ('lsave' in t.dataset) { AS.saveLevel(S.level, S.lv[S.level]); delete S.lv[S.level]; Kit.toast(`Level ${S.level} saved`); }
+  else if ('lrev' in t.dataset) delete S.lv[S.level];
+  else if ('ldef' in t.dataset) S.lv[S.level] = { ...AS.DEF_LEVELS.find((x) => x.level === S.level) };
   render(); });
 document.addEventListener('input', (e) => { const t = e.target;
   if (t.matches('[data-r]') || (t.dataset.k !== undefined && S.sel !== 'levels')) { // keep the control (and a slider drag) in place; redraw only the result

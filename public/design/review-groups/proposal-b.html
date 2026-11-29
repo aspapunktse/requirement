@@ -79,9 +79,9 @@ document.addEventListener('click', (e) => {
   const card = t.closest('[data-g]'), g = card && RG.group(card.dataset.g);
   if (t.dataset.rm) RG.removeMember(g, t.dataset.rm);
   else if (t.dataset.un) { RG.untie(t.dataset.un); Kit.toast('Framework untied'); }
-  else if (t.dataset.am) { const v = card.querySelector('select').value; if (!v) return; RG.addMember(g, v); Kit.toast('Member added'); }
-  else if (t.dataset.save) { const n = card.querySelector('[data-n]'), err = RG.nameError(n.value, g.id); if (err) { card.querySelector('[data-e]').textContent = err; n.setAttribute('aria-invalid', 'true'); return; } g.name = n.value.trim(); g.description = card.querySelector('[data-d]').value.trim(); Kit.toast('Saved'); }
-  else if (t.dataset.del) { const r = RG.remove(g); if (r.error) return Kit.toast(r.error); Kit.toast('Review Group deleted'); }
+  else if ('am' in t.dataset) { const v = card.querySelector('select').value; if (!v) return; RG.addMember(g, v); Kit.toast('Member added'); }
+  else if ('save' in t.dataset) { const n = card.querySelector('[data-n]'), err = RG.nameError(n.value, g.id); if (err) { card.querySelector('[data-e]').textContent = err; n.setAttribute('aria-invalid', 'true'); return; } g.name = n.value.trim(); g.description = card.querySelector('[data-d]').value.trim(); Kit.toast('Saved'); }
+  else if ('del' in t.dataset) { const r = RG.remove(g); if (r.error) return Kit.toast(r.error); Kit.toast('Review Group deleted'); }
   render();
 });
 document.addEventListener('change', (e) => { const s = e.target.closest('[data-fw]'); if (!s) return;
