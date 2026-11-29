@@ -74,6 +74,7 @@
     admin: 'M3 6l7-3 7 3-7 3zM3 10l7 3 7-3M3 14l7 3 7-3',
     infotype: 'M3 3h7l7 7-7 7-7-7zM6.5 6.5h.01',
     columns: 'M3 4h4v12H3zM8 4h4v12H8zM13 4h4v12h-4z',
+    help: 'M4 4h5l1 2 1-2h5v11h-5l-1 2-1-2H4zM10 6v11',
   };
   const icon = (k, size = 16) => `<svg class="ab-ico" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[k] || P.grid}"/></svg>`;
 
@@ -92,6 +93,7 @@
     { key: 'boundaries', label: 'Boundaries', long: 'Compliance Boundaries', icon: 'boundary', href: '/design/boundaries/proposal-c.html' },
     { key: 'soa', label: 'SoA', long: 'Statement of Applicability', icon: 'soa', href: '/design/soa/proposal-a.html' },
     { key: 'frameworks', label: 'Frameworks', icon: 'framework', href: '/design/frameworks/proposal-a.html' },
+    { key: 'help', label: 'Help', icon: 'help', href: '/design/help/proposal-a.html' },
     // As in production, only an Admin sees the Admin item; it links to the first Admin page with a proposal.
     { key: 'admin', label: 'Admin', icon: 'admin', href: '/design/deployment-facets/proposal-a.html', only: 'ADMIN' },
   ];
