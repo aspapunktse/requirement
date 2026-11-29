@@ -1,6 +1,6 @@
 # In-app Help structure
 
-The proposed **Help** menu item and Ctrl+K entry open a landing page for signed-in users. It offers three ways in.
+Open **Help** from the app menu or Ctrl+K. Choose one of the three entries to open the guide reader.
 
 | Entry | Reader's question | What opens |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ The proposed **Help** menu item and Ctrl+K entry open a landing page for signed-
 | Task guides | How do I do the thing in front of me? | A workflow index with one guide per task or decision. |
 | Role guides | What am I responsible for, and what comes next? | Pages for app roles and responsibilities assigned on individual records. |
 
-This is the structure for review. The [article templates](article-templates.md) and [Compare Candidates](tasks/compare-candidates.md) show how the content will read.
+The [article templates](article-templates.md) and [Compare Candidates](tasks/compare-candidates.md) show how to write a guide.
 
 ## How it works
 
@@ -24,7 +24,7 @@ Each step identifies who acts next and links to the associated task. Use fiction
 
 ## Task guides
 
-These are the planned first-release articles. Related steps can share a page when they have the same audience and outcome. Split handoffs between different people so each person can link directly to the action they own.
+These workflows group the published task guides. Related steps can share a page when they have the same audience and outcome. Split handoffs between different people so each person can link directly to the action they own.
 
 | Workflow | Guides in the first release |
 | --- | --- |
@@ -68,7 +68,7 @@ The role index opens to all nine app roles. Each guide gives a starting point in
 ## Publishing and maintenance
 
 - Keep one English Markdown source per article in this directory. Use the app's labels and the terms in [CONTEXT.md](../../CONTEXT.md). Check procedures and role rules against the shipped UI and its permission checks. The existing [Comparison behaviour notes](../how-it-works/comparison.md) are source material for the worked example.
-- Proposed article paths are `/help/how-it-works/system-lifecycle`, `/help/tasks/compare-candidates` and `/help/roles/compliance-manager`. Give each article a stable URL under its section and link to it wherever the task comes up.
+- Article paths include `/help/how-it-works/system-lifecycle`, `/help/tasks/compare-candidates` and `/help/roles/compliance-manager`. Give each article a stable URL under its section and link to it wherever the task comes up.
 - Make Help readable to everyone who can open the app. Write the actual role, assignment, access and Settings requirements in the guide. The app continues to enforce access to the records and actions it describes.
 - In the first release, readers browse from the landing page and section indexes. Full-text search and contextual links from feature screens are later additions.
 - Update affected guides in the same PR as a change to the workflow, labels or permissions. The project README links to the structure. Engineering setup and deployment remain in the README and developer docs.

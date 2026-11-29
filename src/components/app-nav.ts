@@ -20,6 +20,7 @@ export type NavKey =
   | "soa"
   | "boundaries"
   | "frameworks"
+  | "help"
   | "business-risk-owner"
   | "admin";
 
@@ -57,6 +58,7 @@ export const NAV_ITEMS: NavItem[] = [
   // Compliance Boundaries (#418): every signed-in role reads them, so the item sits beside SoA for everyone.
   { key: "boundaries", label: "Boundaries", title: "Compliance Boundaries", icon: "layers", href: "/compliance-boundaries", prefixes: ["/compliance-boundaries"], allows: everyone },
   { key: "frameworks", label: "Frameworks", icon: "layers", href: "/frameworks", prefixes: ["/frameworks"], allows: everyone },
+  { key: "help", label: "Help", icon: "book", href: "/help", prefixes: ["/help"], allows: everyone },
   // Product-owner decision 1a on #256: only the role whose page it is. The page admits an Admin too, but the item shows to a Business Risk Owner only.
   { key: "business-risk-owner", label: "My Business Risks", icon: "chart", href: "/business-risk-owner", prefixes: ["/business-risk-owner"], allows: (role) => role === "BUSINESS_RISK_OWNER" },
   { key: "admin", label: "Admin", icon: "stack", prefixes: ["/admin"], allows: (role) => role === "ADMIN" },

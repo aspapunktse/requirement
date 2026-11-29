@@ -74,7 +74,7 @@ describe("AppHeader", () => {
 
 const mainNav = () => screen.getByRole("navigation", { name: "Main" });
 const navLabels = () => [...mainNav().querySelectorAll("a, button")].map((el) => el.textContent?.replace("▾", "").trim());
-const SHARED = ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "SoA", "Boundaries", "Frameworks"];
+const SHARED = ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "SoA", "Boundaries", "Frameworks", "Help"];
 
 describe("AppHeader: main navigation", () => {
   beforeEach(() => {
@@ -84,15 +84,15 @@ describe("AppHeader: main navigation", () => {
   });
 
   const ITEMS_BY_ROLE: Record<UserRole, string[]> = {
-    ADMIN: ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Internal Audits", "SoA", "Boundaries", "Frameworks", "Admin"],
-    COMPLIANCE_MANAGER: ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Internal Audits", "SoA", "Boundaries", "Frameworks"],
+    ADMIN: ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Internal Audits", "SoA", "Boundaries", "Frameworks", "Help", "Admin"],
+    COMPLIANCE_MANAGER: ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Internal Audits", "SoA", "Boundaries", "Frameworks", "Help"],
     SYSTEM_OWNER: SHARED,
-    RISK_OWNER: ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Internal Audits", "SoA", "Boundaries", "Frameworks"],
+    RISK_OWNER: ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Internal Audits", "SoA", "Boundaries", "Frameworks", "Help"],
     REVIEWER: SHARED,
     BUSINESS_RISK_OWNER: [...SHARED, "My Business Risks"],
     VIEWER: SHARED,
     RISK_FACILITATOR: SHARED,
-    INTERNAL_AUDITOR: ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Internal Audits", "SoA", "Boundaries", "Frameworks"],
+    INTERNAL_AUDITOR: ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Internal Audits", "SoA", "Boundaries", "Frameworks", "Help"],
   };
 
   it.each(Object.entries(ITEMS_BY_ROLE))("lists the pages %s may open, in order, and no others", (role, expected) => {
@@ -111,6 +111,7 @@ describe("AppHeader: main navigation", () => {
     expect(href("Check-ups")).toBe("/check-ups");
     expect(href("SoA")).toBe("/statement-of-applicability");
     expect(href("Frameworks")).toBe("/frameworks");
+    expect(href("Help")).toBe("/help");
     expect(href("My Business Risks")).toBe("/business-risk-owner");
     expect(within(mainNav()).getByRole("link", { name: "SoA" })).toHaveAttribute("title", "Statement of Applicability");
   });
@@ -145,6 +146,7 @@ describe("AppHeader: main navigation", () => {
     ["/statement-of-applicability", "SoA"],
     ["/compliance-boundaries/b1", "Boundaries"],
     ["/frameworks/f1", "Frameworks"],
+    ["/help/tasks/compare-candidates", "Help"],
   ])("marks only the item for %s as current", (path, label) => {
     pathname = path;
     render(<AppHeader devStub={false} user={asRole("ADMIN")} />);
@@ -286,6 +288,7 @@ describe("AppHeader: collapsed menu", () => {
       "Statement of Applicability",
       "Compliance Boundaries",
       "Frameworks",
+      "Help",
     ]);
     expect(within(goTo).getByRole("link", { name: "Systems" })).toHaveAttribute("aria-current", "page");
     const admin = screen.getAllByRole("navigation", { name: "Admin pages" })[0];
@@ -374,6 +377,7 @@ describe("AppHeader: Ctrl+K palette", () => {
       "Statement of Applicability",
       "Compliance Boundaries",
       "Frameworks",
+      "Help",
       "Theme: Register",
       "Theme: High contrast",
       "Theme: Parchment",
@@ -381,9 +385,9 @@ describe("AppHeader: Ctrl+K palette", () => {
       "Theme: Forest",
     ]);
     expect(within(dialogs[0]).getByText("Go to")).toBeInTheDocument();
-    await user.type(within(dialogs[0]).getByRole("combobox"), "framew");
+    await user.type(within(dialogs[0]).getByRole("combobox"), "help");
     await user.keyboard("{Enter}");
-    expect(push).toHaveBeenCalledWith("/frameworks");
+    expect(push).toHaveBeenCalledWith("/help");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -406,7 +410,7 @@ describe("AppHeader: Ctrl+K palette", () => {
     const dialog = screen.getByRole("dialog");
     const options = within(dialog).getAllByRole("option");
     expect(options[0]).toHaveTextContent("Review the cloud policy");
-    expect(options).toHaveLength(17);
+    expect(options).toHaveLength(18);
     expect(within(dialog).getByRole("combobox")).toHaveAttribute("placeholder", "Jump to a task…");
     const groups = within(dialog)
       .getAllByText(/^(Tasks|Go to|Theme)$/)
@@ -480,7 +484,7 @@ describe("AppHeader: Ctrl+K palette", () => {
     const labels = within(screen.getByRole("dialog"))
       .getAllByRole("option")
       .map((o) => o.querySelector("span")?.textContent);
-    expect(labels.filter((label) => !label?.startsWith("Theme: "))).toEqual(["Home", "Comparisons", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Statement of Applicability", "Compliance Boundaries", "Frameworks"]);
+    expect(labels.filter((label) => !label?.startsWith("Theme: "))).toEqual(["Home", "Comparisons", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Statement of Applicability", "Compliance Boundaries", "Frameworks", "Help"]);
   });
 
   it("lists Comparisons under Systems in Go to, with Systems as its meta, and leaves it out on its own pages", async () => {
