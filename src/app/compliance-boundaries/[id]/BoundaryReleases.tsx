@@ -16,10 +16,22 @@ const day = (iso: string) => iso.slice(0, 10);
 
 /**
  * The Boundary's releases (#470), newest first: number, date, who made it, how many counted Systems it holds, the start of the zip's
- * SHA-256 and a download. For the Boundary Owner, a Compliance Manager or an Admin (`canMake`) also "Make Boundary release", which
+ * SHA-256 and, for the roles that may download (`canDownload`), a download link. For the Boundary Owner, a Compliance Manager or an Admin (`canMake`) also "Make Boundary release", which
  * first cuts a new OSCAL Release of every counted System, so the Boundary captures one point in time. Releases are never edited or deleted.
  */
-export function BoundaryReleases({ boundaryId, releases, canMake, number }: { boundaryId: string; releases: BoundaryReleaseRow[]; canMake: boolean; number?: number }) {
+export function BoundaryReleases({
+  boundaryId,
+  releases,
+  canMake,
+  canDownload = canMake,
+  number,
+}: {
+  boundaryId: string;
+  releases: BoundaryReleaseRow[];
+  canMake: boolean;
+  canDownload?: boolean;
+  number?: number;
+}) {
   const router = useRouter();
   const [making, setMaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,10 +40,17 @@ export function BoundaryReleases({ boundaryId, releases, canMake, number }: { bo
     setMaking(true);
     setError(null);
     try {
-      const response = await fetch(`/api/compliance-boundaries/${boundaryId}/oscal-releases`, { method: "POST" });
+      const response = await fetch(
+        `/api/compliance-boundaries/${boundaryId}/oscal-releases`,
+        { method: "POST" },
+      );
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        setError(typeof body?.error === "string" ? body.error : "Failed to make the Boundary release");
+        setError(
+          typeof body?.error === "string"
+            ? body.error
+            : "Failed to make the Boundary release",
+        );
         return;
       }
       router.refresh();
@@ -54,16 +73,29 @@ export function BoundaryReleases({ boundaryId, releases, canMake, number }: { bo
           Boundary releases
         </h2>
         {canMake && (
-          <button type="button" className="hc-btn" disabled={making} onClick={make}>
+          <button
+            type="button"
+            className="hc-btn"
+            disabled={making}
+            onClick={make}
+          >
             {making ? "Making Boundary release…" : "Make Boundary release"}
           </button>
         )}
       </div>
       <div className="hc-card-b cb">
         <p className="cb-prose">
-          A Boundary release keeps the whole Boundary as it was on one day, unchanged: a new OSCAL Release of every counted System, the shared Component Definitions, the Statement of Applicability (CSV and print form) and a hash of every file.
-          Releases are kept for good.
+          A Boundary release keeps the whole Boundary as it was on one day,
+          unchanged: a new OSCAL Release of every counted System, the shared
+          Component Definitions, the Statement of Applicability (CSV and print
+          form) and a hash of every file. Releases are kept for good.
         </p>
+        {!canDownload && releases.length > 0 && (
+          <p className="cb-prose">
+            Only the Boundary Owner, a Compliance Manager or an Admin can
+            download a Boundary release.
+          </p>
+        )}
         {error && (
           <p role="alert" className="cb-error">
             {error}
@@ -93,12 +125,20 @@ export function BoundaryReleases({ boundaryId, releases, canMake, number }: { bo
                   <td>{release.createdBy?.name ?? "Unknown"}</td>
                   <td>{release.systemCount}</td>
                   <td>
-                    <code title={release.sha256}>{release.sha256.slice(0, 12)}</code>
+                    <code title={release.sha256}>
+                      {release.sha256.slice(0, 12)}
+                    </code>
                   </td>
                   <td>
-                    <a href={`/api/compliance-boundaries/${boundaryId}/oscal-releases/${release.number}`} download aria-label={`Download Boundary release ${release.number}`}>
-                      Download
-                    </a>
+                    {canDownload && (
+                      <a
+                        href={`/api/compliance-boundaries/${boundaryId}/oscal-releases/${release.number}`}
+                        download
+                        aria-label={`Download Boundary release ${release.number}`}
+                      >
+                        Download
+                      </a>
+                    )}
                   </td>
                 </tr>
               ))}

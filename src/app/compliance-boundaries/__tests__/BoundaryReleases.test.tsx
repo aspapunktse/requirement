@@ -15,12 +15,19 @@ afterEach(() => {
 });
 
 describe("BoundaryReleases", () => {
-  it("lists the releases with a download link each, and no make button for a reader", () => {
-    render(<BoundaryReleases boundaryId="b1" releases={[release(2), release(1)]} canMake={false} />);
+  it("lists the releases with a download link each when the reader may download, and no make button", () => {
+    render(<BoundaryReleases boundaryId="b1" releases={[release(2), release(1)]} canMake={false} canDownload />);
     expect(screen.getByText("Release 2")).toBeInTheDocument();
     expect(screen.getAllByText("Olle")).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Download Boundary release 2" })).toHaveAttribute("href", "/api/compliance-boundaries/b1/oscal-releases/2");
     expect(screen.queryByRole("button", { name: /Make Boundary release/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the releases without download links, and says who can download, when canDownload is false", () => {
+    render(<BoundaryReleases boundaryId="b1" releases={[release(2), release(1)]} canMake={false} canDownload={false} />);
+    expect(screen.getByText("Release 2")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Download Boundary release/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Only the Boundary Owner, a Compliance Manager or an Admin can download a Boundary release.")).toBeInTheDocument();
   });
 
   it("says when there is none yet", () => {

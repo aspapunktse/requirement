@@ -109,7 +109,7 @@ describe("Boundary releases (#470)", { timeout: 120_000 }, () => {
   });
 
   it("downloads exactly the stored bytes, and they match the manifest", async () => {
-    const response = await download(fx.users.viewer, b.main, 1);
+    const response = await download(fx.users.owner, b.main, 1);
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/zip");
     expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="boundary-release-1-.*\.zip"$/);
@@ -181,18 +181,39 @@ describe("Boundary releases (#470)", { timeout: 120_000 }, () => {
   it("lists the releases with canCreate for the allowed roles only", async () => {
     const asViewer = await (await list(fx.users.viewer, b.main)).json();
     expect(asViewer.canCreate).toBe(false);
+    expect(asViewer.canDownload).toBe(false);
     expect(asViewer.releases).toHaveLength(1);
     expect(asViewer.releases[0]).not.toHaveProperty("data");
-    for (const key of ["owner", "complianceManager", "admin"] as const) expect((await (await list(fx.users[key], b.main)).json()).canCreate, key).toBe(true);
-    expect((await (await list(fx.users.owner, b.retired)).json()).canCreate).toBe(false);
+    for (const key of ["owner", "complianceManager", "admin"] as const) {
+      const body = await (await list(fx.users[key], b.main)).json();
+      expect(body.canCreate, key).toBe(true);
+      expect(body.canDownload, key).toBe(true);
+    }
+    const retired = await (await list(fx.users.owner, b.retired)).json();
+    expect(retired.canCreate).toBe(false);
+    expect(retired.canDownload).toBe(true);
     expect((await list(fx.users.viewer, "does-not-exist")).status).toBe(404);
     expect((await list(null, b.main)).status).toBe(401);
   });
 
+  it("refuses a download to everyone but the Boundary Owner, a Compliance Manager and an Admin: 403, no bytes", async () => {
+    for (const key of ["otherOwner", "viewer", "reviewer", "riskOwner", "businessRiskOwner"] as const) {
+      const response = await download(fx.users[key], b.main, 1);
+      expect(response.status, key).toBe(403);
+      expect(response.headers.get("content-type"), key).not.toBe("application/zip");
+      expect((await response.arrayBuffer()).byteLength, key).toBeLessThan(500);
+    }
+    for (const key of ["owner", "complianceManager", "admin"] as const) {
+      const response = await download(fx.users[key], b.main, 1);
+      expect(response.status, key).toBe(200);
+      expect((await response.arrayBuffer()).byteLength, key).toBeGreaterThan(1000);
+    }
+  });
+
   it("404s a missing number, a malformed one and an unknown Boundary on download", async () => {
-    expect((await download(fx.users.viewer, b.main, 2)).status).toBe(404);
-    for (const raw of ["0", "-1", "1.5", "abc", "01"]) expect((await download(fx.users.viewer, b.main, raw)).status, raw).toBe(404);
-    expect((await download(fx.users.viewer, "does-not-exist", 1)).status).toBe(404);
+    expect((await download(fx.users.owner, b.main, 2)).status).toBe(404);
+    for (const raw of ["0", "-1", "1.5", "abc", "01"]) expect((await download(fx.users.owner, b.main, raw)).status, raw).toBe(404);
+    expect((await download(fx.users.owner, "does-not-exist", 1)).status).toBe(404);
     expect((await download(null, b.main, 1)).status).toBe(401);
   });
 

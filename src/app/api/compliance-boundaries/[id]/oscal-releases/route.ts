@@ -7,9 +7,10 @@ import { createBoundaryRelease, listBoundaryReleases } from "@/lib/oscal/boundar
 type Ctx = RouteContext<"/api/compliance-boundaries/[id]/oscal-releases">;
 
 /**
- * Lists a Compliance Boundary's releases, newest first (#470), without their bytes. Every signed-in role may read them, as they read
- * the Boundary (ADR 0016); 404 for an unknown Boundary. `canCreate` says whether the acting user may make one now (the Boundary
- * Owner, a Compliance Manager or an Admin, on a Boundary that isn't retired), so the page can show or hide its button.
+ * Lists a Compliance Boundary's releases, newest first (#470), as metadata only (number, date, made by, SHA-256; never the bytes).
+ * Every signed-in role may list them, as they read the Boundary (ADR 0016); 404 for an unknown Boundary. `canCreate` says whether
+ * the acting user may make one now (the Boundary Owner, a Compliance Manager or an Admin, on a Boundary that isn't retired), and
+ * `canDownload` whether they may download one (the same three roles, retired or not), so the page can show or hide its button and links.
  */
 export async function GET(request: NextRequest, ctx: Ctx): Promise<NextResponse> {
   const auth = await authenticate(request);
@@ -18,7 +19,8 @@ export async function GET(request: NextRequest, ctx: Ctx): Promise<NextResponse>
   const boundary = await prisma.complianceBoundary.findUnique({ where: { id }, select: { boundaryOwnerId: true, retiredAt: true } });
   if (!boundary) return NextResponse.json({ error: NOT_FOUND_MESSAGE }, { status: 404 });
   const releases = await listBoundaryReleases(id);
-  return NextResponse.json({ releases, canCreate: boundary.retiredAt === null && canManageBoundaryMembers(auth.user, boundary) });
+  const allowed = canManageBoundaryMembers(auth.user, boundary);
+  return NextResponse.json({ releases, canCreate: boundary.retiredAt === null && allowed, canDownload: allowed });
 }
 
 /**

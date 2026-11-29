@@ -361,7 +361,7 @@ export function BoundaryView({
 
       <StatementPanel statement={statement} number={retired ? undefined : 3} />
 
-      {(releases.length > 0 || !retired) && <BoundaryReleases boundaryId={boundary.id} releases={releases} canMake={canManageMembers && !retired} number={retired ? undefined : 4} />}
+      {(releases.length > 0 || !retired) && <BoundaryReleases boundaryId={boundary.id} releases={releases} canMake={canManageMembers && !retired} canDownload={canManageMembers} number={retired ? undefined : 4} />}
 
       {drawerOpen && canChangeMembers && (
         <MembershipDrawer
