@@ -128,6 +128,22 @@ export async function startOrWidenChangeReview(
 
   const after = await readClassification(tx, systemId);
   const added = await remitPairsAdded(tx, before, after);
+  return addToChangeReview(tx, systemId, added, actorId);
+}
+
+/**
+ * Stores `added` (Control, participant) pairs on the System's Change Review: starts one when none is open, otherwise widens it with the
+ * pairs it doesn't hold yet (a participant that gains Controls recommends again). Null when `added` holds nothing the open review lacks.
+ * The caller has locked the System and checked that it may have a Change Review.
+ */
+async function addToChangeReview(
+  tx: Tx,
+  systemId: string,
+  added: { controlId: string; reviewGroupId: string | null }[],
+  actorId: string,
+  /** A definition change (#46): the live Recommendations of every participant in `added` are voided, though the review already holds their pairs. */
+  voidKnown = false,
+): Promise<ChangeReviewStart | null> {
   if (added.length === 0) return null;
 
   const open = await tx.changeReview.findFirst({ where: { systemId, status: "OPEN" }, include: { controls: { select: { controlId: true, reviewGroupId: true } } } });
@@ -140,23 +156,52 @@ export async function startOrWidenChangeReview(
 
   const known = new Set(open.controls.map((row) => pairKey(row.controlId, row.reviewGroupId)));
   const fresh = added.filter((pair) => !known.has(pairKey(pair.controlId, pair.reviewGroupId)));
-  if (fresh.length === 0) return null;
-  await tx.changeReviewControl.createMany({ data: fresh.map((pair) => ({ changeReviewId: open.id, ...pair })) });
-  const names = await groupNames(tx, fresh.map((pair) => pair.reviewGroupId));
-  await logChangeEvent(systemId, "CHANGE_REVIEW_WIDENED", `Change Review widened: ${describeAdded(fresh, names)}`, actorId, tx);
-  // A participant that gained Controls recommends again, on everything it now has.
+  if (fresh.length === 0 && !voidKnown) return null;
+  let names = new Map<string, string>();
+  if (fresh.length > 0) {
+    await tx.changeReviewControl.createMany({ data: fresh.map((pair) => ({ changeReviewId: open.id, ...pair })) });
+    names = await groupNames(tx, fresh.map((pair) => pair.reviewGroupId));
+    await logChangeEvent(systemId, "CHANGE_REVIEW_WIDENED", `Change Review widened: ${describeAdded(fresh, names)}`, actorId, tx);
+  }
+  // A participant that gained Controls recommends again, on everything it now has; so does one whose Control's definition changed,
+  // since its Recommendation was made against the old text.
   const voidedAt = new Date();
-  for (const reviewGroupId of new Set(fresh.map((pair) => pair.reviewGroupId))) {
+  const reason = fresh.length > 0 ? "Controls were added to the Change Review" : "The definition of a Control in the Change Review changed";
+  const affected = voidKnown ? added : fresh;
+  if (voidKnown && fresh.length === 0) names = await groupNames(tx, affected.map((pair) => pair.reviewGroupId));
+  for (const reviewGroupId of new Set(affected.map((pair) => pair.reviewGroupId))) {
     const voided = await tx.recommendation.updateMany({
       where: { changeReviewId: open.id, reviewGroupId, voidedAt: null },
-      data: { voidedAt, voidReason: "Controls were added to the Change Review" },
+      data: { voidedAt, voidReason: reason },
     });
     if (voided.count > 0) {
       const name = reviewGroupId === null ? BASE_REVIEW_STEP_NAME : (names.get(reviewGroupId) ?? "A group");
-      await logChangeEvent(systemId, "RECOMMENDATION_REOPENED", `${name} Recommendation reopened: Controls were added to the Change Review`, actorId, tx);
+      await logChangeEvent(systemId, "RECOMMENDATION_REOPENED", `${name} Recommendation reopened: ${reason}`, actorId, tx);
     }
   }
   return { changeReviewId: open.id, widened: true };
+}
+
+/**
+ * A substantive change to a definition (#46) reached `systemId`, which has Assessments on `controlIds` (the changed Control, or the
+ * Controls mapped to the changed Requirement that it has Assessments on). On a System with an ATO or Onboarded, and open, the
+ * Controls are added to the review of each participant whose remit holds them: a Change Review starts, or the open one is widened with
+ * the pairs it lacks (a pair it already holds is skipped, so one review never lists a Control twice, but the live Recommendations of every participant holding an affected Control are voided: they were made against the old text). A Control in nobody's remit
+ * (a stale Assessment) falls to the base review, so the System is still asked. The System keeps its status and every Assessment keeps
+ * its status. Null when nothing was started or touched. The caller has locked the System and writes the definition's Change Event.
+ */
+export async function startOrWidenChangeReviewForDefinition(tx: Tx, systemId: string, controlIds: string[], actorId: string): Promise<ChangeReviewStart | null> {
+  const system = await tx.system.findUnique({ where: { id: systemId }, select: { status: true, evaluationClosedAt: true } });
+  if (!system || !CHANGE_REVIEW_STATUSES.includes(system.status) || system.evaluationClosedAt) return null;
+
+  const classification = await readClassification(tx, systemId);
+  const remit = await remitParticipantsByControl(tx, classification, controlIds);
+  const added: { controlId: string; reviewGroupId: string | null }[] = [];
+  for (const controlId of controlIds) {
+    const participants = remit.get(controlId) ?? new Set<string | null>([null]);
+    for (const reviewGroupId of participants) added.push({ controlId, reviewGroupId });
+  }
+  return addToChangeReview(tx, systemId, added, actorId, true);
 }
 
 export type ChangeReviewParticipant = {

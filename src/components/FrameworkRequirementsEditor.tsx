@@ -7,6 +7,9 @@ import {
   type MappedControl,
   type PickableControl,
 } from "@/components/ControlMappingEditor";
+import { DefinitionHistory } from "@/components/DefinitionHistory";
+import { toRevisionView } from "@/lib/definition-fields";
+import type { DefinitionChangeKind } from "@prisma/client";
 
 export type RequirementRow = {
   id: string;
@@ -15,6 +18,8 @@ export type RequirementRow = {
   title: string;
   text: string;
   mappings: MappedControl[];
+  /** The edits to the title and text on a Published Framework (#46), newest first; as the API returns them. */
+  revisions?: { id: string; kind: DefinitionChangeKind; previous: unknown; changedAt: string | Date; changedBy: { name: string } | null }[];
 };
 
 type RequirementDraft = { code: string; section: string; title: string; text: string };
@@ -119,12 +124,15 @@ function RequirementFields({
 export function FrameworkRequirementsEditor({
   frameworkId,
   licensing,
+  published = false,
   initialRequirements,
   controls,
   onChanged,
 }: {
   frameworkId: string;
   licensing: "PARAPHRASE_ONLY" | "QUOTABLE";
+  /** The Framework is Published: an edit to a Requirement's title or text is kept in its history and, if substantive, asks Systems to re-check (#46). */
+  published?: boolean;
   initialRequirements: RequirementRow[];
   controls: PickableControl[];
   /** Called after every mutation has reloaded the Requirements, so the page around can refresh its own figures. */
@@ -135,6 +143,7 @@ export function FrameworkRequirementsEditor({
   const [newDraft, setNewDraft] = useState<RequirementDraft>(EMPTY_DRAFT);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<RequirementDraft>(EMPTY_DRAFT);
+  const [changeKind, setChangeKind] = useState<DefinitionChangeKind>("SUBSTANTIVE");
 
   const basePath = `/api/frameworks/${frameworkId}/requirements`;
 
@@ -167,6 +176,7 @@ export function FrameworkRequirementsEditor({
 
   function startEditing(requirement: RequirementRow) {
     setEditingId(requirement.id);
+    setChangeKind("SUBSTANTIVE");
     setEditDraft({
       code: requirement.code,
       section: requirement.section,
@@ -180,10 +190,12 @@ export function FrameworkRequirementsEditor({
     event.preventDefault();
     if (!editingId) return;
     setError(null);
+    const original = requirements.find((requirement) => requirement.id === editingId);
+    const definitionChanged = !!original && (original.title !== editDraft.title.trim() || original.text !== editDraft.text.trim());
     const response = await fetch(`${basePath}/${editingId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(editDraft),
+      body: JSON.stringify(published && definitionChanged && changeKind === "COSMETIC" ? { ...editDraft, changeKind } : editDraft),
     });
     if (!response.ok) {
       setError(await errorMessage(response, "Failed to update the Requirement"));
@@ -237,6 +249,22 @@ export function FrameworkRequirementsEditor({
                       licensing={licensing}
                       idPrefix={`edit-${requirement.id}`}
                     />
+                    {published && (requirement.title !== editDraft.title.trim() || requirement.text !== editDraft.text.trim()) && (
+                      <fieldset className="flex flex-col gap-1 text-sm">
+                        <legend className="font-medium">Kind of change to the definition</legend>
+                        <label className="flex items-center gap-2">
+                          <input type="radio" name={`kind-${requirement.id}`} checked={changeKind === "SUBSTANTIVE"} onChange={() => setChangeKind("SUBSTANTIVE")} />
+                          Substantive
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input type="radio" name={`kind-${requirement.id}`} checked={changeKind === "COSMETIC"} onChange={() => setChangeKind("COSMETIC")} />
+                          Cosmetic
+                        </label>
+                        <small className="text-rg-muted">
+                          Substantive asks the Systems that have this Framework in scope and Assessments on its mapped Controls to re-check, and starts a Change Review where a System has an ATO or is Onboarded. Cosmetic (a typo, a rewording that keeps the meaning) asks nobody. Both are kept in the history.
+                        </small>
+                      </fieldset>
+                    )}
                     <div className="flex gap-2">
                       <Button type="submit" variant="primary">
                         Save Requirement
@@ -270,6 +298,14 @@ export function FrameworkRequirementsEditor({
                       {requirement.text}
                     </p>
                   </>
+                )}
+                {published && editingId !== requirement.id && (requirement.revisions?.length ?? 0) > 0 && (
+                  <details className="mt-2 text-sm">
+                    <summary className="cursor-pointer">Definition history ({requirement.revisions?.length})</summary>
+                    <div className="mt-2">
+                      <DefinitionHistory revisions={(requirement.revisions ?? []).map(toRevisionView)} subject={requirement.code} />
+                    </div>
+                  </details>
                 )}
                 <ControlMappingEditor
                   frameworkId={frameworkId}

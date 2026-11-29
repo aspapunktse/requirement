@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { controlAssessmentStatusTone } from "@/lib/status-tones";
@@ -522,6 +523,15 @@ export function ControlDrawer({
             <p className="sc-callout warn">
               No longer applicable to this System&apos;s current classification or Framework Scope — left in place because it was already worked on. Resolve it manually below, remove it, or leave it as a
               record.
+            </p>
+          )}
+
+          {!stale && assessment && row.definitionChange && (!assessment.updatedAt || row.definitionChange.changedAt > assessment.updatedAt) && (
+            <p className="sc-callout warn" data-testid="definition-changed-note">
+              <span>
+                Definition changed since this was last confirmed.{" "}
+                <Link href={`/controls/${encodeURIComponent(control.code)}?tab=history#revision-${row.definitionChange.revisionId}`}>See the change in {control.code}&apos;s history</Link>.
+              </span>
             </p>
           )}
 

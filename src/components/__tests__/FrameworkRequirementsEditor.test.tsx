@@ -20,11 +20,12 @@ function calls(method: string) {
   return (fetch as ReturnType<typeof vi.fn>).mock.calls.filter(([, init]) => init?.method === method);
 }
 
-function renderEditor(licensing: "PARAPHRASE_ONLY" | "QUOTABLE" = "PARAPHRASE_ONLY") {
+function renderEditor(licensing: "PARAPHRASE_ONLY" | "QUOTABLE" = "PARAPHRASE_ONLY", published = false) {
   return render(
     <FrameworkRequirementsEditor
       frameworkId="f1"
       licensing={licensing}
+      published={published}
       initialRequirements={stored}
       controls={controls}
     />,
@@ -158,5 +159,57 @@ describe("FrameworkRequirementsEditor", () => {
     await user.click(addForm().getByRole("button", { name: "Add Requirement" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("already has a Requirement with that code");
+  });
+
+  it("on a Published Framework offers the kind of change once the title or text changed, and sends COSMETIC only when picked (#46)", async () => {
+    const user = userEvent.setup();
+    renderEditor("PARAPHRASE_ONLY", true);
+    await user.click(screen.getByRole("button", { name: "Edit Art. 1" }));
+    expect(screen.queryByRole("group", { name: "Kind of change to the definition" })).not.toBeInTheDocument();
+    const title = screen.getAllByLabelText("Title")[0];
+    await user.clear(title);
+    await user.type(title, "Renamed");
+    expect(screen.getByRole("radio", { name: "Substantive" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Cosmetic" }));
+    await user.click(screen.getByRole("button", { name: "Save Requirement" }));
+    await waitFor(() => expect(calls("PATCH")).toHaveLength(1));
+    expect(JSON.parse(calls("PATCH")[0][1].body)).toMatchObject({ title: "Renamed", changeKind: "COSMETIC" });
+  });
+
+  it("sends no changeKind for the default substantive choice, and a Draft Framework has no choice at all (#46)", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderEditor("PARAPHRASE_ONLY", true);
+    await user.click(screen.getByRole("button", { name: "Edit Art. 1" }));
+    const title = screen.getAllByLabelText("Title")[0];
+    await user.clear(title);
+    await user.type(title, "Renamed");
+    await user.click(screen.getByRole("button", { name: "Save Requirement" }));
+    await waitFor(() => expect(calls("PATCH")).toHaveLength(1));
+    expect(JSON.parse(calls("PATCH")[0][1].body)).not.toHaveProperty("changeKind");
+    unmount();
+
+    renderEditor("PARAPHRASE_ONLY", false);
+    await user.click(screen.getByRole("button", { name: "Edit Art. 1" }));
+    const draftTitle = screen.getAllByLabelText("Title")[0];
+    await user.clear(draftTitle);
+    await user.type(draftTitle, "Renamed again");
+    expect(screen.queryByRole("group", { name: "Kind of change to the definition" })).not.toBeInTheDocument();
+  });
+
+  it("shows a Requirement's definition history on a Published Framework only (#46)", () => {
+    stored = [
+      requirement({
+        id: "q1",
+        code: "Art. 1",
+        revisions: [{ id: "r1", kind: "SUBSTANTIVE", previous: { title: "Old title" }, changedAt: "2026-11-01T10:00:00.000Z", changedBy: { name: "Ada Admin" } }],
+      }),
+    ];
+    const { unmount } = renderEditor("PARAPHRASE_ONLY", true);
+    expect(screen.getByText("Definition history (1)")).toBeInTheDocument();
+    expect(screen.getByText("Old title")).toBeInTheDocument();
+    expect(screen.getByText(/by Ada Admin/)).toBeInTheDocument();
+    unmount();
+    renderEditor("PARAPHRASE_ONLY", false);
+    expect(screen.queryByText(/Definition history/)).not.toBeInTheDocument();
   });
 });

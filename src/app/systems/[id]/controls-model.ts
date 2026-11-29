@@ -38,6 +38,8 @@ export type Assessment = {
   assessedBy?: { name: string } | null;
   /** ISO timestamp of the last person-set change. */
   assessedAt?: string | null;
+  /** ISO timestamp of the last save of any field: what "last confirmed" means for the definition-changed note (#46). */
+  updatedAt?: string;
   evidence: string | null;
   notes: string | null;
   selfAssessmentAnswer: SelfAssessmentAnswer | null;
@@ -76,6 +78,8 @@ export type AssessmentRow = {
   assessment: Assessment;
   queries: AssessmentQuery[];
   effective: EffectiveStatus | null;
+  /** A substantive change to the Control's definition was made after this Assessment was last updated (#46): the newest such change. Absent or null: none. */
+  definitionChange?: { revisionId: string; changedAt: string } | null;
   /** The server's answer to "may this viewer raise and resolve Queries on this Control" (a Review Group member can in the group's remit, #201); absent: fall back to the role. */
   canManageQueries?: boolean;
 };

@@ -10,7 +10,7 @@ import "../../library.css";
 import "../control-page.css";
 import { controlHref } from "../control-page-logic";
 import type { ControlEditView } from "./control-edit-data";
-import { draftOf, draftProblems, editBody, hasChanges, type EditDraft } from "./control-edit-logic";
+import { changesDefinition, draftOf, draftProblems, editBody, hasChanges, type EditDraft } from "./control-edit-logic";
 
 const IMPACT_LEVELS = ["LOW", "MODERATE", "HIGH", "CRITICAL"] as const;
 const IMPACT_LABEL = { LOW: "Low", MODERATE: "Moderate", HIGH: "High", CRITICAL: "Critical" } as const;
@@ -38,6 +38,7 @@ export function ControlEditor({ view, returnTab }: { view: ControlEditView; retu
   const changed = hasChanges(control, draft);
   const problems = draftProblems(control, draft);
   const backHref = controlHref(control.code, returnTab);
+  const definitionChanged = changesDefinition(editBody(control, draft));
 
   function change(patch: Partial<EditDraft>) {
     setDraft((previous) => ({ ...previous, ...patch }));
@@ -230,6 +231,23 @@ export function ControlEditor({ view, returnTab }: { view: ControlEditView; retu
           </>
         ) : (
           <p className="cp-muted cp-small">An Organizational Control is implemented once by the Organization, so it has no Self-Assessment Question, Deployment Facets, Sensitivity Level or Impact Level scoping.</p>
+        )}
+
+        {definitionChanged && (
+          <fieldset className="cp-fieldset">
+            <legend>Kind of change to the definition</legend>
+            <label className="cp-check">
+              <input type="radio" name={`${id}-kind`} checked={draft.changeKind === "SUBSTANTIVE"} onChange={() => change({ changeKind: "SUBSTANTIVE" })} />
+              Substantive
+            </label>
+            <label className="cp-check">
+              <input type="radio" name={`${id}-kind`} checked={draft.changeKind === "COSMETIC"} onChange={() => change({ changeKind: "COSMETIC" })} />
+              Cosmetic
+            </label>
+            <small>
+              Substantive asks every System with an Assessment on this Control to re-check it, and starts a Change Review where a System has an ATO or is Onboarded. Cosmetic (a typo, a rewording that keeps the meaning) asks nobody. Both are kept in the Control&apos;s history, and no Assessment status changes.
+            </small>
+          </fieldset>
         )}
 
         {problems.length > 0 && (

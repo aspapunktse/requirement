@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { authorizeFrameworkCuration } from "@/lib/framework-curation";
 import { logMappingChange, requirementInclude } from "@/lib/frameworks";
 import { finishRecompute, prepareRecompute, scopeForMappedControls } from "@/lib/applicability-recompute";
+import { diffDefinition, REQUIREMENT_DEFINITION_FIELDS } from "@/lib/definition-fields";
+import { recordRequirementDefinitionChange } from "@/lib/definition-history";
 import { frameworkLabel } from "@/lib/framework-label";
 import { dropOrphanedFirstRoundMarkings } from "@/lib/first-round";
 
@@ -14,11 +16,19 @@ const updateRequirementSchema = z
     section: z.string().trim().min(1).optional(),
     title: z.string().trim().min(1).optional(),
     text: z.string().trim().min(1).optional(),
+    // How the editor classes a change to the title or text on a Published Framework (#46); ignored otherwise and when nothing changed.
+    changeKind: z.enum(["SUBSTANTIVE", "COSMETIC"]).optional(),
   })
-  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+  .refine((data) => Object.entries(data).some(([key, value]) => key !== "changeKind" && value !== undefined), {
     message: "Provide at least one field to update",
   });
 
+/**
+ * Edits a Requirement. On a Published Framework a change to the title or text is kept as a Definition Revision (earlier text, who,
+ * when, kind) and, unless the editor marks it cosmetic (`changeKind`), asks the Systems that have the Framework in scope and
+ * Assessments on the Controls mapped to it to re-check: a Change Event on each, a Change Review on one with an ATO or Onboarded
+ * (#46). No Assessment status changes. A Draft Framework's Requirements are edited freely: no history, nobody asked.
+ */
 export async function PATCH(
   request: NextRequest,
   ctx: RouteContext<"/api/frameworks/[id]/requirements/[requirementId]">,
@@ -38,12 +48,32 @@ export async function PATCH(
     return NextResponse.json({ error: "Requirement not found" }, { status: 404 });
   }
 
+  const { changeKind, ...fields } = parsed.data;
   try {
-    const requirement = await prisma.requirement.update({
-      where: { id: requirementId },
-      data: parsed.data,
-      include: requirementInclude,
-    });
+    const requirement = await prisma.$transaction(
+      async (tx) => {
+        // Locked first, so two overlapping edits each record the text the other left. NO KEY UPDATE, as system-lock.ts: a concurrent insert
+        // of a Change Review row referencing a Control needs only a key share and must not deadlock with this lock.
+        await tx.$queryRaw`SELECT "id" FROM "Requirement" WHERE "id" = ${requirementId} FOR NO KEY UPDATE`;
+        const current = await tx.requirement.findFirst({
+          where: { id: requirementId, frameworkId: id },
+          select: { id: true, code: true, title: true, text: true, framework: { select: { id: true, name: true, version: true, isBase: true, status: true } } },
+        });
+        if (!current) throw new Prisma.PrismaClientKnownRequestError("Requirement not found", { code: "P2025", clientVersion: Prisma.prismaVersion.client });
+        const { changed, previous } = diffDefinition(REQUIREMENT_DEFINITION_FIELDS, { title: current.title, text: current.text }, fields);
+        await tx.requirement.update({ where: { id: requirementId }, data: fields, select: { id: true } });
+        if (changed.length > 0 && current.framework.status === "PUBLISHED") {
+          await recordRequirementDefinitionChange(
+            tx,
+            { id: current.id, code: fields.code ?? current.code, framework: current.framework },
+            { changed, previous, kind: changeKind ?? "SUBSTANTIVE" },
+            auth.user.id,
+          );
+        }
+        return tx.requirement.findUniqueOrThrow({ where: { id: requirementId }, include: requirementInclude });
+      },
+      { timeout: 30_000 },
+    );
     return NextResponse.json({ requirement });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {

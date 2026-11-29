@@ -10,6 +10,8 @@ import { loadControlFor } from "@/lib/control-library";
 import { isScopedOrganizationalControl, ORGANIZATIONAL_SCOPING_ERROR } from "@/lib/control-schema";
 import { sensitivityLevelSchema } from "@/lib/sensitivity-level";
 import { MAX_EVIDENCE_VALIDITY_MONTHS } from "@/lib/evidence";
+import { CONTROL_DEFINITION_FIELDS, diffDefinition } from "@/lib/definition-fields";
+import { recordControlDefinitionChange } from "@/lib/definition-history";
 import { finishRecompute, prepareRecompute, scopeForControl } from "@/lib/applicability-recompute";
 
 const impactLevelSchema = z.nativeEnum(ImpactLevel).nullable();
@@ -43,8 +45,11 @@ const updateControlSchema = z
     ownerId: z.string().min(1).nullable().optional(),
     // Months evidence on the Control stays valid after it is collected; null = it doesn't expire (#455).
     evidenceValidityMonths: z.number().int().min(1).max(MAX_EVIDENCE_VALIDITY_MONTHS).nullable().optional(),
+    // How the editor classes a change to the definition text (#46): substantive (the default) asks the affected Systems to re-check,
+    // cosmetic is only kept in the history. Ignored when the save changes no definition text.
+    changeKind: z.enum(["SUBSTANTIVE", "COSMETIC"]).optional(),
   })
-  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+  .refine((data) => Object.entries(data).some(([key, value]) => key !== "changeKind" && value !== undefined), {
     message: "Provide at least one field to update",
   });
 
@@ -58,7 +63,10 @@ const sameIds = (a: string[], b: string[]) => new Set(a).size === new Set(b).siz
  * to is recomputed for this Control (F-AP.3, #87): Not Started Assessments appear where it now
  * applies, untouched ones go where it no longer does, touched ones are kept as stale.
  * `mandatory`, the evidence validity period (#455; it moves when existing evidence reads as stale, never any stored row), the Control Owner and text edits don't change applicability, so they
- * recompute nothing. Assigning or clearing the Control Owner (F-CL.3, #119) is catalog curation, so
+ * recompute nothing. A change to the definition text (title, description, Self-Assessment Question, Intent, Examples) is kept as a
+ * Definition Revision with the earlier text and who made it (#46); unless the editor marks it cosmetic (`changeKind`) it also asks the
+ * Systems with an Assessment on the Control to re-check: a Change Event on each, a Change Review on one with an ATO or Onboarded. The
+ * revision, the events, the reviews and the edit commit together; no Assessment status changes. Assigning or clearing the Control Owner (F-CL.3, #119) is catalog curation, so
  * it writes no Change Event (F-CE.1); an unknown User id is a 400 and changes nothing.
  */
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/controls/[id]">) {
@@ -93,6 +101,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/contro
     minAvailabilityImpactLevel,
     ownerId,
     evidenceValidityMonths,
+    changeKind,
   } = parsed.data;
   if (ownerId) {
     const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { id: true, role: true } });
@@ -124,28 +133,44 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/contro
   const pending = scopingChanged ? await prepareRecompute(await scopeForControl(id), { snapshot: true }) : null;
 
   try {
-    // The write returns no nested include: the include is read afterwards in one snapshot (#279).
-    await prisma.control.update({
-      where: { id },
-      data: {
-        ...(title !== undefined && { title }),
-        ...(description !== undefined && { description }),
-        ...(category !== undefined && { category }),
-        ...(mandatory !== undefined && { mandatory }),
-        ...(question !== undefined && { question }),
-        ...(intent !== undefined && { intent }),
-        ...(examples !== undefined && { examples }),
-        ...(deploymentFacetIds !== undefined && {
-          deploymentFacets: { set: deploymentFacetIds.map((facetId) => ({ id: facetId })) },
-        }),
-        ...(minSensitivityLevel !== undefined && { minSensitivityLevel }),
-        ...(minIntegrityImpactLevel !== undefined && { minIntegrityImpactLevel }),
-        ...(minAvailabilityImpactLevel !== undefined && { minAvailabilityImpactLevel }),
-        ...(ownerId !== undefined && { ownerId }),
-        ...(evidenceValidityMonths !== undefined && { evidenceValidityMonths }),
+    // The edit, its Definition Revision and what a substantive change starts commit together (#46). The Control row is locked first (FOR NO KEY UPDATE, so a
+    // Change Review row referencing it can still be inserted), so two overlapping edits each record the text the other left. The write returns no nested include: the include is read afterwards in one snapshot (#279).
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Control" WHERE "id" = ${id} FOR NO KEY UPDATE`;
+        const current = await tx.control.findUnique({
+          where: { id },
+          select: { code: true, title: true, description: true, question: true, intent: true, examples: true },
+        });
+        if (!current) throw new Prisma.PrismaClientKnownRequestError("Control not found", { code: "P2025", clientVersion: Prisma.prismaVersion.client });
+        const { changed, previous } = diffDefinition(CONTROL_DEFINITION_FIELDS, current, { title, description, question, intent, examples });
+        await tx.control.update({
+          where: { id },
+          data: {
+            ...(title !== undefined && { title }),
+            ...(description !== undefined && { description }),
+            ...(category !== undefined && { category }),
+            ...(mandatory !== undefined && { mandatory }),
+            ...(question !== undefined && { question }),
+            ...(intent !== undefined && { intent }),
+            ...(examples !== undefined && { examples }),
+            ...(deploymentFacetIds !== undefined && {
+              deploymentFacets: { set: deploymentFacetIds.map((facetId) => ({ id: facetId })) },
+            }),
+            ...(minSensitivityLevel !== undefined && { minSensitivityLevel }),
+            ...(minIntegrityImpactLevel !== undefined && { minIntegrityImpactLevel }),
+            ...(minAvailabilityImpactLevel !== undefined && { minAvailabilityImpactLevel }),
+            ...(ownerId !== undefined && { ownerId }),
+            ...(evidenceValidityMonths !== undefined && { evidenceValidityMonths }),
+          },
+          select: { id: true },
+        });
+        if (changed.length > 0) {
+          await recordControlDefinitionChange(tx, { id, code: current.code }, { changed, previous, kind: changeKind ?? "SUBSTANTIVE" }, auth.user.id);
+        }
       },
-      select: { id: true },
-    });
+      { timeout: 30_000 },
+    );
     await finishRecompute(pending, `Control ${control.code} scoping edited`);
     const updated = await loadControlFor(auth.user, id);
     if (!updated) {

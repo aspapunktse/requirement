@@ -148,6 +148,11 @@ export const requirementInclude = {
       control: { select: { id: true, code: true, title: true } },
     },
   },
+  // The Definition Revisions of the Requirement, newest first (#46); only a Published Framework's Requirement has any.
+  revisions: {
+    orderBy: [{ changedAt: "desc" }, { id: "desc" }],
+    select: { id: true, kind: true, previous: true, changedAt: true, changedBy: { select: { name: true } } },
+  },
 } satisfies Prisma.RequirementInclude;
 
 /**
