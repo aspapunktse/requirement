@@ -1,13 +1,41 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { RoleView } from "@/app/home/role-view";
+import type { SystemRow } from "@/app/systems/systems-types";
 import { prisma } from "@/lib/prisma";
 import { recordStatSnapshots } from "@/lib/stat-snapshots";
 import { roleView } from "@/app/home/role-view";
 import { statNumber, utcDay } from "@/app/home/home-snapshots";
 import { weekEnds } from "@/app/home/home-trends";
-import { loadSystemRowsForCounts } from "@/app/systems/systems-data";
 import { systemsStatKey } from "@/app/systems/systems-trends";
 import { viewCounts } from "@/app/systems/systems-logic";
 import { VIEW_KEYS } from "@/app/systems/systems-types";
+
+// What the recording itself computed, per User: it calls these two loaders, and the test compares the stored
+// rows with their results. Reading them again afterwards would be a second read of figures over every System
+// in the database, which other test files change in the meantime (the flake this replaces).
+const computed = vi.hoisted(() => ({ views: new Map<string, RoleView>(), systemRows: new Map<string, SystemRow[]>() }));
+vi.mock("@/app/home/role-view", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/home/role-view")>();
+  return {
+    ...actual,
+    roleView: async (...args: Parameters<typeof actual.roleView>) => {
+      const view = await actual.roleView(...args);
+      computed.views.set(args[0].id, view);
+      return view;
+    },
+  };
+});
+vi.mock("@/app/systems/systems-data", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/systems/systems-data")>();
+  return {
+    ...actual,
+    loadSystemRowsForCounts: async (...args: Parameters<typeof actual.loadSystemRowsForCounts>) => {
+      const systemRows = await actual.loadSystemRowsForCounts(...args);
+      computed.systemRows.set(args[0].id, systemRows);
+      return systemRows;
+    },
+  };
+});
 
 const suffix = `${process.pid}-${Date.now()}`;
 const emails = [`test-snap-a-${suffix}@example.com`, `test-snap-b-${suffix}@example.com`];
@@ -34,7 +62,8 @@ afterAll(async () => {
 describe("recording the daily stat snapshots (#227)", () => {
   it("stores the figures /home shows, per user, for today's UTC day", async () => {
     const run = await recordStatSnapshots(now, { userIds: [a.id] });
-    const view = await roleView(a, now);
+    // The figures /home shows, as the run computed them with roleView.
+    const view = computed.views.get(a.id)!;
     const stored = await homeRows(a.id);
     expect(run.failedUsers).toBe(0);
     expect(run.recorded).toBe(view.stats.length + SYSTEMS_KEYS);
@@ -73,37 +102,41 @@ describe("recording the daily stat snapshots (#227)", () => {
   });
 });
 
+// The other points of a trend are derived live from every System in the database, which other test files
+// change between two reads. So a snapshot that must be ignored is checked by its planted value not showing,
+// never by comparing with an earlier read. Planted values are far above any real count.
+const PLANTED = { used: 900_987, live: 900_654, offDay: 900_321, otherUser: 900_555, otherRole: 900_111, currentRole: 900_222 };
+
 describe("trends read the snapshots (#227)", () => {
   it("uses the snapshot on a week-end's exact day and derived values elsewhere; the last point stays live", async () => {
     await prisma.statSnapshot.deleteMany({ where: { userId: a.id } });
     const stat = (await roleView(a, now)).stats[0];
-    const derived = stat.trend as number[];
     const ends = weekEnds(now);
     await prisma.statSnapshot.createMany({
       data: [
-        { userId: a.id, role: "VIEWER", statKey: stat.label, value: 987, day: utcDay(ends[3]) },
+        { userId: a.id, role: "VIEWER", statKey: stat.label, value: PLANTED.used, day: utcDay(ends[3]) },
         // The live day's snapshot must not replace the live value.
-        { userId: a.id, role: "VIEWER", statKey: stat.label, value: 654, day: utcDay(ends[6]) },
+        { userId: a.id, role: "VIEWER", statKey: stat.label, value: PLANTED.live, day: utcDay(ends[6]) },
         // A day that is not a week end is ignored.
-        { userId: a.id, role: "VIEWER", statKey: stat.label, value: 321, day: utcDay(new Date(ends[2].getTime() + 86_400_000)) },
+        { userId: a.id, role: "VIEWER", statKey: stat.label, value: PLANTED.offDay, day: utcDay(new Date(ends[2].getTime() + 86_400_000)) },
       ],
     });
     const trend = (await roleView(a, now)).stats.find((s) => s.label === stat.label)?.trend as number[];
-    expect(trend[3]).toBe(987);
-    expect(trend[6]).toBe(derived[6]);
-    for (const i of [0, 1, 2, 4, 5]) expect(trend[i]).toBe(derived[i]);
+    expect(trend).toHaveLength(7);
+    expect(trend[3]).toBe(PLANTED.used);
+    expect(trend).not.toContain(PLANTED.live);
+    expect(trend).not.toContain(PLANTED.offDay);
   });
 
   it("never reads another user's snapshots", async () => {
     await prisma.statSnapshot.deleteMany({ where: { userId: { in: [a.id, b.id] } } });
     const stat = (await roleView(a, now)).stats[0];
-    const derived = stat.trend as number[];
     const ends = weekEnds(now);
-    await prisma.statSnapshot.create({ data: { userId: b.id, role: "VIEWER", statKey: stat.label, value: 555, day: utcDay(ends[4]) } });
-    const trend = (await roleView(a, now)).stats[0].trend as number[];
-    expect(trend).toEqual(derived);
+    await prisma.statSnapshot.create({ data: { userId: b.id, role: "VIEWER", statKey: stat.label, value: PLANTED.otherUser, day: utcDay(ends[4]) } });
+    const trend = (await roleView(a, now)).stats.find((s) => s.label === stat.label)?.trend as number[];
+    expect(trend).not.toContain(PLANTED.otherUser);
     const bTrend = (await roleView(b, now)).stats.find((s) => s.label === stat.label)?.trend as number[];
-    expect(bTrend[4]).toBe(555);
+    expect(bTrend[4]).toBe(PLANTED.otherUser);
   });
 });
 
@@ -111,17 +144,16 @@ describe("a role change (#227)", () => {
   it("ignores snapshots recorded under another role and uses those of the current role", async () => {
     await prisma.statSnapshot.deleteMany({ where: { userId: a.id } });
     const stat = (await roleView(a, now)).stats[0];
-    const derived = stat.trend as number[];
     const ends = weekEnds(now);
     await prisma.statSnapshot.createMany({
       data: [
-        { userId: a.id, role: "ADMIN", statKey: stat.label, value: 111, day: utcDay(ends[2]) },
-        { userId: a.id, role: "VIEWER", statKey: stat.label, value: 222, day: utcDay(ends[3]) },
+        { userId: a.id, role: "ADMIN", statKey: stat.label, value: PLANTED.otherRole, day: utcDay(ends[2]) },
+        { userId: a.id, role: "VIEWER", statKey: stat.label, value: PLANTED.currentRole, day: utcDay(ends[3]) },
       ],
     });
     const trend = (await roleView(a, now)).stats.find((s) => s.label === stat.label)?.trend as number[];
-    expect(trend[2]).toBe(derived[2]);
-    expect(trend[3]).toBe(222);
+    expect(trend).not.toContain(PLANTED.otherRole);
+    expect(trend[3]).toBe(PLANTED.currentRole);
   });
 });
 
@@ -158,7 +190,8 @@ describe("recording the Systems list's stat cards (#232)", () => {
   it("stores one row per saved view under its own systems: key, with the counts the page shows to that user", async () => {
     const run = await recordStatSnapshots(now, { userIds: [ownerA] });
     expect(run.failedUsers).toBe(0);
-    const counts = viewCounts(await loadSystemRowsForCounts({ id: ownerA, role: "SYSTEM_OWNER" }, now));
+    // The counts the Systems list shows, over the rows the run read for that user.
+    const counts = viewCounts(computed.systemRows.get(ownerA)!);
     const stored = await systemsRows(ownerA);
     expect(stored).toHaveLength(SYSTEMS_KEYS);
     for (const view of VIEW_KEYS) {
@@ -174,16 +207,18 @@ describe("recording the Systems list's stat cards (#232)", () => {
 
   it("counts what that user can see: a Draft of another owner is not in the counts", async () => {
     await recordStatSnapshots(now, { userIds: [ownerB] });
-    const a = (await systemsRows(ownerA)).find((r) => r.statKey === systemsStatKey("all"))?.value as number;
-    const b = (await systemsRows(ownerB)).find((r) => r.statKey === systemsStatKey("all"))?.value as number;
-    // A owns two Drafts and B one, and the Onboarded Systems are the same for both (other files may add
-    // Onboarded ones meanwhile, so only the order is asserted).
-    expect(a).toBeGreaterThanOrEqual(2);
-    expect(b).toBeGreaterThanOrEqual(1);
-    expect(a).toBeGreaterThan(b);
+    // Asserted on this file's own Systems: the Onboarded Systems both owners see come and go with other files.
+    const [a1, a2, b1] = systemIds;
+    const idsOf = (userId: string) => new Set(computed.systemRows.get(userId)!.map((row) => row.id));
+    const providersOf = (userId: string) => new Set(computed.systemRows.get(userId)!.filter((row) => row.isProvider).map((row) => row.id));
+    expect([a1, a2, b1].map((id) => idsOf(ownerA).has(id))).toEqual([true, true, false]);
+    expect([a1, a2, b1].map((id) => idsOf(ownerB).has(id))).toEqual([false, false, true]);
     // A's Draft Provider counts for A and is invisible to B.
-    const providersOf = async (id: string) => (await systemsRows(id)).find((r) => r.statKey === systemsStatKey("providers"))?.value as number;
-    expect(await providersOf(ownerA)).toBeGreaterThan(await providersOf(ownerB));
+    expect(providersOf(ownerA).has(a1)).toBe(true);
+    expect(providersOf(ownerB).has(a1)).toBe(false);
+    // And B's stored counts are those rows' counts.
+    const counts = viewCounts(computed.systemRows.get(ownerB)!);
+    for (const view of VIEW_KEYS) expect((await systemsRows(ownerB)).find((r) => r.statKey === systemsStatKey(view))?.value, view).toBe(counts[view]);
   });
 
   it("changes nothing when run again on the same day, and records another set on another day", async () => {
