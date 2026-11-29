@@ -1,4 +1,4 @@
-import type { UserRole } from "@prisma/client";
+import { Prisma, type UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TaskRow } from "@/components/ui/TaskTable";
 import { DEACTIVATED_MARK } from "@/lib/active-user";
@@ -17,39 +17,47 @@ export const NEEDS_NEW_OWNER_ROLES: UserRole[] = ["ADMIN", "COMPLIANCE_MANAGER"]
  */
 export async function getNeedsNewOwnerTasks(user: { role: UserRole }): Promise<TaskRow[]> {
   if (!NEEDS_NEW_OWNER_ROLES.includes(user.role)) return [];
-  const leavers = await prisma.user.findMany({
-    where: {
-      deactivatedAt: { not: null },
-      OR: [
-        { ownedSystems: { some: {} } },
-        { businessOwnedSystems: { some: {} } },
-        { riskAnalysisLeadSystems: { some: {} } },
-        { ownedControls: { some: {} } },
-        { ownedBoundaries: { some: { retiredAt: null } } },
-        { ownedComparisons: { some: { outcomeRecordedAt: null } } },
-        { riskActions: { some: { status: "OPEN" } } },
-        { businessUnitScopes: { some: {} } },
-        { frameworkScopes: { some: {} } },
-      ],
-    },
-    select: { id: true, name: true, deactivatedAt: true },
-    orderBy: { deactivatedAt: "desc" },
-  });
+  // One RepeatableRead snapshot, every query on `tx` (as `loadStatementOfApplicability`): a holding handed over meanwhile can't half-show.
+  return prisma.$transaction(
+    async (tx) => {
+      const leavers = await tx.user.findMany({
+        where: {
+          deactivatedAt: { not: null },
+          OR: [
+            { ownedSystems: { some: {} } },
+            { businessOwnedSystems: { some: {} } },
+            { riskAnalysisLeadSystems: { some: {} } },
+            { ownedControls: { some: {} } },
+            { ownedFrameworks: { some: {} } },
+            { ownedBoundaries: { some: { retiredAt: null } } },
+            { ownedComparisons: { some: { outcomeRecordedAt: null } } },
+            { riskActions: { some: { status: "OPEN" } } },
+            { businessUnitScopes: { some: {} } },
+            { frameworkScopes: { some: {} } },
+          ],
+        },
+        select: { id: true, name: true, deactivatedAt: true },
+        orderBy: { deactivatedAt: "desc" },
+      });
 
-  const rows: TaskRow[] = [];
-  for (const leaver of leavers) {
-    const held = await loadUserHeld(prisma, leaver.id);
-    if (held.length === 0) continue;
-    rows.push({
-      id: `${leaver.id}:needs-new-owner`,
-      kind: "User",
-      title: `${leaver.name} ${DEACTIVATED_MARK}`,
-      subtitle: `Still holds ${describeHeld(held)}`,
-      tone: "warn",
-      status: "Needs a new owner",
-      ...(leaver.deactivatedAt && { updatedAt: leaver.deactivatedAt }),
-      href: user.role === "ADMIN" ? "/admin/users" : held[0].href,
-    });
-  }
-  return rows;
+      const rows: TaskRow[] = [];
+      for (const leaver of leavers) {
+        const held = await loadUserHeld(tx, leaver.id);
+        if (held.length === 0) continue;
+        rows.push({
+          id: `${leaver.id}:needs-new-owner`,
+          kind: "User",
+          title: `${leaver.name} ${DEACTIVATED_MARK}`,
+          subtitle: `Still holds ${describeHeld(held)}`,
+          tone: "warn",
+          status: "Needs a new owner",
+          ...(leaver.deactivatedAt && { updatedAt: leaver.deactivatedAt }),
+          href: user.role === "ADMIN" ? "/admin/users" : held[0].href,
+        });
+      }
+
+      return rows;
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+  );
 }

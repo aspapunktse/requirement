@@ -49,18 +49,26 @@ export async function applyRiskOwners(
     allowedRiskIds: Iterable<string>;
   },
 ) {
-  const ownerIds = [...new Set([...owners.map((entry) => entry.ownerId), ...newRiskOwnerIds].filter((id): id is string => typeof id === "string"))];
-  if (ownerIds.length > 0) {
-    // A Risk keeps its current owner even when deactivated (#365); naming a deactivated User as a new owner is refused.
-    const keeping = await tx.risk.findMany({ where: { id: { in: owners.map((entry) => entry.riskId) }, ownerId: { in: ownerIds } }, select: { ownerId: true } });
-    const found = await tx.user.count({ where: { id: { in: ownerIds }, OR: [ACTIVE_USER, { id: { in: keeping.map((risk) => risk.ownerId!) } }] } });
-    if (found !== ownerIds.length) throw new RiskAnalysisInputError("The owner must be an existing User");
+  const latest = new Map<string, string | null>();
+  for (const entry of owners) latest.set(entry.riskId, entry.ownerId);
+  const named = [...new Set([...latest.values(), ...newRiskOwnerIds].filter((id): id is string => typeof id === "string"))];
+  if (named.length > 0) {
+    // Checked per Risk (#365): a Risk keeps its own current owner even when deactivated, but every other assignment (a different
+    // owner, or a Risk raised now) needs an active User. A deactivated User owning some other Risk doesn't open the door for this one.
+    const users = new Map((await tx.user.findMany({ where: { id: { in: named } }, select: { id: true, deactivatedAt: true } })).map((user) => [user.id, user]));
+    const current = new Map((await tx.risk.findMany({ where: { id: { in: [...latest.keys()] } }, select: { id: true, ownerId: true } })).map((risk) => [risk.id, risk.ownerId]));
+    const usable = (ownerId: string, keepingFor?: string) => {
+      const user = users.get(ownerId);
+      return !!user && (!user.deactivatedAt || (keepingFor !== undefined && current.get(keepingFor) === ownerId));
+    };
+    const valid =
+      [...latest].every(([riskId, ownerId]) => ownerId === null || usable(ownerId, riskId)) &&
+      newRiskOwnerIds.every((ownerId) => typeof ownerId !== "string" || usable(ownerId));
+    if (!valid) throw new RiskAnalysisInputError("The owner must be an existing User");
   }
   const allowed = new Set(allowedRiskIds);
-  const latest = new Map<string, string | null>();
   for (const entry of owners) {
     if (!allowed.has(entry.riskId)) throw new RiskAnalysisInputError("An owner was given for a Risk that this Risk Analysis neither reviews nor raised");
-    latest.set(entry.riskId, entry.ownerId);
   }
   for (const [riskId, ownerId] of latest) {
     // `systemId` in the filter keeps a Risk from another System out, whatever `allowedRiskIds` held.

@@ -12,6 +12,7 @@ import { POST as deactivate } from "../[id]/deactivate/route";
 import { POST as reactivate } from "../[id]/reactivate/route";
 import { GET as held } from "../[id]/held/route";
 import { POST as addScope } from "../[id]/business-unit-scopes/route";
+import { DELETE as removeScope } from "../[id]/business-unit-scopes/[businessUnitId]/route";
 import { POST as addMember } from "@/app/api/review-groups/[id]/members/route";
 import { POST as switchUser } from "@/app/api/session/acting-user/route";
 
@@ -214,5 +215,50 @@ describe("Deactivating Users", () => {
     expect(demote).toMatchObject({ ok: false, status: 409, error: LAST_ADMIN_REFUSAL });
     expect((await userRow(adminId)).role).toBe("ADMIN");
     await reactivateAs(adminId, admin2Id);
+  });
+
+  it("counts owned Frameworks as holdings, in the held list and the Home row, and a handed-over Framework clears it (#365)", async () => {
+    const holder = await makeUser("fw-holder", "COMPLIANCE_MANAGER");
+    const framework = await prisma.framework.create({ data: { name: `Test 365 Framework ${suffix}`, version: "1", ownerId: holder } });
+    try {
+      await prisma.user.update({ where: { id: holder }, data: { deactivatedAt: new Date() } });
+      const body = await (await held(asRequest(adminId, "http://localhost/x", "GET"), idCtx(holder))).json();
+      expect(body.held).toEqual([
+        expect.objectContaining({ key: "owned-frameworks", label: "Owned Frameworks", items: [expect.objectContaining({ id: framework.id, href: `/frameworks/${framework.id}/coverage` })] }),
+      ]);
+      const rows = (await getNeedsNewOwnerTasks({ role: "ADMIN" })).filter((row) => row.id.startsWith(holder));
+      expect(rows).toHaveLength(1);
+      expect(rows[0].subtitle).toBe("Still holds 1 owned Framework");
+
+      await prisma.framework.update({ where: { id: framework.id }, data: { ownerId: null } });
+      expect((await getNeedsNewOwnerTasks({ role: "ADMIN" })).filter((row) => row.id.startsWith(holder))).toEqual([]);
+    } finally {
+      await prisma.framework.delete({ where: { id: framework.id } });
+    }
+  });
+
+  it("lists deactivated Business Risk Owners only when an Admin or Compliance Manager asks for them, so their scopes can be removed (#365)", async () => {
+    await prisma.user.update({ where: { id: bruId }, data: { deactivatedAt: new Date() } });
+    const unit = await prisma.businessUnit.create({ data: { name: `Test 365 Scope Unit ${suffix}`, riskOwners: { connect: { id: bruId } } } });
+    try {
+      const url = "http://localhost/api/users?role=BUSINESS_RISK_OWNER";
+      const idsOf = async (actor: string | null, query: string) => ((await (await listUsers(asRequest(actor, url + query, "GET"))).json()).users ?? []).map((user: { id: string }) => user.id);
+      expect(await idsOf(adminId, "")).not.toContain(bruId);
+      expect(await idsOf(adminId, "&includeDeactivated=1")).toContain(bruId);
+      expect(await idsOf(managerId, "&includeDeactivated=1")).toContain(bruId);
+      const listed = (await (await listUsers(asRequest(adminId, url + "&includeDeactivated=1", "GET"))).json()).users.find((user: { id: string }) => user.id === bruId);
+      expect(listed.deactivatedAt).not.toBeNull();
+      // Nobody else gets them, whatever they ask for.
+      expect(await idsOf(viewerId, "&includeDeactivated=1")).not.toContain(bruId);
+      expect(await idsOf(null, "&includeDeactivated=1")).not.toContain(bruId);
+
+      // Removing the scope works for a deactivated User.
+      const removed = await removeScope(asRequest(adminId, "http://localhost/x", "DELETE"), { params: Promise.resolve({ id: bruId, businessUnitId: unit.id }) } as never);
+      expect(removed.status).toBe(200);
+      expect(await prisma.businessUnit.count({ where: { id: unit.id, riskOwners: { some: {} } } })).toBe(0);
+    } finally {
+      await prisma.businessUnit.delete({ where: { id: unit.id } });
+      await prisma.user.update({ where: { id: bruId }, data: { deactivatedAt: null } });
+    }
   });
 });

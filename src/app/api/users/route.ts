@@ -18,14 +18,18 @@ import { ROLES_ALLOWED_TO_MANAGE_REQUIREMENT_DATABASE } from "@/lib/catalog";
  * authenticated request. Same PublicUser shape for all of them.
  */
 export async function GET(request: NextRequest) {
-  const roleFilter = new URL(request.url).searchParams.get("role") as UserRole | null;
+  const params = new URL(request.url).searchParams;
+  const roleFilter = params.get("role") as UserRole | null;
+  const includeDeactivated = params.get("includeDeactivated") === "1";
 
   const auth = await authenticate(request);
   // ADMIN is one of these roles, so this still covers what an Admin could always do.
   if (!("response" in auth) && ROLES_ALLOWED_TO_MANAGE_REQUIREMENT_DATABASE.includes(auth.user.role)) {
-    const users: PublicUser[] = await prisma.user.findMany({
-      where: { ...ACTIVE_USER, ...(roleFilter ? { role: roleFilter } : {}) },
-      select: { id: true, name: true, email: true, role: true },
+    // Pickers get active Users only. A management listing (the Business Risk Owner scopes) asks for `includeDeactivated=1` so a
+    // leaver's holdings can still be removed (#365); that is honoured here, for the roles above, and nowhere else.
+    const users = await prisma.user.findMany({
+      where: { ...(includeDeactivated ? {} : ACTIVE_USER), ...(roleFilter ? { role: roleFilter } : {}) },
+      select: { id: true, name: true, email: true, role: true, ...(includeDeactivated ? { deactivatedAt: true } : {}) },
       orderBy: { name: "asc" },
     });
     return NextResponse.json({ users });
