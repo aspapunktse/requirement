@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="380" height="509" viewBox="0 0 380 509" role="img" aria-labelledby="title description">
+  <title id="title">Who acts on a Check-up?</title>
+  <desc id="description">A launched Internal Audit sends System Check-ups to the System’s owner and Organization Check-ups to the Control Owner. The recipient submits a response. An Internal Auditor evaluates it as Conforming, Observation, or Nonconformity. A Nonconformity opens a Risk and moves a Fulfilled implementation to In Progress.</desc>
+  <defs>
+    <path id="card" d="M12 1h148q12 0 12 12v30q0 12-12 12H12Q1 55 1 43L0 13Q0 1 12 1Z"/>
+    <path id="outcome" d="M12 1h90q10 0 10 10v26q0 10-10 10H12Q1 47 1 37L0 11Q0 1 12 1Z"/>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="m1 1 5.5 3L1 7" fill="none" stroke="#49666a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="378" height="507" rx="16" fill="#f5faf8" stroke="#c9dcd7"/>
+
+  <g fill="none" stroke="#49666a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)">
+    <path d="M154 71v12q0 5-5 5h-46q-5 0-5 5v13"/>
+    <path d="M226 71v12q0 5 5 5h46q5 0 5 5v13"/>
+    <path d="M98 163v12q0 5 5 5h48q5 0 5 5v12"/>
+    <path d="M282 163v12q0 5-5 5h-48q-5 0-5 5v12"/>
+    <path d="M190 254v34"/>
+    <path d="M149 345v12q0 5-5 5H72q-5 0-5 5v12"/>
+    <path d="M190 345v34"/>
+    <path d="M231 345v12q0 5 5 5h72q5 0 5 5v12"/>
+    <path d="M290 428v6q0 5-5 5H103q-5 0-5 5v10"/>
+    <path d="M337 428v6q0 5-5 5h-45q-5 0-5 5v10"/>
+  </g>
+
+  <g fill="#fff" stroke="#789694" stroke-width="1.3">
+    <use href="#card" x="104" y="15"/>
+    <use href="#card" x="12" y="107"/>
+    <use href="#card" x="196" y="107"/>
+    <use href="#card" x="104" y="198"/>
+    <use href="#card" x="104" y="289"/>
+    <use href="#outcome" x="11" y="380"/>
+    <use href="#outcome" x="134" y="380"/>
+    <rect x="12" y="455" width="172" height="40" rx="11"/>
+    <rect x="196" y="455" width="172" height="40" rx="11"/>
+  </g>
+  <use href="#outcome" x="257" y="380" fill="#f7e9d7" stroke="#91602d" stroke-width="1.7"/>
+
+  <g fill="#17343a" font-family="system-ui, sans-serif" font-size="16" font-weight="650" text-anchor="middle">
+    <text x="190" y="39">Internal Audit</text>
+    <text x="98" y="131">System’s owner</text>
+    <text x="282" y="131">Control Owner</text>
+    <text x="190" y="222">Submit response</text>
+    <text x="190" y="313">Internal Auditor</text>
+    <text x="67" y="410" font-size="14">Conforming</text>
+    <text x="190" y="410" font-size="14">Observation</text>
+    <text x="313" y="410" font-size="14">Nonconformity</text>
+    <text x="98" y="480">Risk opened</text>
+    <text x="282" y="480" font-size="14">Fulfilled → In Progress</text>
+  </g>
+  <g fill="#35575b" font-family="system-ui, sans-serif" font-size="13" text-anchor="middle">
+    <text x="190" y="58">Launch Check-ups</text>
+    <text x="98" y="150">System Check-up</text>
+    <text x="282" y="150">Organization Check-up</text>
+    <text x="190" y="241">Control status unchanged</text>
+    <text x="190" y="332">Records the finding</text>
+  </g>
+</svg>
