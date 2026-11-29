@@ -1,14 +1,25 @@
+// @vitest-environment node
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ACTING_USER_COOKIE } from "@/lib/acting-user";
+import { sealSession } from "@/lib/entra-session";
+import { SESSION_SECRET, TENANT, stubEntraEnv } from "@/test/entra-provider";
 import { GET } from "../route";
 
 const URL = "http://localhost/api/users";
 
-function requestAs(userId: string | null, query = "") {
+/**
+ * A request signed in as `userId`. With the dev stub on that is the acting-user cookie; in the "production, stub off" tests
+ * (`stubEntraEnv()`) it is an Entra session, the only way to act there (#494), for a User linked to a stand-in Entra account.
+ */
+async function requestAs(userId: string | null, query = "") {
   const headers = new Headers();
-  if (userId) headers.set("cookie", `${ACTING_USER_COOKIE}=${userId}`);
+  if (userId && process.env.NODE_ENV === "production") {
+    const oid = `test-oid-${userId}`;
+    await prisma.user.update({ where: { id: userId }, data: { entraTenantId: TENANT, entraObjectId: oid } });
+    headers.set("cookie", `entra-session=${await sealSession(SESSION_SECRET, { userId, oid, tid: TENANT })}`);
+  } else if (userId) headers.set("cookie", `${ACTING_USER_COOKIE}=${userId}`);
   return new NextRequest(`${URL}${query}`, { headers });
 }
 
@@ -71,13 +82,13 @@ describe("GET /api/users", () => {
   });
 
   it("is disabled (404) outside development for an unauthenticated caller", async () => {
-    vi.stubEnv("NODE_ENV", "production");
-    const response = await GET(requestAs(null));
+    stubEntraEnv();
+    const response = await GET(await requestAs(null));
     expect(response.status).toBe(404);
   });
 
   it("lists users with id, name, email, and role for an unauthenticated (dev-stub) caller", async () => {
-    const response = await GET(requestAs(null));
+    const response = await GET(await requestAs(null));
     const body = await response.json();
 
     expect(Array.isArray(body.users)).toBe(true);
@@ -87,8 +98,8 @@ describe("GET /api/users", () => {
   });
 
   it("lists users for an authenticated ADMIN regardless of NODE_ENV", async () => {
-    vi.stubEnv("NODE_ENV", "production");
-    const response = await GET(requestAs(adminId));
+    stubEntraEnv();
+    const response = await GET(await requestAs(adminId));
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -96,7 +107,7 @@ describe("GET /api/users", () => {
   });
 
   it("filters by role for an authenticated ADMIN", async () => {
-    const response = await GET(requestAs(adminId, "?role=BUSINESS_RISK_OWNER"));
+    const response = await GET(await requestAs(adminId, "?role=BUSINESS_RISK_OWNER"));
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -106,9 +117,9 @@ describe("GET /api/users", () => {
 
   // A Compliance Manager populates the Control Owner picker in the Control Library (#119).
   it("lists the same users, in the same shape, for an authenticated COMPLIANCE_MANAGER regardless of NODE_ENV", async () => {
-    vi.stubEnv("NODE_ENV", "production");
-    const asCm = await (await GET(requestAs(complianceManagerId))).json();
-    const asAdmin = await (await GET(requestAs(adminId))).json();
+    stubEntraEnv();
+    const asCm = await (await GET(await requestAs(complianceManagerId))).json();
+    const asAdmin = await (await GET(await requestAs(adminId))).json();
 
     // GET lists every User in the table, so other test files creating or deleting Users
     // concurrently must not matter: compare only this file's own fixture Users.
@@ -133,8 +144,8 @@ describe("GET /api/users", () => {
   });
 
   it("filters by role for an authenticated COMPLIANCE_MANAGER", async () => {
-    vi.stubEnv("NODE_ENV", "production");
-    const response = await GET(requestAs(complianceManagerId, "?role=BUSINESS_RISK_OWNER"));
+    stubEntraEnv();
+    const response = await GET(await requestAs(complianceManagerId, "?role=BUSINESS_RISK_OWNER"));
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -143,8 +154,8 @@ describe("GET /api/users", () => {
   });
 
   it.each(refusedRoles)("still refuses (404) an authenticated %s once the dev stub is off", async (role) => {
-    vi.stubEnv("NODE_ENV", "production");
-    const response = await GET(requestAs(refusedIds[role]));
+    stubEntraEnv();
+    const response = await GET(await requestAs(refusedIds[role]));
     expect(response.status).toBe(404);
     expect(await response.json()).not.toHaveProperty("users");
   });

@@ -110,6 +110,12 @@ model User {
   deactivatedById      String?
   deactivatedBy        User?          @relation("UserDeactivatedBy", fields: [deactivatedById], references: [id], onDelete: SetNull)
   deactivatedUsers     User[]         @relation("UserDeactivatedBy")
+  // Entra ID identity (#494): the tenant and object id (`tid` + `oid`) of the Entra account this User signs in with, set once, on
+  // the first sign-in. Matching is on this pair only; the email is a contact field.
+  entraTenantId        String?
+  entraObjectId        String?
+
+  @@unique([entraTenantId, entraObjectId])
 
   statSnapshots                      StatSnapshot[]
   appSettingsChanged                 AppSetting[]                        @relation("AppSettingUpdatedBy")
