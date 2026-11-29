@@ -3,6 +3,28 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "help",
+    name: "Help",
+    added: "2026-11-29",
+    question: "How should people find a task guide, see what their role is responsible for, or learn how a System moves through evaluation and ongoing compliance?",
+    proposals: [
+      {
+        id: "help-a",
+        label: "A",
+        title: "Help catalog",
+        href: "/design/help/proposal-a.html",
+        summary: "A landing page with three ways in, common tasks and role shortcuts. Each link opens a guide with room for its steps and related reading.",
+      },
+      {
+        id: "help-b",
+        label: "B",
+        title: "Help reader",
+        href: "/design/help/proposal-b.html",
+        summary: "Opens on the System lifecycle overview and keeps a guide index beside the article so readers can move between tasks, app roles and assigned responsibilities.",
+      },
+    ],
+  },
+  {
     id: "recurring-audits",
     name: "Recurring Internal Audits",
     added: "2026-11-28",
