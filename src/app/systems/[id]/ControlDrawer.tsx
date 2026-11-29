@@ -528,8 +528,10 @@ export function ControlDrawer({
 
           {!stale && assessment && row.definitionChange && (!assessment.updatedAt || row.definitionChange.changedAt > assessment.updatedAt) && (
             <p className="sc-callout warn" data-testid="definition-changed-note">
-              Definition changed since this was last confirmed.{" "}
-              <Link href={`/controls/${encodeURIComponent(control.code)}?tab=history#revision-${row.definitionChange.revisionId}`}>See the change in {control.code}&apos;s history</Link>.
+              <span>
+                Definition changed since this was last confirmed.{" "}
+                <Link href={`/controls/${encodeURIComponent(control.code)}?tab=history#revision-${row.definitionChange.revisionId}`}>See the change in {control.code}&apos;s history</Link>.
+              </span>
             </p>
           )}
 
