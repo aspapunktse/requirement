@@ -86,6 +86,9 @@ const PROP_NAMES: Record<string, string[]> = {
   response: ["type"],
 };
 
+// A defined component of a Component Definition takes the same props as an SSP component (same Metaschema list, oscal_component-definition_metaschema.xml).
+PROP_NAMES["defined-component"] = PROP_NAMES.component;
+
 /** Allowed values of a NIST-namespace prop of a given name, per kind of node. Only the closed lists; open ones are in `OPEN_PROP_VALUES`. */
 const PROP_VALUES: Record<string, Record<string, string[]>> = {
   // oscal_metadata_metaschema.xml
@@ -118,6 +121,13 @@ const PROP_VALUES: Record<string, Record<string, string[]>> = {
     "implementation-point": ["internal", "external"],
     direction: ["incoming", "outgoing"],
   },
+  "defined-component": {
+    "allows-authenticated-scan": YES_NO,
+    public: YES_NO,
+    virtual: YES_NO,
+    "implementation-point": ["internal", "external"],
+    direction: ["incoming", "outgoing"],
+  },
   "inventory-item": { "is-scanned": YES_NO, "allows-authenticated-scan": YES_NO },
   "system-user": { type: ["internal", "external", "general-public"], "privilege-level": ["privileged", "non-privileged", "no-logical-access"] },
   // oscal_assessment-common_metaschema.xml
@@ -144,6 +154,7 @@ const CHILDREN: Record<string, Record<string, string>> = {
     metadata: "metadata", "system-characteristics": "system-characteristics", "system-implementation": "system-implementation",
     "control-implementation": "control-implementation", "back-matter": "back-matter",
   },
+  "component-definition": { metadata: "metadata", components: "defined-component", "back-matter": "back-matter" },
   "assessment-plan": { metadata: "metadata", "local-definitions": "local-definitions", "terms-and-conditions": "terms-and-conditions", tasks: "task", "back-matter": "back-matter" },
   "assessment-results": { metadata: "metadata", results: "result", "back-matter": "back-matter" },
   "plan-of-action-and-milestones": {
@@ -160,6 +171,7 @@ const CHILDREN: Record<string, Record<string, string>> = {
   "system-characteristics": { "system-information": "system-information" },
   "system-implementation": { components: "component", users: "system-user", "inventory-items": "inventory-item" },
   "control-implementation": { "implemented-requirements": "implemented-requirement" },
+  "defined-component": {},
   "implemented-requirement": { statements: "statement", "by-components": "by-component" },
   statement: { "by-components": "by-component" },
   "local-definitions": { activities: "activity", "objectives-and-methods": "local-objective" },
@@ -176,6 +188,7 @@ const ROOT: Record<OscalDocumentName, string> = {
   catalog: "catalog",
   profile: "profile",
   ssp: "system-security-plan",
+  "component-definition": "component-definition",
   "assessment-plan": "assessment-plan",
   "assessment-results": "assessment-results",
   poam: "plan-of-action-and-milestones",
@@ -272,7 +285,7 @@ export function extensibleValueNotes(document: OscalDocumentName, doc: unknown):
   };
   walk(document, doc, (kind, node, path) => {
     if (kind === "implemented-requirement" || kind === "statement" || kind === "by-component") status(path, node);
-    if (kind === "component") check(`${path}/type`, "component type", node.type);
+    if (kind === "component" || kind === "defined-component") check(`${path}/type`, "component type", node.type);
     if (kind === "risk") check(`${path}/status`, "risk status", node.status);
     if (kind === "risk-log-entry" && node["status-change"] !== undefined) check(`${path}/status-change`, "risk status", node["status-change"]);
     if (kind === "response") check(`${path}/lifecycle`, "remediation lifecycle", node.lifecycle);

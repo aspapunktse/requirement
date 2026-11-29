@@ -5,7 +5,7 @@ import { loadOscalPackage } from "@/lib/oscal/package-builder";
 import { packageFileBytes, packageFileName, zipFiles } from "@/lib/oscal/package-zip";
 
 /**
- * Downloads a System's OSCAL Package (#442, PRD #440): a zip of `catalog.json`, `profile.json` and `ssp.json`, generated now
+ * Downloads a System's OSCAL Package (#442, PRD #440): a zip of `catalog.json`, `profile.json`, `ssp.json` and the Component Definitions (the Organization's and one per Provider with Offerings), generated now
  * from the System's current state (one snapshot) and not stored. Whoever may see the System may download it; 404 for an unknown
  * or invisible System (the same answer), 409 for a Rejected or Not selected one. Downloading writes no Change Event.
  */

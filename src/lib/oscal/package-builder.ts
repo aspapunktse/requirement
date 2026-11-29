@@ -34,7 +34,16 @@ import {
 } from "@/lib/effective-status";
 import { loadOrganizationStatuses, loadProviderSources, toOwnAssessment } from "@/lib/effective-status-data";
 import { DATA_LOCATION_LABELS } from "@/lib/vendor-detail-labels";
-import { controlId, documentId, OSCAL_APP_NS, oscalUuid, type DocumentKind } from "@/lib/oscal/ids";
+import {
+  controlId,
+  documentId,
+  offeringDescription,
+  OSCAL_APP_NS,
+  oscalUuid,
+  providerComponentDefinitionFile,
+  ORGANIZATION_COMPONENT_DEFINITION_FILE,
+  type DocumentKind,
+} from "@/lib/oscal/ids";
 import { effectiveExpiry, noteHasTextBeyondUrls } from "@/lib/evidence";
 import { buildAssessmentDocuments, type AuditPerson, type OscalAuditSnapshot, type OscalRisk } from "@/lib/oscal/assessment-builder";
 import { buildPoam, POAM_STATUSES, type OscalPoamRisk } from "@/lib/oscal/poam-builder";
@@ -48,7 +57,7 @@ export const OSCAL_VERSION = "1.2.3";
  * Where the documents sit in the zip, and what they call each other (relative, no `./`). The validator's in-package href
  * convention (`PACKAGE_FILES` in validate.ts) is the same; it is not imported here because it pulls in ajv, a dev dependency.
  */
-export const PACKAGE_FILES = { catalog: "catalog.json", profile: "profile.json", ssp: "ssp.json", assessmentPlan: "assessment-plan.json", assessmentResults: "assessment-results.json", poam: "poam.json" } as const;
+export const PACKAGE_FILES = { catalog: "catalog.json", profile: "profile.json", ssp: "ssp.json", organizationComponentDefinition: ORGANIZATION_COMPONENT_DEFINITION_FILE, assessmentPlan: "assessment-plan.json", assessmentResults: "assessment-results.json", poam: "poam.json" } as const;
 export { OSCAL_APP_NS };
 /** The `scheme` of the app's `metadata.document-ids`: a URI under the app namespace. */
 export const DOCUMENT_ID_SCHEME = `${OSCAL_APP_NS}/document-id`;
@@ -137,6 +146,13 @@ export type OscalSnapshot = {
   }[];
   /** The Organization's implementation of each Control it has recorded one for (a Control with no row reads as Not Started). */
   organizationImplementations: { controlId: string; status: ControlAssessmentStatus; description: string | null }[];
+  /**
+   * Every Organization Control Implementation (not only the System's), for the Organization's Component Definition (#469): it is one
+   * document for all Systems. Absent in a hand-built snapshot, which then has none.
+   */
+  organizationDefinitions?: { id: string; controlId: string; status: ControlAssessmentStatus; description: string | null }[];
+  /** Every Control Offering of the Providers the System depends on, for each Provider's Component Definition (#469). Absent in a hand-built snapshot. */
+  providerOfferings?: { id: string; providerId: string; controlId: string; type: "FULL" | "SHARED"; customerResponsibility: string | null }[];
   /** The Providers the System depends on, by name only. */
   providers: { id: string; name: string; onboarded: boolean }[];
   /** The Offerings that reach the System, as `loadProviderSources` gives them. */
@@ -149,7 +165,7 @@ export type OscalSnapshot = {
   poamRisks?: OscalPoamRisk[];
 };
 
-/** The documents, as plain objects: the Catalog, Profile and SSP, plus an Assessment Plan and Assessment Results when the snapshot has a closed Internal Audit (#454) and a POA&M when it has an OPEN or ACCEPTED Risk (#456). */
+/** The documents, as plain objects: the Catalog, Profile and SSP, the Organization's Component Definition and one per Provider with Control Offerings (#469), plus an Assessment Plan and Assessment Results when the snapshot has a closed Internal Audit (#454) and a POA&M when it has an OPEN or ACCEPTED Risk (#456). */
 export type OscalPackage = ReturnType<typeof buildOscalPackage>;
 
 export type OscalPackageResult =
@@ -254,7 +270,27 @@ export function riskOfAssessment(risks: OscalSnapshot["assessmentRisks"], assess
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]?.id;
 }
 
-/** Row data to the three documents. */
+const SHARED_RESPONSIBILITY_TEXT = "The dependent System implements the rest of this Control.";
+
+type Inherited = { uuid: string; "provided-uuid": string; description: string };
+type Satisfied = { uuid: string; "responsibility-uuid": string; description: string };
+type Exported = { provided: { uuid: string; description: string }[]; responsibilities?: { uuid: string; description: string; "provided-uuid": string }[] };
+
+/**
+ * The OSCAL uuids of the linkage (#469, ADR 0017), derived from the record ids. The SSP's `inherited.provided-uuid` and
+ * `satisfied.responsibility-uuid` must name an `export.provided` / `export.responsibilities` item of the leveraged system (the NIST
+ * metaschema), so the Provider's and the Organization's by-component in the System's SSP carries an `export`, and these are its
+ * uuids: `providedUuid` for a Control Offering, `responsibilityUuid` for the responsibility of a Shared one, `organizationProvidedUuid`
+ * for an Organization Control Implementation. The Component Definition keeps its own uuids (`...DefinitionUuid`) for the same records.
+ */
+export const providedUuid = (offeringId: string): string => oscalUuid("ControlOfferingProvided", offeringId);
+export const responsibilityUuid = (offeringId: string): string => oscalUuid("ControlOfferingResponsibility", offeringId);
+export const organizationProvidedUuid = (implementationId: string): string => oscalUuid("OrganizationControlImplementationProvided", implementationId);
+export const providedDefinitionUuid = (offeringId: string): string => oscalUuid("ControlOffering", offeringId);
+export const responsibilityDefinitionUuid = (offeringId: string): string => oscalUuid("ControlOfferingResponsibilityStatement", offeringId);
+export const organizationDefinitionUuid = (implementationId: string): string => oscalUuid("OrganizationControlImplementation", implementationId);
+
+/** Row data to the documents. */
 export function buildOscalPackage(snapshot: OscalSnapshot, now: Date, newUuid: () => string = randomUUID, release?: OscalRelease) {
   const { system } = snapshot;
   const systemUuid = oscalUuid("System", system.id);
@@ -277,6 +313,8 @@ export function buildOscalPackage(snapshot: OscalSnapshot, now: Date, newUuid: (
   addPerson(snapshot.exportedBy, ROLE.exporter);
 
   const organizationUuid = oscalUuid("Organization", "organization");
+  const organizationDefinitionByControl = new Map((snapshot.organizationDefinitions ?? []).map((o) => [o.controlId, o]));
+  const offeringOf = new Map((snapshot.providerOfferings ?? []).map((o) => [`${o.providerId}|${o.controlId}`, o]));
   const organizationByControl = new Map(snapshot.organizationImplementations.map((o) => [o.controlId, o]));
   const providerSourcesByControl = new Map<string, ProviderSource[]>();
   for (const { controlId: id, source } of snapshot.providerSources) providerSourcesByControl.set(id, [...(providerSourcesByControl.get(id) ?? []), source]);
@@ -302,12 +340,24 @@ export function buildOscalPackage(snapshot: OscalSnapshot, now: Date, newUuid: (
   ];
 
   /** One by-component entry; `key` keeps its UUID stable per (System, Control, component). */
-  const entry = (c: { id: string }, componentUuid: string, key: string | null, description: string, state: string | null, props: ReturnType<typeof prop>[], remarks?: string) => ({
+  const entry = (
+    c: { id: string },
+    componentUuid: string,
+    key: string | null,
+    description: string,
+    state: string | null,
+    props: ReturnType<typeof prop>[],
+    remarks?: string,
+    linkage: { inherited?: Inherited[]; satisfied?: Satisfied[]; export?: Exported } = {},
+  ) => ({
     "component-uuid": componentUuid,
     uuid: oscalUuid("ImplementedBy", ...(key === null ? [system.id, c.id] : [system.id, c.id, key])),
     description,
     props,
     ...(state && { "implementation-status": { state } }),
+    ...(linkage.export && { export: linkage.export }),
+    ...(linkage.inherited && linkage.inherited.length > 0 && { inherited: linkage.inherited }),
+    ...(linkage.satisfied && linkage.satisfied.length > 0 && { satisfied: linkage.satisfied }),
     ...(remarks && { remarks }),
   });
 
@@ -328,6 +378,13 @@ export function buildOscalPackage(snapshot: OscalSnapshot, now: Date, newUuid: (
       const risk = effective.status === "WAIVED" && assessment ? riskOfAssessment(snapshot.assessmentRisks, assessment.id) : undefined;
       if (risk) referencedRiskIds.add(risk);
       const remarks = ownStatus === "NOT_APPLICABLE" && assessment?.notes?.trim() ? assessment.notes.trim() : undefined;
+      // The customer's half, once done, satisfies the Provider's responsibility of each Shared Offering (#469); an open half satisfies nothing.
+      const satisfied = shared.flatMap((s): Satisfied[] => {
+        const offering = s.customerHalfDone ? offeringOf.get(`${s.provider.id}|${c.id}`) : undefined;
+        return offering
+          ? [{ uuid: oscalUuid("Satisfied", system.id, c.id, offering.id), "responsibility-uuid": responsibilityUuid(offering.id), description: `The System's own half of the Shared Offering of Provider "${s.provider.name}" is done.` }]
+          : [];
+      });
       return entry(
         c,
         systemUuid,
@@ -336,31 +393,58 @@ export function buildOscalPackage(snapshot: OscalSnapshot, now: Date, newUuid: (
         IMPLEMENTATION_STATE[ownStatus],
         [
           prop("control-assessment-status", ownStatus),
-          ...(shared.length > 0 ? [prop("customer-half", ownStatus === "FULFILLED" ? "done" : "open")] : []),
           ...(risk ? [prop("risk", oscalUuid("Risk", risk))] : []),
         ],
         remarks,
+        { satisfied },
       );
     };
     const providerPart = (s: ResolvedSource & ProviderSource) => {
-      const reason = sourceHalfMissing(s);
+      const offering = offeringOf.get(`${s.provider.id}|${c.id}`);
+      const description = offeringDescription(s.provider.name, s.type, s.customerResponsibility);
       return entry(
         c,
         oscalUuid("System", s.provider.id),
         `provider:${s.provider.id}`,
-        NO_DESCRIPTION_TEXT,
+        description,
         providerHalfState(s),
-        [prop("offering-type", s.type), prop("provider-status", s.status), ...(reason ? [prop("provider-half-missing", reason)] : [])],
+        [prop("provider-status", s.status)],
+        undefined,
+        offering
+          ? {
+              export: {
+                provided: [{ uuid: providedUuid(offering.id), description }],
+                ...(offering.type === "SHARED" && {
+                  responsibilities: [{ uuid: responsibilityUuid(offering.id), description: offering.customerResponsibility?.trim() || SHARED_RESPONSIBILITY_TEXT, "provided-uuid": providedUuid(offering.id) }],
+                }),
+              },
+              inherited: [{ uuid: oscalUuid("Inherited", system.id, c.id, offering.id), "provided-uuid": providedUuid(offering.id), description }],
+            }
+          : {},
       );
     };
 
     const decided = effective.source;
     const shared = effective.sources.filter(isSharedSource);
     if (decided.kind === "ORGANIZATION") {
+      const definition = organizationDefinitionByControl.get(c.id);
+      const description = organization?.description?.trim() || NO_DESCRIPTION_TEXT;
       byComponents.push(
-        entry(c, organizationUuid, "organization", organization?.description?.trim() || NO_DESCRIPTION_TEXT, IMPLEMENTATION_STATE[organization?.status ?? "NOT_STARTED"], [
-          prop("organization-status", organization?.status ?? "NOT_STARTED"),
-        ]),
+        entry(
+          c,
+          organizationUuid,
+          "organization",
+          description,
+          IMPLEMENTATION_STATE[organization?.status ?? "NOT_STARTED"],
+          [prop("organization-status", organization?.status ?? "NOT_STARTED")],
+          undefined,
+          definition
+            ? {
+                export: { provided: [{ uuid: organizationProvidedUuid(definition.id), description }] },
+                inherited: [{ uuid: oscalUuid("Inherited", system.id, c.id, "organization"), "provided-uuid": organizationProvidedUuid(definition.id), description }],
+              }
+            : {},
+        ),
       );
     } else if (decided.kind === "PROVIDER" && decided.type === "FULL") {
       byComponents.push(providerPart(decided as ResolvedSource & ProviderSource));
@@ -463,7 +547,80 @@ export function buildOscalPackage(snapshot: OscalSnapshot, now: Date, newUuid: (
     },
   };
 
-  const base = { catalog, profile, ssp };
+  // The Component Definitions (#469): what the Organization and each Provider publish once for every System that depends on them.
+  // A component keeps the uuid it has in the SSP. Each Control's requirement carries the item the SSP's by-component inherits.
+  const codeOf = (id: string) => byId.get(id)?.code ?? id;
+  const byControlCode = <T extends { controlId: string; id: string }>(rows: T[]): T[] =>
+    rows
+      .filter((r) => byId.has(r.controlId))
+      .sort((a, b) => (codeOf(a.controlId) < codeOf(b.controlId) ? -1 : codeOf(a.controlId) > codeOf(b.controlId) ? 1 : a.id < b.id ? -1 : 1));
+  const componentDefinition = (title: string, subjectId: string, defined: Record<string, unknown>) => ({
+    "component-definition": {
+      uuid: newUuid(),
+      metadata: metadata(title, now, exporter, "component-definition", subjectId, release && { ...release, previous: [] }),
+      components: [defined],
+    },
+  });
+  const organizationRequirements = byControlCode(snapshot.organizationDefinitions ?? []).map((o) => ({
+    uuid: organizationDefinitionUuid(o.id),
+    "control-id": controlId(codeOf(o.controlId)),
+    description: o.description?.trim() || NO_DESCRIPTION_TEXT,
+    props: [prop("organization-status", o.status)],
+  }));
+  const organizationComponentDefinition = componentDefinition("Component Definition of the Organization", "organization", {
+    uuid: organizationUuid,
+    type: "policy",
+    title: "Organization",
+    description: "The Organization's own implementation of Controls, inherited by every System the Control applies to.",
+    // OSCAL needs at least one requirement in a control-implementation: with none recorded, the component stands alone.
+    ...(organizationRequirements.length > 0 && {
+      "control-implementations": [
+        {
+          uuid: oscalUuid("ControlImplementation", "organization"),
+          source: PACKAGE_FILES.catalog,
+          description: "The Organization's implementation of each Control it has recorded one for, with its status.",
+          "implemented-requirements": organizationRequirements,
+        },
+      ],
+    }),
+  });
+  const providerComponentDefinitions = providers.flatMap((p) => {
+    const offerings = byControlCode((snapshot.providerOfferings ?? []).filter((o) => o.providerId === p.id));
+    if (offerings.length === 0) return [];
+    const providerUuid = oscalUuid("System", p.id);
+    return [
+      {
+        file: providerComponentDefinitionFile(providerUuid),
+        document: componentDefinition(`Component Definition of ${p.name}`, p.id, {
+          uuid: providerUuid,
+          type: "service",
+          title: p.name,
+          description: `Provider "${p.name}", a System this System depends on.`,
+          "control-implementations": [
+            {
+              uuid: oscalUuid("ControlImplementation", p.id),
+              source: PACKAGE_FILES.catalog,
+              description: `The Control Offerings of Provider "${p.name}": what it implements for the Systems that depend on it.`,
+              "implemented-requirements": offerings.map((o) => {
+                const id = controlId(codeOf(o.controlId));
+                return {
+                  uuid: providedDefinitionUuid(o.id),
+                  "control-id": id,
+                  description: offeringDescription(p.name, o.type, o.customerResponsibility),
+                  // A Shared Offering leaves work to the dependent System: that is the responsibility, a statement of the Control.
+                  ...(o.type === "SHARED" && {
+                    statements: [{ "statement-id": `${id}_smt`, uuid: responsibilityDefinitionUuid(o.id), description: o.customerResponsibility?.trim() || SHARED_RESPONSIBILITY_TEXT }],
+                  }),
+                };
+              }),
+            },
+          ],
+        }),
+      },
+    ];
+  });
+
+  const base = { catalog, profile, ssp, organizationComponentDefinition, providerComponentDefinitions };
   const documentMetadata = (release: OscalRelease | undefined) => (title: string, kind: DocumentKind, subjectId: string, people: AuditPerson[]) =>
     metadata(title, now, people as Person[], kind, subjectId, release && { ...release, previous: [] });
   // These documents are new with this audit (or this plan), so they list no earlier release as a revision.
@@ -569,6 +726,12 @@ export async function loadOscalSnapshot(tx: Prisma.TransactionClient, systemId: 
       select: { provider: { select: { id: true, name: true, status: true } } },
       orderBy: { id: "asc" },
     });
+    const organizationDefinitions = await tx.organizationControlImplementation.findMany({ select: { id: true, controlId: true, status: true, description: true }, orderBy: { id: "asc" } });
+    const providerOfferings = await tx.controlOffering.findMany({
+      where: { providerId: { in: dependencies.map((d) => d.provider.id) } },
+      select: { id: true, providerId: true, controlId: true, type: true, customerResponsibility: true },
+      orderBy: { id: "asc" },
+    });
     const risks = await tx.risk.findMany({
       where: { systemId: row.id, controlAssessmentId: { not: null } },
       select: { id: true, controlAssessmentId: true, createdAt: true },
@@ -595,6 +758,8 @@ export async function loadOscalSnapshot(tx: Prisma.TransactionClient, systemId: 
         businessSystemOwner: row.businessSystemOwner,
       },
       controls,
+      organizationDefinitions,
+      providerOfferings,
       applicableControlIds: applicable.map((c) => c.id),
       assessments: assessmentRows.map(({ assessedById, evidenceItems, ...a }) => ({ ...a, evidenceItems: evidenceItems.map(({ systemDocument, ...e }) => ({ ...e, document: systemDocument })), personSet: assessedById !== null })),
       organizationImplementations: [...organizationStatuses].map(([id, status]) => ({ controlId: id, status, description: organizationDescriptions.get(id) ?? null })),

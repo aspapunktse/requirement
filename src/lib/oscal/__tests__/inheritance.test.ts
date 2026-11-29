@@ -148,9 +148,13 @@ describe("OSCAL Package: inheritance (DB)", () => {
     const provider = bs.find((b) => b["component-uuid"] === oscalUuid("System", ids.provider))!;
     const own = bs.find((b) => b["component-uuid"] === oscalUuid("System", ids.system))!;
     expect(provider["implementation-status"].state).toBe("implemented");
-    expect(propOf(provider, "offering-type")).toBe("SHARED");
+    expect(provider.description).toMatch(/Shared Offering.*Customer responsibility: Configure the tenant yourself\./);
+    expect(provider.description).not.toBe(NO_DESCRIPTION_TEXT);
+    expect(provider.props.map((p: Doc) => p.name)).toEqual(["provider-status"]);
     expect(own["implementation-status"].state).toBe("partial");
-    expect(propOf(own, "customer-half")).toBe("open");
+    expect(own.props.map((p: Doc) => p.name)).toEqual(["control-assessment-status"]);
+    // The customer's half is open, so it satisfies nothing yet.
+    expect(own.satisfied).toBeUndefined();
     expect(own.description).toBe("Customer responsibility: Configure the tenant yourself.");
   });
 

@@ -51,8 +51,8 @@ const pkg = {
             "control-id": "a-8-9",
             props: [app("effective-status", "IN_PROGRESS"), app("effective-source", "SYSTEM")],
             "by-components": [
-              { "component-uuid": "c-shared", description: GAP, props: [app("offering-type", "SHARED"), app("provider-status", "FULFILLED")], "implementation-status": { state: "implemented" } },
-              { "component-uuid": "c-system", description: "Customer responsibility: configure the tenant.", props: [prop("IN_PROGRESS"), app("customer-half", "open")], "implementation-status": { state: "partial" } },
+              { "component-uuid": "c-shared", description: GAP, props: [app("provider-status", "FULFILLED")], "implementation-status": { state: "implemented" }, inherited: [{ "provided-uuid": "p-1" }] },
+              { "component-uuid": "c-system", description: "Customer responsibility: configure the tenant.", props: [prop("IN_PROGRESS")], "implementation-status": { state: "partial" }, satisfied: [{ "responsibility-uuid": "r-1" }] },
             ],
           },
           {
@@ -102,14 +102,15 @@ describe("the OSCAL Package review page (#445)", () => {
     expect(within(row).getByText("req-2")).toBeInTheDocument();
   });
 
-  it("shows the effective status and source, each part's own status, the open customer half and the Risk", () => {
+  it("shows the effective status and source, each part's own status, the inheritance linkage and the Risk", () => {
     render(<OscalPackageReview pkg={pkg} systemId="s1" appNs={NS} />);
     const shared = screen.getByText("A.8.9").closest("tr") as HTMLElement;
     expect(within(shared).getByText("Effective status: IN_PROGRESS; source: SYSTEM")).toBeInTheDocument();
     expect(within(shared).getByText("OSCAL status: implemented; app status: FULFILLED")).toBeInTheDocument();
     expect(within(shared).getByText("OSCAL status: partial; app status: IN_PROGRESS")).toBeInTheDocument();
     expect(within(shared).getByText("Test Shared Provider")).toBeInTheDocument();
-    expect(within(shared).getByText("Customer half: open")).toBeInTheDocument();
+    expect(within(shared).getByText("Inherits what the Component Definition provides")).toBeInTheDocument();
+    expect(within(shared).getByText("Satisfies the Provider's responsibility")).toBeInTheDocument();
 
     const waived = screen.getByText("A.5.1").closest("tr") as HTMLElement;
     expect(within(waived).getByText("Effective status: WAIVED; source: SYSTEM; overrides an inherited status")).toBeInTheDocument();

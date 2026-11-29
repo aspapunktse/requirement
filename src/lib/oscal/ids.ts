@@ -33,7 +33,7 @@ export function oscalUuid(model: string, ...ids: string[]): string {
 export const OSCAL_APP_NS = "https://github.com/aspapunktse/requirement/ns/oscal";
 
 /** The kinds of OSCAL document a package holds. */
-export type DocumentKind = "catalog" | "profile" | "ssp" | "assessment-plan" | "assessment-results" | "poam" | "framework-catalog" | "mapping-collection";
+export type DocumentKind = "catalog" | "profile" | "ssp" | "component-definition" | "assessment-plan" | "assessment-results" | "poam" | "framework-catalog" | "mapping-collection";
 
 /**
  * The identifier of a document across its exports (`metadata.document-ids`): the same Control Library, or the same System's
@@ -61,4 +61,22 @@ const TOKEN = /^(\p{L}|_)(\p{L}|\p{N}|[.\-_])*$/u;
 export function controlId(code: string): string {
   if (TOKEN.test(code) && !code.startsWith("_")) return code;
   return "_" + [...code].map((ch) => (/[\p{L}\p{N}.-]/u.test(ch) ? ch : `_x${ch.codePointAt(0)!.toString(16)}_`)).join("");
+}
+
+/** Where the Organization's Component Definition sits in a package (#469). */
+export const ORGANIZATION_COMPONENT_DEFINITION_FILE = "component-definition-organization.json";
+/** Where a Provider's Component Definition sits: named by the Provider's OSCAL UUID (`oscalUuid("System", providerId)`), never its id (#469). */
+export const providerComponentDefinitionFile = (providerUuid: string): string => `component-definition-provider-${providerUuid}.json`;
+/** Is `name` the file name of a Provider's Component Definition? */
+export const isProviderComponentDefinitionFile = (name: string): boolean => /^component-definition-provider-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/.test(name);
+
+/**
+ * What a Provider's `provided` item says (#469): the Control Offering's own text. An Offering holds no description of how the Provider
+ * implements the Control, only the customer responsibility of a Shared one, so a Full Offering is stated as what it is, and a Shared one
+ * adds that text. One function for the Provider's Component Definition and for the SSP's by-component that inherits it.
+ */
+export function offeringDescription(providerName: string, type: "FULL" | "SHARED", customerResponsibility: string | null): string {
+  if (type === "FULL") return `Provider "${providerName}" implements this Control in full for the Systems that depend on it (a Full Offering).`;
+  const responsibility = customerResponsibility?.trim();
+  return `Provider "${providerName}" implements its half of this Control (a Shared Offering).${responsibility ? ` Customer responsibility: ${responsibility}` : ""}`;
 }

@@ -128,11 +128,11 @@ describe("OSCAL Releases (#453)", { timeout: 90_000 }, () => {
     expect(sha(bytes)).toBe(stored.sha256);
 
     const zip = unzip(bytes);
-    expect(Object.keys(zip.files).sort()).toEqual(["catalog.json", "manifest.json", "profile.json", "ssp.json"]);
+    expect(Object.keys(zip.files).sort()).toEqual(["catalog.json", "component-definition-organization.json", "manifest.json", "profile.json", "ssp.json"]);
     expect(zip.manifest).toEqual(stored.manifest);
     expect(zip.manifest.release).toBe(1);
     for (const file of zip.manifest.files) expect(file.sha256, file.name).toBe(sha(zip.files[file.name]));
-    expect(zip.manifest.files.map((f) => f.name)).toEqual(["catalog.json", "profile.json", "ssp.json"]);
+    expect(zip.manifest.files.map((f) => f.name)).toEqual(["catalog.json", "profile.json", "ssp.json", "component-definition-organization.json"]);
     // The evidence file by hash only, and no copy of it in the zip.
     expect(zip.manifest.evidence).toEqual([{ title: "The policy", fileName: "policy.pdf", sha256: sha(fileBytes) }]);
     expect(Object.keys(zip.files)).not.toContain("policy.pdf");
@@ -177,7 +177,7 @@ describe("OSCAL Releases (#453)", { timeout: 90_000 }, () => {
   it("serves each document of a release as JSON by URL, byte for byte as in the manifest (#465)", async () => {
     const stored = await prisma.oscalRelease.findUniqueOrThrow({ where: { systemId_number: { systemId: system, number: 1 } } });
     const zip = unzip(new Uint8Array(stored.data));
-    for (const name of ["catalog.json", "profile.json", "ssp.json", "manifest.json"]) {
+    for (const name of ["catalog.json", "profile.json", "ssp.json", "component-definition-organization.json", "manifest.json"]) {
       const got = await documentOf(users.cm, system, 1, name);
       expect(got.status, name).toBe(200);
       expect(got.headers.get("content-type")).toBe("application/json");
