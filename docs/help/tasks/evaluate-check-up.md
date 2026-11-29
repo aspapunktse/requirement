@@ -6,6 +6,8 @@ Review the recipient’s response and record the finding for the Internal Audit.
 
 An Internal Auditor can evaluate an answered Check-up in a launched Internal Audit.
 
+![The System’s owner or Control Owner submits the Check-up response. The Internal Auditor records Conforming, Observation, or Nonconformity. A Nonconformity opens a Risk and moves a Fulfilled implementation to In Progress.](/help-diagrams/check-up-handoff.svg)
+
 ## Steps
 
 1. Open **Internal Audits** and choose an audit with a response awaiting evaluation. Open the relevant Check-up.
