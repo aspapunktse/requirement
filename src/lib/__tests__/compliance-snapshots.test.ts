@@ -83,21 +83,23 @@ describe("compliance snapshots", { timeout: 90_000 }, () => {
     expect(await prisma.boundaryComplianceSnapshot.count({ where: { boundaryId: boundary } })).toBe(1);
 
     // The figures are what the System page shows: its Framework view's counts and Compliance Percentage.
+    // Compared for the fixture Framework only: the base Framework's Requirements belong to every test file,
+    // and others add and delete fixture base Requirements between the snapshot and the page read.
     const system = await prisma.system.findUniqueOrThrow({
       where: { id: open },
       select: { id: true, sensitivityLevel: true, integrityImpactLevel: true, availabilityImpactLevel: true, deploymentFacets: { select: { id: true } }, frameworkScopes: { select: { id: true } } },
     });
     const page = await getSystemFrameworkRequirements(system);
-    for (const entry of page) {
-      const row = rows.find((r) => r.systemId === open && r.frameworkId === entry.framework.id);
-      expect(row, entry.framework.id).toBeDefined();
-      expect({ met: row!.met, partiallyMet: row!.partiallyMet, notMet: row!.notMet, notApplicable: row!.notApplicable }).toEqual({
-        met: entry.counts.MET,
-        partiallyMet: entry.counts.PARTIALLY_MET,
-        notMet: entry.counts.NOT_MET,
-        notApplicable: entry.counts.NOT_APPLICABLE,
-      });
-    }
+    const entry = page.find((e) => e.framework.id === fw);
+    const row = rows.find((r) => r.systemId === open && r.frameworkId === fw);
+    expect(entry).toBeDefined();
+    expect(row).toBeDefined();
+    expect({ met: row!.met, partiallyMet: row!.partiallyMet, notMet: row!.notMet, notApplicable: row!.notApplicable }).toEqual({
+      met: entry!.counts.MET,
+      partiallyMet: entry!.counts.PARTIALLY_MET,
+      notMet: entry!.counts.NOT_MET,
+      notApplicable: entry!.counts.NOT_APPLICABLE,
+    });
     const fixtureRow = rows.find((r) => r.systemId === open && r.frameworkId === fw)!;
     expect(fixtureRow).toMatchObject({ met: 2, notMet: 1, percentage: 66.7 });
 

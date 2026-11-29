@@ -57,6 +57,7 @@ describe("Review participation over a Control subset", () => {
   const controls = {} as Record<"g1" | "g2" | "base", string>;
   const controlIds: string[] = [];
   let systemId: string;
+  let firstFrameworkId: string;
 
   async function makeControl(label: string) {
     const control = await prisma.control.create({
@@ -87,6 +88,7 @@ describe("Review participation over a Control subset", () => {
     groups.push(await prisma.reviewGroup.create({ data: { name: `Test #326 Group 2 ${suffix}` } }));
     const fw1 = await createFixtureFramework("326 one");
     const fw2 = await createFixtureFramework("326 two");
+    firstFrameworkId = fw1.id;
     await prisma.framework.update({ where: { id: fw1.id }, data: { reviewGroupId: groups[0].id } });
     await prisma.framework.update({ where: { id: fw2.id }, data: { reviewGroupId: groups[1].id } });
 
@@ -163,9 +165,9 @@ describe("Review participation over a Control subset", () => {
 
   it("groupsWithRemitForSystems gives, in one read, the groups the per-System read gives, for Systems with different scope and facets (#387)", async () => {
     const full = await loadSystem();
-    // One declaring only the first Framework, one with no Deployment Facet (so the facet-scoped fixture Controls do not apply), one declaring none.
+    // One declaring only the first Framework (by id: a relation read such as `full.frameworkScopes` has no order), one with no Deployment Facet (so the facet-scoped fixture Controls do not apply), one declaring none.
     const second = await prisma.system.create({
-      data: { name: `Test #387 Second ${suffix}`, ownerId, status: "IN_REVIEW", deploymentFacets: { connect: [{ id: facetId }] }, frameworkScopes: { connect: [{ id: full.frameworkScopes[0].id }] } },
+      data: { name: `Test #387 Second ${suffix}`, ownerId, status: "IN_REVIEW", deploymentFacets: { connect: [{ id: facetId }] }, frameworkScopes: { connect: [{ id: firstFrameworkId }] } },
     });
     const noFacet = await prisma.system.create({
       data: { name: `Test #387 No facet ${suffix}`, ownerId, status: "IN_REVIEW", frameworkScopes: { connect: full.frameworkScopes.map(({ id }) => ({ id })) } },
