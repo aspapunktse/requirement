@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Risk Owner Scope Cards</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="risk-owner-scopes.css">
+<style>
+/* Proposal B: one card per person, the two axes side by side. Each card has a "Business Units" box and a "Frameworks" box of toggle
+   pills, and underneath the Systems the owner now sees (so the effect of every click shows at once). Tabs split the owners by which
+   axes they use (Business Units only, Frameworks only, both, neither). New: the tabs and the live Systems list; the rules are the app's. */
+.top { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; padding: 20px 22px; } .top h1 { font-size: 1.5rem; } .top p { color: var(--muted); max-width: 66ch; margin-top: 4px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; padding: 16px 18px 20px; } @media (max-width: 460px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+.pc { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); display: grid; align-content: start; overflow: clip; } .pc.off { background: var(--raised); }
+.pc header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; } .pc header small { display: block; color: var(--faint); } .pc header .chip { margin-left: auto; }
+.axes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 0 16px 12px; } @media (max-width: 520px) { .axes { grid-template-columns: minmax(0, 1fr); } }
+.axis { border: 1px solid var(--line-soft); border-radius: 12px; padding: 8px 10px; background: var(--raised); } .axis legend { padding: 0 4px; font-size: .72rem; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.sees { border-top: 1px solid var(--line-soft); padding: 10px 16px 14px; font-size: .84rem; color: var(--muted); } .sees b { color: var(--ink); }
+.sees .sys { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; } .sees .sys span { font-size: .76rem; border: 1px solid var(--line); border-radius: 8px; padding: 0 7px; background: var(--surface); color: var(--ink); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="page"></main>
+<script src="../shared/appbar.js"></script>
+<script src="../shared/kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { esc, owners, units, frameworks, SYS } = RO;
+const S = { tab: 'all' };
+const $ = (s) => document.querySelector(s);
+const kind = (o) => o.bus.length && o.fws.length ? 'both' : o.bus.length ? 'bu' : o.fws.length ? 'fw' : 'none';
+function card(o) { const st = RO.state(o), seen = RO.sees(o);
+  const pills = (axis, list) => list.map((v) => { const on = o[axis].includes(v); return `<button class="tog" data-o="${o.id}" data-a="${axis}" data-v="${esc(v)}" aria-pressed="${on}" ${o.deactivated && !on ? 'disabled' : ''}>${esc(v)}</button>`; }).join('');
+  return `<article class="pc ${o.deactivated ? 'off' : ''}" aria-label="${esc(o.name)}"><header><span class="av lg">${RO.initials(o.name)}</span><div><b>${esc(RO.label(o))}</b><small>${esc(o.email)}</small></div><span class="chip ${st[0]}">${st[1]}</span></header>
+    <div class="axes"><fieldset class="axis"><legend>Business Units</legend>${pills('bus', units)}</fieldset><fieldset class="axis"><legend>Frameworks</legend>${pills('fws', frameworks)}</fieldset></div>
+    <div class="sees" role="status">${o.fws.includes(RO.BASE) ? '<b>Every System</b>, because the base Framework is in every System\'s scope.' : seen.length ? `<b>${RO.plural(seen.length, 'System')}</b> match any of the above:<div class="sys">${seen.map((s) => `<span>${esc(s.name)}</span>`).join('')}</div>` : '<b>Sees nothing yet.</b> There is no default to everything; assign a Business Unit or a Framework.'}${o.deactivated ? '<div style="margin-top:6px">Deactivated: it can be unassigned but not given more.</div>' : ''}</div></article>`;
+}
+function render() {
+  if (Appbar.roleKey() !== 'ADMIN') { $('#page').innerHTML = RO.gate(); return; }
+  const n = (k) => owners.filter((o) => kind(o) === k).length, list = owners.filter((o) => S.tab === 'all' || kind(o) === S.tab);
+  const tab = (k, l, c) => `<button role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l} <span class="n">${c}</span></button>`;
+  const un = RO.uncovered().length;
+  $('#page').innerHTML = `<section class="card top" aria-labelledby="t"><div><span class="eyebrow">Admin / Business Risk Owners</span><h1 id="t">What each owner sees</h1><p>Switch Business Units and Frameworks on for a Business Risk Owner. The two work independently, and the Systems underneath are everything that matches either.</p></div>
+      <div style="margin-left:auto">${un ? `<span class="chip warn">${RO.plural(un, 'System')} seen by no active owner</span>` : '<span class="chip success">Every System has an owner who sees it</span>'}</div></section>
+    <section class="card"><div class="tabs" role="tablist">${tab('all', 'All', owners.length)}${tab('bu', 'Business Units only', n('bu'))}${tab('fw', 'Frameworks only', n('fw'))}${tab('both', 'Both', n('both'))}${tab('none', 'Neither yet', n('none'))}</div>
+      ${list.length ? `<div class="cards">${list.map(card).join('')}</div>` : '<div class="done-state"><h3>Nobody in this group.</h3></div>'}</section>`;
+}
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-tab],[data-o]'); if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; render(); return; }
+  const o = owners.find((x) => x.id === t.dataset.o), r = RO.toggle(o, t.dataset.a, t.dataset.v); Kit.toast(`${o.name}: ${t.dataset.v} ${r}`); render();
+  const n = document.querySelector(`[data-o="${o.id}"][data-a="${t.dataset.a}"][data-v="${CSS.escape(t.dataset.v)}"]`); if (n) n.focus(); });
+addEventListener('appbar:role', render);
+Appbar.mount({ current: 'admin', proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+  items: () => owners.map((o) => ({ group: 'Business Risk Owners', label: RO.label(o), sub: RO.state(o)[1], icon: 'admin', run: () => { S.tab = 'all'; render(); } })) });
+render();
+</script>
+</body>
+</html>

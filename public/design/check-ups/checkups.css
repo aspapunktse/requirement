@@ -1,0 +1,26 @@
+/* Parts the three Check-ups proposals share (answer form, read-only response, evaluation box). */
+.cu-q { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; display: grid; gap: 8px; min-width: 0; }
+.cu-q legend { font-weight: 650; font-size: .9rem; padding: 0 6px; }
+.cu-guide { color: var(--muted); font-size: .8rem; }
+.cu-radios { display: flex; gap: 14px; flex-wrap: wrap; font-size: .88rem; border: 0; padding: 0; margin: 0; }
+.cu-radios label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+.cu-form, .cu-eval { display: grid; gap: 12px; }
+textarea { font: inherit; width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface); color: var(--ink); resize: vertical; }
+textarea:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cu-ev { display: grid; gap: 4px; font-size: .88rem; }
+.cu-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.cu-problems { margin: 0; padding-left: 18px; color: var(--bad); font-size: .84rem; }
+.cu-read { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cu-read li { display: grid; gap: 3px; border: 1px solid var(--line-soft); border-radius: 12px; padding: 10px 12px; font-size: .9rem; }
+.cu-h { font-size: .92rem; font-weight: 720; margin: 14px 0 6px; }
+.cu-links { margin: 0; padding-left: 18px; font-size: .86rem; overflow-wrap: anywhere; }
+.cu-box { border: 1px solid var(--line-soft); border-radius: 12px; padding: 4px 14px 12px; margin-top: 12px; background: var(--raised); }
+.cu-box summary { cursor: pointer; font-weight: 650; padding: 8px 0; }
+.cu-lock { padding: 8px 12px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line-soft); color: var(--muted); font-size: .86rem; }
+.cu-out label { padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.cu-out label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.cu-confirm { border: 1px solid var(--warn); border-radius: 10px; padding: 10px 12px; background: color-mix(in srgb, var(--warn) 12%, transparent); display: grid; gap: 8px; font-size: .88rem; }
+.cu-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: .82rem; align-items: center; }
+.cu-empty { padding: 28px 18px; text-align: center; color: var(--muted); }
+.hero > div { min-width: 0; }
+@media (max-width: 760px) { .hero { grid-template-columns: minmax(0, 1fr); } }

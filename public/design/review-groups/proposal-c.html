@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Review Group Membership Grid</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="review-groups.css">
+<style>
+/* Proposal C: one grid for everything. People down the side, Review Groups across the top; a tick puts a User in a group, so
+   membership across all groups is edited and read at once. Each group's header holds its name, the Frameworks it covers and
+   its delete. Empty tied groups are flagged in the header; Internal Auditors show greyed out (they can't be members).
+   New over today: the cross-group grid with a per-person count; every rule is the app's. */
+.gridwrap { overflow: auto; max-height: calc(100vh - 220px); }
+table.m { min-width: 100%; width: max-content; }
+table.m th, table.m td { padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); }
+table.m thead th { position: sticky; top: 0; z-index: 3; background: var(--surface); text-transform: none; letter-spacing: 0; font-size: .84rem; color: var(--ink); min-width: 210px; max-width: 240px; white-space: normal; }
+table.m thead th.warn { background: var(--gold-soft); }
+table.m th:first-child, table.m td:first-child { position: sticky; left: 0; z-index: 2; background: var(--surface); min-width: 220px; padding-left: 16px; }
+table.m thead th:first-child { z-index: 4; }
+table.m td.c { text-align: center; vertical-align: middle; } table.m td.c input { width: 18px; height: 18px; accent-color: var(--accent); }
+table.m tr.off td { color: var(--faint); background: var(--raised); } table.m tr.off td:first-child { background: var(--raised); }
+table.m tfoot td { font-weight: 700; background: var(--raised); position: static; }
+.gh { display: grid; gap: 6px; } .gh input { font-weight: 700; padding: 5px 8px; } .gh .meta { font-size: .76rem; color: var(--muted); font-weight: 500; }
+.gh .mini { display: flex; gap: 4px; } .gh select { min-width: 0; flex: 1; padding: 4px 6px; font-size: .78rem; }
+.ur { display: flex; align-items: center; gap: 8px; } .ur small { color: var(--faint); display: block; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="page"></main>
+<script src="../shared/appbar.js"></script>
+<script src="../shared/kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { esc, groups, frameworks, users } = RG;
+const S = { q: '', only: false };
+const $ = (s) => document.querySelector(s);
+const eva = { id: 'ia', name: 'Eva Nyström', email: 'eva.nystrom@example.se', role: 'Internal Auditor' };
+
+function render() {
+  if (Appbar.roleKey() !== 'ADMIN') { $('#page').innerHTML = RG.gate(); return; }
+  const list = users.filter((u) => (u.name + u.email + u.role).toLowerCase().includes(S.q.toLowerCase()) && (!S.only || groups.some((g) => g.members.includes(u.id))));
+  const warn = groups.filter(RG.emptyTied);
+  const head = groups.map((g) => { const fw = RG.fwOf(g), free = frameworks.filter((f) => !f.group);
+    return `<th scope="col" data-g="${g.id}" class="${RG.emptyTied(g) ? 'warn' : ''}"><div class="gh"><input data-n value="${esc(g.name)}" aria-label="Name of ${esc(g.name)}"><span class="ferr" data-e></span>
+      <span class="meta">${RG.plural(g.members.length, 'member')}${RG.emptyTied(g) ? ' · <b style="color:var(--gold-ink)">Admin decides</b>' : ''}</span>
+      <div>${fw.map((f) => `<span class="pill">${esc(RG.label(f))}<button data-un="${f.id}" aria-label="Untie ${esc(RG.label(f))} from ${esc(g.name)}">×</button></span>`).join('') || '<span class="meta">Not tied to a Framework</span>'}</div>
+      <div class="mini"><select class="inp" aria-label="Framework to tie to ${esc(g.name)}"><option value="">Tie a Framework…</option>${free.map((f) => `<option value="${f.id}">${esc(RG.label(f))}</option>`).join('')}</select><button class="btn sm" data-tie aria-label="Tie Framework to ${esc(g.name)}">Tie</button></div>
+      <button class="btn sm danger" data-del ${fw.length ? 'disabled title="Untie its Frameworks first"' : ''}>Delete group</button></div></th>`; }).join('');
+  const body = list.map((u) => `<tr><th scope="row"><div class="ur">${RG.av(u)}<span>${esc(u.name)}<small>${esc(u.role)}</small></span></div></th>${groups.map((g) => `<td class="c"><input type="checkbox" data-u="${u.id}" data-gg="${g.id}" ${g.members.includes(u.id) ? 'checked' : ''} aria-label="${esc(u.name)} in ${esc(g.name)}"></td>`).join('')}</tr>`).join('')
+    + (S.q || S.only ? '' : `<tr class="off"><th scope="row"><div class="ur">${RG.av(eva)}<span>${esc(eva.name)}<small>Internal Auditor</small></span></div></th><td colspan="${groups.length}" class="muted">An Internal Auditor can't be a member of a Review Group.</td></tr>`);
+  $('#page').innerHTML = `<section class="card" aria-labelledby="t"><div class="card-h" style="padding-bottom:14px"><div><span class="eyebrow">Admin / Review Groups</span><h1 id="t" style="font-size:1.5rem;margin-top:2px">Review Group membership</h1>
+    <p style="margin-top:4px;max-width:70ch">Tick a person to put them in a group. Under each group, the Frameworks it reviews for; a Framework has at most one group.</p></div>
+    <div>${warn.length ? `<span class="chip warn" role="status">${warn.map((g) => esc(g.name)).join(', ')}: no members</span>` : '<span class="chip success">Every tied group has members</span>'}</div></div>
+    <div class="toolbar"><label class="search"><span class="sr">Search people</span><input id="q" type="search" placeholder="Search people…" value="${esc(S.q)}"></label>
+      <label style="display:inline-flex;gap:6px;align-items:center;font-size:.84rem"><input type="checkbox" id="only" ${S.only ? 'checked' : ''} style="accent-color:var(--accent)"> Only people in a group</label><span class="grow"></span>
+      <form id="addf" style="display:flex;gap:6px;flex-wrap:wrap"><label class="sr" for="an">New Review Group name</label><input class="inp" id="an" placeholder="New Review Group name" style="width:210px" required><button class="btn primary">Add group</button><span class="ferr" id="ae" role="alert"></span></form></div>
+    <div class="gridwrap"><table class="m" aria-label="Review Group membership"><thead><tr><th scope="col">Person</th>${head}</tr></thead><tbody>${body || `<tr><td colspan="${groups.length + 1}"><div class="done-state" style="padding:24px">Nobody matches.</div></td></tr>`}</tbody>
+    <tfoot><tr><td>Members</td>${groups.map((g) => `<td class="c">${g.members.length}</td>`).join('')}</tr></tfoot></table></div></section>`;
+  if (S.q) { const q = $('#q'); q.focus(); q.setSelectionRange(99, 99); }
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value; render(); } });
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.id === 'only') { S.only = t.checked; render(); return; }
+  if (t.dataset.u) { const g = RG.group(t.dataset.gg); t.checked ? RG.addMember(g, t.dataset.u) : RG.removeMember(g, t.dataset.u); Kit.toast(`${RG.user(t.dataset.u).name} ${t.checked ? 'added to' : 'removed from'} ${g.name}`); render(); const n = document.querySelector(`[data-u="${t.dataset.u}"][data-gg="${t.dataset.gg}"]`); if (n) n.focus(); }
+  if (t.dataset.n !== undefined) { const g = RG.group(t.closest('[data-g]').dataset.g), err = RG.nameError(t.value, g.id);
+    if (err) { t.setAttribute('aria-invalid', 'true'); t.closest('[data-g]').querySelector('[data-e]').textContent = err; return; } g.name = t.value.trim(); Kit.toast('Renamed'); render(); }
+});
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-un],[data-tie],[data-del]'); if (!t) return; const g = RG.group(t.closest('[data-g]').dataset.g);
+  if (t.dataset.un) { RG.untie(t.dataset.un); Kit.toast('Framework untied'); }
+  else if ('tie' in t.dataset) { const v = t.previousElementSibling.value; if (!v) return; RG.tie(v, g.id); Kit.toast('Framework tied'); }
+  else if ('del' in t.dataset) { const r = RG.remove(g); if (r.error) return Kit.toast(r.error); Kit.toast('Review Group deleted'); }
+  render();
+});
+document.addEventListener('submit', (e) => { if (e.target.id !== 'addf') return; e.preventDefault(); const err = RG.nameError($('#an').value);
+  if (err) { $('#ae').textContent = err; $('#an').setAttribute('aria-invalid', 'true'); return; } const g = RG.add($('#an').value, ''); Kit.toast(g.name + ' created'); render(); });
+addEventListener('appbar:role', render);
+Appbar.mount({ current: 'admin', proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+  items: () => users.map((u) => ({ group: 'People', label: u.name, sub: groups.filter((g) => g.members.includes(u.id)).map((g) => g.name).join(', ') || 'In no group', icon: 'admin', run: () => { S.q = u.name; render(); } })) });
+render();
+</script>
+</body>
+</html>

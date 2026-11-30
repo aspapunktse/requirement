@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Your Check-ups</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="checkups.css">
+<style>
+/* Proposal C: by Internal Audit. Check-ups are grouped under the audit that sent them, each audit with its progress and due date; a row opens
+   in place (no second page), so the Internal Auditor can walk down a whole audit reading responses and evaluating, and an owner sees which
+   audit a request belongs to. (New: grouping by audit with a progress bar, and in-place rows.) */
+.audit .card-h { align-items: center; }
+.bar { height: 6px; border-radius: 99px; background: var(--line-soft); overflow: hidden; display: flex; width: 160px; }
+.bar i { display: block; height: 100%; } .bar .ev { background: var(--ok); } .bar .an { background: var(--gold); }
+.item { border-top: 1px solid var(--line-soft); }
+.item > summary { list-style: none; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 12px 18px; cursor: pointer; }
+.item > summary::-webkit-details-marker { display: none; }
+.item > summary::before { content: "\25B8"; color: var(--faint); transition: transform .15s; }
+.item[open] > summary::before { transform: rotate(90deg); }
+.item > summary:hover { background: var(--raised); }
+.item small { color: var(--muted); display: block; font-size: .8rem; font-weight: 400; }
+.item .body { padding: 2px 18px 18px 48px; display: grid; gap: 4px; }
+@media (max-width: 640px) { .item .body { padding-left: 18px; } .bar { width: 100px; } }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app">
+  <section class="hero" aria-labelledby="pageH"><div><p class="eyebrow">Assurance &middot; Check-ups</p><h1 id="pageH">Your Check-ups</h1><p class="lede" id="lede"></p></div></section>
+  <section class="card"><div class="tabs" role="tablist" id="tabs" aria-label="Filter"></div><div id="groups"></div></section>
+</main>
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script src="lib.js"></script>
+<script>
+  Appbar.mount({ current: 'check-ups', proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] } });
+  const $ = (s) => document.querySelector(s), esc = Kit.esc, openIds = new Set();
+  let tab = 'all';
+  const action = (c, r) => CU.canAnswer(c, r) || CU.canEvaluate(c, r);
+  function draw() {
+    const r = Appbar.role(), aud = CU.isAuditor(r), all = CU.visible(r);
+    $('#lede').textContent = aud ? 'Check-ups grouped by the Internal Audit that sent them. Open a row to read the response, evaluate or withdraw.' : 'The Check-ups addressed to you, grouped by Internal Audit. Open a row to answer it or change your answer.';
+    const tabs = [['all', 'All', all], ['action', aud ? 'To evaluate' : 'To answer', all.filter((c) => action(c, r) && (aud || !c.response))], ['done', 'Done', all.filter((c) => ['evaluated', 'withdrawn', 'notanswered'].includes(CU.state(c).key))]];
+    $('#tabs').innerHTML = tabs.map(([k, l, a]) => `<button role="tab" type="button" data-t="${k}" aria-selected="${tab === k}">${l}<span class="n">${a.length}</span></button>`).join('');
+    const shown = tabs.find((t) => t[0] === tab)[2], audits = [...new Set(shown.map((c) => c.audit))];
+    $('#groups').innerHTML = audits.length ? audits.map((a) => {
+      const inAudit = all.filter((c) => c.audit === a), n = inAudit.length, ev = inAudit.filter((c) => c.evaluation || c.withdrawal).length, an = inAudit.filter((c) => c.response && !c.evaluation && !c.withdrawal).length;
+      return `<section class="audit" aria-label="${esc(a)}"><div class="lane-h" style="padding-block:12px"><span>${esc(a)}</span><small style="display:flex;gap:10px;align-items:center">${ev} of ${n} evaluated or withdrawn <span class="bar" role="img" aria-label="${ev} evaluated, ${an} awaiting evaluation, ${n} in all"><i class="ev" style="width:${ev / n * 100}%"></i><i class="an" style="width:${an / n * 100}%"></i></span></small></div>` +
+        shown.filter((c) => c.audit === a).map((c) => `<details class="item" data-id="${c.id}" ${openIds.has(c.id) ? 'open' : ''}><summary><span><b>${c.code} ${esc(c.title)}</b><small>${esc(c.target)} &middot; due ${c.due}${aud ? ' &middot; ' + esc(c.recipient) : ''}</small></span>${CU.chip(c)}</summary><div class="body"></div></details>`).join('') + '</section>';
+    }).join('') : `<div class="done-state">${Kit.CHECK}<h3>${all.length ? 'Nothing in this tab' : 'No Check-ups are addressed to you'}</h3><p>${all.length ? 'Everything here is done.' : 'When an Internal Auditor launches an audit over a target you own, its Check-up shows up here.'}</p></div>`;
+    document.querySelectorAll('.item').forEach((d) => {
+      const c = CU.D.checkUps.find((x) => x.id === d.dataset.id), body = d.querySelector('.body');
+      const fill = () => { const mine = CU.canAnswer(c, r);
+        body.innerHTML = `${CU.lockLine(c, r)}<h3 class="cu-h" style="margin-top:4px">${mine ? (c.response ? 'Your response' : 'Answer the questions') : c.response ? 'Response' : 'Questions'}</h3>${CU.responseLine(c)}${mine ? CU.answerForm(c) : CU.readQuestions(c)}${CU.outcomeBlock(c, r)}`;
+        CU.bind(body, c, () => draw()); };
+      d.addEventListener('toggle', () => { if (d.open) { openIds.add(c.id); if (!body.children.length) fill(); } else openIds.delete(c.id); });
+      if (d.open) fill();
+    });
+  }
+  $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; draw(); } });
+  addEventListener('appbar:role', () => { tab = 'all'; openIds.clear(); draw(); });
+  draw();
+</script>
+</body>
+</html>

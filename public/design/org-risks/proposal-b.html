@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Organization Risks</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="org.css">
+<style>
+/* Proposal B: triage board. Columns follow what has to happen: assign an owner, follow the plan, then done. A card without an owner has the owner
+   control on it, so triage is one choice; "Open" on a card shows the full panel (status, Mitigation Plan, deadline, milestones) beneath the board.
+   (New: the board and the quick owner control on a card; the fields and rules are today's.) */
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; align-items: start; }
+.col { background: var(--raised); border: 1px solid var(--line-soft); border-radius: 16px; padding: 8px; display: grid; gap: 8px; }
+.col h2 { font-size: .74rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 6px 6px 0; display: flex; justify-content: space-between; }
+.rc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; font-size: .86rem; }
+.rc[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.rc b { font-weight: 650; } .rc .t { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.rc select { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; background: var(--surface); color: var(--ink); width: 100%; }
+.rc :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.none { color: var(--faint); font-size: .8rem; padding: 4px 6px 8px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="root"></main>
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script>
+  ORG.roleDefault();
+  Appbar.mount({ current: 'risks', proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] } });
+  const root = document.getElementById('root'), O = ORG, esc = O.esc;
+  let sel = null;
+  const COLS = [['Needs an owner', 'var(--bad)', (r) => r.status === 'OPEN' && !r.owner], ['Open, owned', 'var(--gold)', (r) => r.status === 'OPEN' && r.owner], ['Mitigated', 'var(--ok)', (r) => r.status === 'MITIGATED'], ['Accepted or transferred', 'var(--accent)', (r) => r.status === 'ACCEPTED' || r.status === 'TRANSFERRED'], ['Closed', 'var(--faint)', (r) => r.status === 'CLOSED']];
+  function draw() {
+    const k = Appbar.roleKey(); if (!O.canRead(k)) { O.gate(root); return; }
+    const can = O.canManage(k), r0 = O.risks.find((r) => r.id === sel), noOwner = O.risks.filter(COLS[0][2]).length;
+    root.innerHTML = `<section class="hero"><div><p class="eyebrow">Risks</p><h1>Organization Risks</h1><p class="lede">Risks that belong to no System, each opened by an Internal Auditor's Nonconformity on an Organization Control Implementation. ${can ? 'Give each an owner, then follow its Mitigation Plan.' : 'You can read them; a Risk Owner or an Admin manages them.'}</p>
+      <div class="chips"><span class="seg" role="group" aria-label="Risk register"><button type="button" id="sysreg">System Risks</button><button type="button" aria-current="page">Organization Risks</button></span></div></div>
+      <div class="move">${Kit.ring([[1 - noOwner / O.risks.length, 'var(--ok)']], 64, 8, `${O.risks.length - noOwner}/${O.risks.length}`, 'owned')}<ul><li><b>${O.risks.filter((r) => r.status === 'OPEN').length}</b> open</li><li><b>${O.risks.filter((r) => r.status === 'OPEN' && O.late(r.deadline)).length}</b> past deadline</li></ul></div></section>
+      <section class="board" aria-label="Organization Risks by stage">${COLS.map(([t, col, fn]) => { const rs = O.risks.filter(fn).sort((a, b) => O.sevOrder[a.sev] - O.sevOrder[b.sev]); return `<div class="col"><h2><span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${col};margin-right:6px"></i>${t}</span><span>${rs.length}</span></h2>${rs.map((r) => `<article class="rc" aria-current="${r.id === sel}"><b>${esc(r.title)}</b><div class="t">${O.sev(r)}${O.late(r.deadline) && r.status === 'OPEN' ? '<span class="chip danger">Past deadline</span>' : ''}<span class="ro">${esc(r.control.split(' ')[0])}</span></div>
+        ${!r.owner && can ? `<select data-q="${r.id}" aria-label="Assign an owner to ${esc(r.title)}"><option value="">Assign an owner...</option>${O.owners.map((o) => `<option>${o}</option>`).join('')}</select>` : `<span class="ro">Owner: ${r.owner ? esc(r.owner) : 'Unassigned'}</span>`}
+        <button class="btn" type="button" data-id="${r.id}">${can ? 'Manage' : 'Open'}</button></article>`).join('') || '<p class="none">Nothing here.</p>'}</div>`; }).join('')}</section>
+      ${r0 ? `<section class="card" aria-label="Selected Risk"><div class="card-h"><h2>${esc(r0.title)}</h2><button class="btn ghost" type="button" id="close">Close</button></div><div class="card-b"><p style="margin-bottom:10px">${O.chip(r0)} ${O.sev(r0)} <span class="ro">Likelihood ${O.word(r0.lik)}</span></p>${O.panel(r0, k)}</div></section>` : ''}`;
+    root.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => { sel = b.dataset.id; draw(); document.querySelector('[aria-label="Selected Risk"]')?.scrollIntoView({ block: 'nearest' }); });
+    root.querySelectorAll('[data-q]').forEach((s) => s.onchange = () => { if (s.value) { O.risks.find((r) => r.id === s.dataset.q).owner = s.value; Kit.toast(`Owner set to ${s.value}`); draw(); } });
+    root.querySelector('#close')?.addEventListener('click', () => { sel = null; draw(); });
+    root.querySelector('#sysreg').onclick = () => Kit.toast('The System Risk register is its own page');
+    if (r0) O.bind(root, r0, draw);
+  }
+  addEventListener('appbar:role', () => { sel = null; draw(); });
+  draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Business Unit Register</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="business-units.css">
+<style>
+/* Proposal A: a register with everything in the row. A hero with a ring (units in use or not), stat cards that filter (one is
+   "Unused", the units that can be retired), and a table where Edit turns the row into fields and Retire either confirms in the
+   row or says in the row why it can't (Systems still declare the unit). New: the usage bar, owners column and filters; the fields and refusals are the app's. */
+table { min-width: 860px; }
+tr.edit td { background: var(--accent-soft); } tr.msg td { background: var(--bad-soft); color: var(--ink); padding-block: 8px; font-size: .84rem; } tr.ask td { background: var(--gold-soft); padding-block: 8px; font-size: .84rem; }
+.avs { display: flex; } .avs .av { margin-right: -6px; border: 2px solid var(--surface); box-sizing: content-box; }
+.cnt { display: grid; gap: 4px; min-width: 110px; } .cnt b { font-variant-numeric: tabular-nums; }
+.acts { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+td .inp { padding: 6px 9px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="page"></main>
+<script src="../shared/appbar.js"></script>
+<script src="../shared/kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { esc, units } = BU;
+const S = { filter: 'all', q: '', edit: null, ask: null, msg: null, adding: false, err: '' };
+const $ = (s) => document.querySelector(s);
+const ok = (u) => (S.filter === 'all' || (S.filter === 'used' && u.systems.length) || (S.filter === 'unused' && !u.systems.length) || (S.filter === 'nodesc' && !u.description)) && (u.name + u.description).toLowerCase().includes(S.q.toLowerCase());
+function row(u, mx) {
+  if (S.edit === u.id) return `<tr class="edit" data-u="${u.id}"><td><input class="inp" data-en aria-label="Name for ${esc(u.name)}" value="${esc(u.name)}"><div class="ferr" role="alert">${S.err}</div></td><td colspan="3"><textarea class="inp" data-ed rows="2" aria-label="Description for ${esc(u.name)}" placeholder="Description (optional)">${esc(u.description)}</textarea></td>
+    <td><div class="acts"><button class="btn primary sm" data-save>Save</button><button class="btn sm" data-cancel>Cancel</button></div></td></tr>`;
+  const n = u.systems.length, extra = S.msg === u.id ? `<tr class="msg" role="alert"><td colspan="5">${esc(BU.retireCheck(u).error)}</td></tr>` : S.ask === u.id ? `<tr class="ask" data-u="${u.id}"><td colspan="5"><b>Retire ${esc(u.name)}?</b> No System declares it. It leaves the catalog for good. <button class="btn sm danger" data-yes>Retire</button> <button class="btn sm" data-no>Keep</button></td></tr>` : '';
+  return `<tr data-u="${u.id}"><td><div class="nm">${esc(u.name)}</div></td><td>${u.description ? esc(u.description) : '<span class="nodesc">No description</span>'}</td>
+    <td><div class="cnt"><b>${n ? BU.plural(n, 'System') : '<span class="muted">Unused</span>'}</b><div class="bar" aria-hidden="true"><i style="width:${n / mx * 100}%"></i></div></div></td>
+    <td>${u.owners.length ? `<div class="avs">${u.owners.map((o) => `<span class="av" title="${esc(o)}">${BU.initials(o)}</span>`).join('')}</div>` : '<span class="muted">None</span>'}</td>
+    <td><div class="acts"><button class="btn sm" data-edit aria-label="Edit ${esc(u.name)}">Edit</button><button class="btn sm danger" data-retire aria-label="Retire ${esc(u.name)}">Retire</button></div></td></tr>${extra}`;
+}
+function render() {
+  if (Appbar.roleKey() !== 'ADMIN') { $('#page').innerHTML = BU.gate(); return; }
+  const used = units.filter((u) => u.systems.length).length, un = units.length - used, nd = units.filter((u) => !u.description).length, mx = Math.max(1, ...units.map((u) => u.systems.length)), list = units.filter(ok);
+  const stat = (k, l, v, t) => `<button type="button" class="card stat ${t || ''}" data-f="${k}" aria-pressed="${S.filter === k}"><span class="k">${l}<em>filter</em></span><span class="v">${v}</span></button>`;
+  const add = S.adding ? `<tr class="edit"><td><input class="inp" id="an" aria-label="Name" placeholder="Name" required><div class="ferr" role="alert">${S.err}</div></td><td colspan="3"><textarea class="inp" id="ad" rows="2" aria-label="New Business Unit description" placeholder="Description (optional)"></textarea></td><td><div class="acts"><button class="btn primary sm" data-create>Create</button><button class="btn sm" data-cancel>Cancel</button></div></td></tr>` : '';
+  $('#page').innerHTML = `<section class="hero" aria-labelledby="t"><div><span class="eyebrow">Admin / Business Units</span><h1 id="t">Business Units</h1>
+    <p class="lede">The catalog Systems draw on to say who uses them. A unit only groups Systems for reporting; it never changes which Controls apply. A unit a System still declares can't be retired.</p>
+    <div class="actions"><button class="btn primary" id="new">Add a Business Unit</button></div></div>
+    <div class="move">${Kit.ring([[used / units.length, 'var(--accent)'], [un / units.length, 'var(--gold)']], 84, 10, used + '/' + units.length, 'in use')}<ul><li><i style="background:var(--accent)"></i><b>${used}</b> used by Systems</li><li><i style="background:var(--gold)"></i><b>${un}</b> unused</li><li><i style="background:var(--line)"></i><b>${nd}</b> without a description</li></ul></div></section>
+  <section class="stats" aria-label="Filter Business Units">${stat('all', 'All units', units.length)}${stat('used', 'In use', used)}${stat('unused', 'Unused: can be retired', un, un ? 'warn' : '')}${stat('nodesc', 'No description', nd)}</section>
+  <section class="card" aria-labelledby="rh"><div class="card-h"><h2 id="rh">Catalog</h2><p>${BU.plural(list.length, 'unit')}</p></div>
+    <div class="toolbar"><label class="search"><span class="sr">Search Business Units</span><input id="q" type="search" placeholder="Search units…" value="${esc(S.q)}"></label></div>
+    <div class="tablewrap"><table aria-label="Business Units"><thead><tr><th>Business Unit</th><th>Description</th><th>Systems</th><th>Business Risk Owners</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${add}${list.map((u) => row(u, mx)).join('') || '<tr><td colspan="5"><div class="done-state" style="padding:24px">No Business Unit matches.</div></td></tr>'}</tbody></table></div></section>`;
+  if (S.edit && !S.q) $('[data-en]').focus(); if (S.adding) $('#an').focus(); if (S.q) { const q = $('#q'); q.focus(); q.setSelectionRange(99, 99); }
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value; render(); } });
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-f],#new,[data-edit],[data-retire],[data-save],[data-cancel],[data-create],[data-yes],[data-no]'); if (!t) return;
+  const tr = t.closest('[data-u]'), u = tr && BU.by(tr.dataset.u);
+  if (t.dataset.f) S.filter = S.filter === t.dataset.f ? 'all' : t.dataset.f;
+  else if (t.id === 'new') { S.adding = true; S.edit = null; S.err = ''; }
+  else if (t.dataset.cancel !== undefined) { S.adding = false; S.edit = null; S.err = ''; }
+  else if (t.dataset.edit !== undefined) { S.edit = u.id; S.adding = false; S.ask = S.msg = null; S.err = ''; }
+  else if (t.dataset.retire !== undefined) { S.ask = S.msg = null; BU.retireCheck(u).blocked ? S.msg = u.id : S.ask = u.id; }
+  else if (t.dataset.no !== undefined) S.ask = null;
+  else if (t.dataset.yes !== undefined) { BU.retire(u); S.ask = null; Kit.toast(u.name + ' retired'); }
+  else if (t.dataset.save !== undefined) { const n = tr.querySelector('[data-en]').value, er = BU.nameError(n, u.id); if (er) { S.err = er; } else { BU.update(u, n, tr.querySelector('[data-ed]').value); S.edit = null; S.err = ''; Kit.toast('Saved'); } }
+  else if (t.dataset.create !== undefined) { const er = BU.nameError($('#an').value); if (er) S.err = er; else { const c = BU.add($('#an').value, $('#ad').value); S.adding = false; S.err = ''; Kit.toast(c.name + ' added'); } }
+  render(); });
+addEventListener('appbar:role', render);
+Appbar.mount({ current: 'admin', proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+  items: () => [{ group: 'Actions', label: 'Add a Business Unit', icon: 'plus', run: () => { S.adding = true; render(); } }].concat(units.map((u) => ({ group: 'Business Units', label: u.name, sub: BU.plural(u.systems.length, 'System'), icon: 'admin', run: () => { S.q = u.name; render(); } }))) });
+render();
+</script>
+</body>
+</html>

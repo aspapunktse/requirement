@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Business Unit Cards by Use</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="business-units.css">
+<style>
+/* Proposal B: answer "what uses each?" first. One card per unit, in two lanes, "Used by Systems" (most used first) and "Not used by
+   any System". A card names the Systems that declare it (with their owners) and the Business Risk Owners scoped to it; Edit flips the
+   card to fields, Retire is offered only in the unused lane and explained on the used cards. New: the Systems and owners lists on each card. */
+.tops { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; padding: 20px 22px; } .tops h1 { font-size: 1.5rem; } .tops p { color: var(--muted); max-width: 62ch; margin-top: 4px; } .tops .actions { margin-left: auto; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; padding: 16px 18px 20px; }
+.uc { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; align-content: start; background: var(--surface); }
+.uc.add { border-style: dashed; background: transparent; }
+.uc header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .uc h3 { font-size: 1.02rem; }
+.uc .d { color: var(--muted); font-size: .86rem; }
+.uc h4 { font-size: .72rem; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.sys { display: flex; flex-wrap: wrap; gap: 4px; } .sys span { font-size: .78rem; border: 1px solid var(--line); border-radius: 8px; padding: 1px 8px; background: var(--raised); } .sys span small { color: var(--faint); }
+.uc .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line-soft); padding-top: 10px; } .uc .acts .why { font-size: .78rem; color: var(--faint); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="page"></main>
+<script src="../shared/appbar.js"></script>
+<script src="../shared/kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { esc, units } = BU;
+const S = { edit: null, adding: false, err: '', ask: null, q: '' };
+const $ = (s) => document.querySelector(s);
+function card(u) {
+  if (S.edit === u.id) return `<article class="uc" data-u="${u.id}" aria-label="Editing ${esc(u.name)}"><label class="field">Name<input class="inp" data-en value="${esc(u.name)}"></label><div class="ferr" role="alert">${S.err}</div><label class="field">Description (optional)<textarea class="inp" data-ed>${esc(u.description)}</textarea></label>
+    <div class="acts"><button class="btn primary sm" data-save>Save</button><button class="btn sm" data-cancel>Cancel</button></div></article>`;
+  const n = u.systems.length, shownSys = u.systems.slice(0, 5);
+  return `<article class="uc" data-u="${u.id}" aria-label="${esc(u.name)}"><header><h3>${esc(u.name)}</h3><span class="chip ${n ? 'done' : 'warn'}">${n ? BU.plural(n, 'System') : 'Unused'}</span></header>
+    <p class="d">${u.description ? esc(u.description) : '<span class="nodesc">No description</span>'}</p>
+    ${n ? `<div><h4>Declared by</h4><div class="sys">${shownSys.map(([s, o]) => `<span>${esc(s)} <small>${esc(o.split(' ')[0])}</small></span>`).join('')}${n > 5 ? `<span>+${n - 5} more</span>` : ''}</div></div>` : ''}
+    <div><h4>Business Risk Owners</h4>${u.owners.length ? u.owners.map((o) => `<span class="pill plain">${esc(o)}</span>`).join('') : '<span class="muted">None scoped to it</span>'}</div>
+    <div class="acts"><button class="btn sm" data-edit aria-label="Edit ${esc(u.name)}">Edit</button>${S.ask === u.id ? `<span>Retire for good?</span><button class="btn sm danger" data-yes>Retire</button><button class="btn sm" data-no>Keep</button>` : n ? `<span class="why">Can't be retired while ${n === 1 ? 'a System declares' : 'Systems declare'} it</span>` : '<button class="btn sm danger" data-retire aria-label="Retire ' + esc(u.name) + '">Retire</button>'}</div></article>`;
+}
+function render() {
+  if (Appbar.roleKey() !== 'ADMIN') { $('#page').innerHTML = BU.gate(); return; }
+  const m = (u) => (u.name + u.description).toLowerCase().includes(S.q.toLowerCase());
+  const used = units.filter((u) => u.systems.length && m(u)).sort((a, b) => b.systems.length - a.systems.length), free = units.filter((u) => !u.systems.length && m(u));
+  const add = S.adding ? `<form class="uc add" id="addf"><label class="field">Name<input class="inp" id="an" required></label><div class="ferr" role="alert">${S.err}</div><label class="field">Description (optional)<textarea class="inp" id="ad"></textarea></label><div class="acts"><button class="btn primary sm">Create</button><button type="button" class="btn sm" data-cancel>Cancel</button></div></form>`
+    : '<button class="uc add" id="new" style="cursor:pointer;color:var(--accent);font-weight:680;place-content:center;text-align:center;min-height:96px">+ Add a Business Unit</button>';
+  $('#page').innerHTML = `<section class="card tops" aria-labelledby="t"><div><span class="eyebrow">Admin / Business Units</span><h1 id="t">Who uses what</h1><p>Each Business Unit with the Systems that declare it and the Business Risk Owners scoped to it. Units are a reporting dimension only.</p></div>
+      <label class="search actions" style="min-width:220px"><span class="sr">Search Business Units</span><input id="q" type="search" placeholder="Search units…" value="${esc(S.q)}"></label></section>
+    <section class="card"><div class="lane-h" style="border-top:0;border-radius:16px 16px 0 0"><i style="background:var(--accent)"></i>Used by Systems<small>${used.length}</small></div><div class="grid">${used.map(card).join('') || '<p class="muted">None.</p>'}</div>
+      <div class="lane-h"><i style="background:var(--gold)"></i>Not used by any System<small>${free.length}</small></div><div class="grid">${free.map(card).join('')}${add}</div></section>`;
+  if (S.adding) $('#an').focus(); else if (S.edit) $('[data-en]').focus(); if (S.q) { const q = $('#q'); q.focus(); q.setSelectionRange(99, 99); }
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value; render(); } });
+document.addEventListener('click', (e) => { const t = e.target.closest('#new,[data-edit],[data-retire],[data-save],[data-cancel],[data-yes],[data-no]'); if (!t) return; const tr = t.closest('[data-u]'), u = tr && BU.by(tr.dataset.u);
+  if (t.id === 'new') { S.adding = true; S.edit = null; S.err = ''; }
+  else if (t.dataset.cancel !== undefined) { S.adding = false; S.edit = null; S.err = ''; }
+  else if (t.dataset.edit !== undefined) { S.edit = u.id; S.adding = false; S.err = ''; S.ask = null; }
+  else if (t.dataset.retire !== undefined) S.ask = u.id; else if (t.dataset.no !== undefined) S.ask = null;
+  else if (t.dataset.yes !== undefined) { BU.retire(u); S.ask = null; Kit.toast(u.name + ' retired'); }
+  else if (t.dataset.save !== undefined) { const n = tr.querySelector('[data-en]').value, er = BU.nameError(n, u.id); if (er) S.err = er; else { BU.update(u, n, tr.querySelector('[data-ed]').value); S.edit = null; S.err = ''; Kit.toast('Saved'); } }
+  render(); });
+document.addEventListener('submit', (e) => { if (e.target.id !== 'addf') return; e.preventDefault(); const er = BU.nameError($('#an').value); if (er) S.err = er; else { const c = BU.add($('#an').value, $('#ad').value); S.adding = false; S.err = ''; Kit.toast(c.name + ' added'); } render(); });
+addEventListener('appbar:role', render);
+Appbar.mount({ current: 'admin', proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+  items: () => [{ group: 'Actions', label: 'Add a Business Unit', icon: 'plus', run: () => { S.adding = true; render(); } }].concat(units.map((u) => ({ group: 'Business Units', label: u.name, sub: BU.plural(u.systems.length, 'System'), icon: 'admin', run: () => { S.q = u.name; render(); } }))) });
+render();
+</script>
+</body>
+</html>

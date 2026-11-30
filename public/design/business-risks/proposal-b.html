@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>My Business Risks</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="risks.css">
+<style>
+/* Proposal B: pick the scope on a grid. Business Units are rows and Frameworks columns, each cell the compliance of that pair; pressing a cell
+   (or a row or column heading, or "All") sets the Business Unit and Framework filters at once, and the Systems and Risks below follow.
+   (New: the grid doubles as the filter, so the compliance per Framework and Business Unit is visible before choosing.) */
+table.grid { width: 100%; border-collapse: separate; border-spacing: 6px; }
+.grid th { font-size: .78rem; color: var(--muted); font-weight: 650; text-align: left; padding: 2px 4px; }
+.grid th button, .grid td button { all: unset; cursor: pointer; border-radius: 10px; box-sizing: border-box; }
+.grid th button { padding: 4px 6px; } .grid th button[aria-pressed="true"] { color: var(--ink); background: var(--accent-soft); }
+.grid td button { display: grid; gap: 6px; padding: 10px 12px; width: 100%; border: 1px solid var(--line); background: var(--surface); }
+.grid td button:hover { border-color: var(--accent); }
+.grid td button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.grid button:focus-visible { outline: 2px solid var(--accent); }
+.grid .big { font-size: 1.3rem; }
+.two { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
+table.t { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.t th, .t td { text-align: left; padding: 9px 18px; border-top: 1px solid var(--line-soft); } .t th { color: var(--muted); font-size: .76rem; }
+.t td.m { min-width: 110px; }
+.tw { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="root"></main>
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script>
+  if (!/role=/.test(location.hash)) history.replaceState(null, '', '#role=BUSINESS_RISK_OWNER'); // this page is for the Business Risk Owner
+  Appbar.mount({ current: 'risks', proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] } });
+  const root = document.getElementById('root'), esc = Kit.esc, B = BRO;
+  let bu = '', fw = '', src = '';
+  const cell = (b, f, label) => { const v = B.view(b, f), on = bu === b && fw === f;
+    return `<button type="button" data-bu="${b}" data-fw="${f}" aria-pressed="${on}" aria-label="${label}: ${B.fmt(v.total.pct)} compliance"><span class="pct big">${B.fmt(v.total.pct)}</span><span class="meter"><i class="${B.tone(v.total.pct)}" style="width:${v.total.pct || 0}%"></i></span><span class="ro">${v.systems.length} Systems &middot; ${v.risks.filter((r) => r.status === 'OPEN').length} open</span></button>`; };
+  function draw() {
+    if (!B.allowed(Appbar.roleKey())) { root.innerHTML = `<section class="card gate"><div class="done-state"><h3>Only Business Risk Owners and Admins can view this dashboard</h3><p>Switch the acting user in the header to Lena Holm (Business Risk Owner).</p></div></section>`; return; }
+    const v = B.view(bu, fw), rs = v.risks.filter((r) => !src || r.source === src), scope = `${bu ? B.businessUnits.find((b) => b.id === bu).name : 'All assigned Business Units'} · ${esc(B.fwLabel(v.fw))}`;
+    root.innerHTML = `<section class="hero"><div><p class="eyebrow">Business Risk Owner</p><h1>My Business Risks</h1><p class="lede">Choose a Business Unit and Framework on the grid. Each cell is the share of applicable Requirements met across that unit's Systems. Read-only.</p>
+      <div class="chips"><span class="chip plain">Showing: ${scope}</span>${bu || fw ? '<button class="btn ghost" type="button" id="clear">Clear scope</button>' : ''}</div></div></section>
+      <section class="card" aria-labelledby="gH"><div class="card-h"><h2 id="gH">Compliance by Business Unit and Framework</h2><p>Limited to your assigned scope</p></div><div class="card-b" style="overflow-x:auto"><table class="grid"><thead><tr><th scope="col"></th>
+        ${B.frameworks.map((f) => `<th scope="col"><button type="button" data-fw="${f.id}" data-bu="${bu}" aria-pressed="${fw === f.id && !bu}" data-col>${esc(B.fwLabel(f))}${f.base ? ' &middot; base' : ''}</button></th>`).join('')}</tr></thead><tbody>
+        ${B.businessUnits.map((b) => `<tr><th scope="row"><button type="button" data-bu="${b.id}" data-fw="${fw}" aria-pressed="${bu === b.id && !fw}">${b.name}</button></th>${B.frameworks.map((f) => `<td>${cell(b.id, f.id, b.name + ', ' + f.name)}</td>`).join('')}</tr>`).join('')}
+        <tr><th scope="row"><button type="button" data-bu="" data-fw="" aria-pressed="${!bu && !fw}">All</button></th>${B.frameworks.map((f) => `<td>${cell('', f.id, 'All Business Units, ' + f.name)}</td>`).join('')}</tr></tbody></table></div></section>
+      <div class="two"><section class="card" aria-labelledby="sH"><div class="card-h"><h2 id="sH">Systems</h2><p>${v.systems.length} &middot; ${esc(v.fw.name)} Requirements met</p></div><div class="tw"><table class="t"><thead><tr><th>System</th><th>Status</th><th>Met</th><th>Open Risks</th></tr></thead><tbody>
+        ${v.systems.map((s) => `<tr><td><b>${esc(s.name)}</b>${s.vendor ? `<br><span class="ro">${esc(s.vendor)}</span>` : ''}</td><td><span class="chip ${B.STATUS[s.status][1]}">${B.STATUS[s.status][0]}</span></td><td class="m"><span class="pct">${B.fmt(s.pct)}</span><div class="meter" style="margin-top:4px"><i class="${B.tone(s.pct)}" style="width:${s.pct}%"></i></div></td><td>${s.open}</td></tr>`).join('')}</tbody></table></div></section>
+      <section class="card" aria-labelledby="rH"><div class="card-h"><h2 id="rH">Risks</h2><label class="ro">Risk Source <select class="sel" id="src" aria-label="Filter Risks by Risk Source"><option value="">All sources</option>${Object.entries(B.SOURCES).map(([k, l]) => `<option value="${k}" ${k === src ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+        <ul class="rks" style="margin-top:12px">${rs.length ? rs.map((r) => `<li class="rk"><div class="t"><b>${esc(r.title)}</b><span class="chip ${B.statusTone(r.status)}">${B.word(r.status)}</span></div><small>${esc(B.sysById(r.sys).name)} &middot; ${B.SOURCES[r.source]}${r.from ? ' &middot; from ' + r.from : ''}</small><small>Severity ${B.word(r.sev)} &middot; Likelihood ${B.word(r.lik)}</small></li>`).join('') : '<li class="gate ro">No Risks in scope.</li>'}</ul></section></div>`;
+    root.querySelectorAll('[data-bu]').forEach((b) => b.onclick = () => { bu = b.dataset.bu; fw = b.dataset.fw; draw(); });
+    root.querySelector('#clear')?.addEventListener('click', () => { bu = fw = ''; draw(); });
+    root.querySelector('#src').onchange = (e) => { src = e.target.value; draw(); document.getElementById('src').focus(); };
+  }
+  addEventListener('appbar:role', draw);
+  draw();
+</script>
+</body>
+</html>

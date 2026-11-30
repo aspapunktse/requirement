@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Review Groups by Framework</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="review-groups.css">
+<style>
+/* Proposal B: start from the Frameworks, not the groups. One card with two tabs. "Frameworks" lists every Framework with a
+   select for the group that reviews it (a Framework has at most one), who that is, and a warning when the group is empty.
+   "Groups" holds one card per group, edited in place: members as removable pills, tied Frameworks, delete. New: Systems in scope per Framework. */
+.brief { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 20px 22px; }
+.brief h1 { font-size: 1.5rem; } .brief p { color: var(--muted); max-width: 60ch; margin-top: 4px; }
+.brief .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+table { min-width: 760px; }
+select.inp { padding: 6px 10px; min-width: 210px; }
+tr.base td { background: var(--raised); }
+.who { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; padding: 16px 18px 20px; }
+.gcard { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; align-content: start; background: var(--surface); }
+.gcard.warn { border-color: var(--gold); }
+.gcard.add { border-style: dashed; background: transparent; }
+.gcard h3 { font-size: .74rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.gcard .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mini { display: flex; gap: 6px; } .mini select { flex: 1; min-width: 0; padding: 5px 8px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="page"></main>
+<script src="../shared/appbar.js"></script>
+<script src="../shared/kit.js"></script>
+<script src="data.js"></script>
+<script>
+const { esc, groups, frameworks, users } = RG;
+const S = { tab: 'fw', add: false };
+const $ = (s) => document.querySelector(s);
+
+function fwTab() {
+  const rows = frameworks.map((f) => { const g = f.group && RG.group(f.group);
+    const who = !g ? '<span class="muted">No group: its non-base Controls fall to the base review</span>' : RG.emptyTied(g) ? '<span class="chip warn">No members: only an Admin decides</span>' : `<span class="who">${g.members.map((id) => RG.av(RG.user(id))).join('')}<span class="muted">${g.members.map((id) => RG.user(id).name.split(' ')[0]).join(', ')}</span></span>`;
+    return `<tr><td class="nm">${esc(RG.label(f))}</td><td class="num">${f.systems}</td>
+      <td><select class="inp" data-fw="${f.id}" aria-label="Review Group for ${esc(RG.label(f))}"><option value="">No Review Group</option>${groups.map((x) => `<option value="${x.id}"${x.id === f.group ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td><td>${who}</td></tr>`; }).join('');
+  return `<div class="tablewrap"><table aria-label="Frameworks and their Review Groups"><thead><tr><th>Framework</th><th>Systems in scope</th><th>Review Group</th><th>Who decides its Review Step</th></tr></thead><tbody>
+    <tr class="base"><td class="nm">ISO 27001:2022 <span class="facet">base</span></td><td class="num">${'38'}</td><td><span class="muted">Can't be tied</span></td><td><span class="muted">The base Review Step: any Reviewer or an Admin</span></td></tr>${rows}</tbody></table></div>`;
+}
+function groupsTab() {
+  const cards = groups.map((g) => { const fw = RG.fwOf(g), add = users.filter((u) => !g.members.includes(u.id));
+    return `<article class="gcard${RG.emptyTied(g) ? ' warn' : ''}" data-g="${g.id}" aria-label="${esc(g.name)}">
+      <label class="field">Name<input data-n value="${esc(g.name)}"></label><div class="ferr" data-e></div>
+      <label class="field">Description (optional)<input data-d value="${esc(g.description)}"></label>
+      ${RG.emptyTied(g) ? `<div class="note warn" role="status"><span class="ni">!</span><div>${RG.warnText(g)}</div></div>` : ''}
+      <div><h3>Members · ${g.members.length}</h3>${g.members.map((id) => `<span class="pill">${esc(RG.user(id).name)}<button data-rm="${id}" aria-label="Remove ${esc(RG.user(id).name)}">×</button></span>`).join('') || '<span class="muted">No members yet.</span>'}
+        <div class="mini" style="margin-top:6px"><select class="inp" aria-label="User to add to ${esc(g.name)}"><option value="">Add a member…</option>${add.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><button class="btn sm" data-am>Add</button></div></div>
+      <div><h3>Tied Frameworks · ${fw.length}</h3>${fw.map((f) => `<span class="pill">${esc(RG.label(f))}<button data-un="${f.id}" aria-label="Untie ${esc(RG.label(f))}">×</button></span>`).join('') || '<span class="muted">Not tied to any Framework.</span>'}</div>
+      <div class="acts"><button class="btn primary sm" data-save>Save</button><span class="grow"></span><button class="btn danger sm" data-del ${fw.length ? 'disabled title="Untie its Frameworks first"' : ''}>Delete</button></div></article>`; }).join('');
+  const add = S.add ? `<form class="gcard add" id="addf"><label class="field">Name<input id="an" required></label><div class="ferr" id="ae"></div><label class="field">Description (optional)<input id="ad"></label><div class="acts"><button class="btn primary sm">Create</button><button type="button" class="btn sm" id="nc">Cancel</button></div></form>`
+    : `<button class="gcard add" id="new" style="cursor:pointer;color:var(--accent);font-weight:680;place-content:center;text-align:center">+ New Review Group</button>`;
+  return `<div class="grid">${cards}${add}</div>`;
+}
+function render() {
+  if (Appbar.roleKey() !== 'ADMIN') { $('#page').innerHTML = RG.gate(); return; }
+  const need = groups.filter(RG.emptyTied).length, none = frameworks.filter((f) => !f.group).length;
+  $('#page').innerHTML = `<section class="card brief" aria-labelledby="t"><div><span class="eyebrow">Admin / Review Groups</span><h1 id="t">Who reviews each Framework?</h1>
+    <p>Every Framework is reviewed by at most one Review Group. Pick the group per Framework, or open Groups to staff them.</p></div>
+    <div class="chips"><span class="chip">${frameworks.length - none} of ${frameworks.length} Frameworks have a group</span>${need ? `<span class="chip warn">${RG.plural(need, 'group')} without members</span>` : '<span class="chip success">Every group has members</span>'}</div></section>
+  <section class="card"><div class="tabs" role="tablist"><button role="tab" id="tab-fw" aria-selected="${S.tab === 'fw'}" data-tab="fw">Frameworks <span class="n">${frameworks.length}</span></button><button role="tab" id="tab-g" aria-selected="${S.tab === 'g'}" data-tab="g">Groups <span class="n">${groups.length}</span></button></div>
+    <div role="tabpanel" aria-labelledby="tab-${S.tab === 'fw' ? 'fw' : 'g'}">${S.tab === 'fw' ? fwTab() : groupsTab()}</div></section>`;
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tab],[data-rm],[data-un],[data-am],[data-save],[data-del],#new,#nc'); if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; render(); return; }
+  if (t.id === 'new') { S.add = true; render(); $('#an').focus(); return; }
+  if (t.id === 'nc') { S.add = false; render(); return; }
+  const card = t.closest('[data-g]'), g = card && RG.group(card.dataset.g);
+  if (t.dataset.rm) RG.removeMember(g, t.dataset.rm);
+  else if (t.dataset.un) { RG.untie(t.dataset.un); Kit.toast('Framework untied'); }
+  else if ('am' in t.dataset) { const v = card.querySelector('select').value; if (!v) return; RG.addMember(g, v); Kit.toast('Member added'); }
+  else if ('save' in t.dataset) { const n = card.querySelector('[data-n]'), err = RG.nameError(n.value, g.id); if (err) { card.querySelector('[data-e]').textContent = err; n.setAttribute('aria-invalid', 'true'); return; } g.name = n.value.trim(); g.description = card.querySelector('[data-d]').value.trim(); Kit.toast('Saved'); }
+  else if ('del' in t.dataset) { const r = RG.remove(g); if (r.error) return Kit.toast(r.error); Kit.toast('Review Group deleted'); }
+  render();
+});
+document.addEventListener('change', (e) => { const s = e.target.closest('[data-fw]'); if (!s) return;
+  s.value ? RG.tie(s.dataset.fw, s.value) : RG.untie(s.dataset.fw); Kit.toast(s.value ? 'Framework tied to ' + RG.group(s.value).name : 'Framework untied'); render(); });
+document.addEventListener('submit', (e) => { if (e.target.id !== 'addf') return; e.preventDefault(); const err = RG.nameError($('#an').value);
+  if (err) { $('#ae').textContent = err; $('#an').setAttribute('aria-invalid', 'true'); return; } const g = RG.add($('#an').value, $('#ad').value); S.add = false; Kit.toast(g.name + ' created'); render(); });
+addEventListener('appbar:role', render);
+Appbar.mount({ current: 'admin', proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+  items: () => frameworks.map((f) => ({ group: 'Frameworks', label: RG.label(f), sub: f.group ? RG.group(f.group).name : 'No group', icon: 'framework', run: () => { S.tab = 'fw'; render(); } })) });
+render();
+</script>
+</body>
+</html>

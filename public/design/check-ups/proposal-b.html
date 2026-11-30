@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Your Check-ups</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="checkups.css">
+<style>
+/* Proposal B: whose move is it. The list is three lanes (your move, waiting, done); opening a Check-up switches to a focused view. The owner is
+   walked through the questions one at a time with a step bar, then evidence and submit; the Internal Auditor gets the response beside a
+   sticky evaluation panel. (New: lanes and a one-question-at-a-time answer flow; the rules and refusals are the same as today.) */
+.lane .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 18px; border-top: 1px solid var(--line-soft); align-items: center; }
+.lane .row small { color: var(--muted); font-size: .8rem; }
+.lane .row .acts { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 640px) { .lane .row { grid-template-columns: 1fr; } }
+.back { margin-bottom: -6px; }
+.steps { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; counter-reset: s; flex-wrap: wrap; }
+.steps li { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--muted); font-weight: 650; }
+.steps li::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); }
+.steps li[aria-current="step"] { color: var(--ink); } .steps li[aria-current="step"]::before { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.steps li.done::before { content: "\2713"; background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.review { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.review aside { position: sticky; top: 76px; }
+@media (max-width: 900px) { .review { grid-template-columns: 1fr; } .review aside { position: static; } }
+.pad { padding: 16px 18px 18px; display: grid; gap: 12px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+<main class="app" id="root"></main>
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script src="lib.js"></script>
+<script>
+  Appbar.mount({ current: 'check-ups', proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] } });
+  const root = document.getElementById('root'), esc = Kit.esc;
+  let open = null, step = 0;
+  const lanes = (aud) => aud
+    ? [['Awaiting your evaluation', 'var(--gold)', (k) => k === 'answered'], ['Waiting for the owner', 'var(--accent)', (k) => k === 'open' || k === 'overdue'], ['Evaluated, withdrawn or closed', 'var(--ok)', (k) => k === 'evaluated' || k === 'withdrawn' || k === 'notanswered']]
+    : [['Your move', 'var(--gold)', (k) => k === 'open' || k === 'overdue'], ['Waiting for the Internal Auditor', 'var(--accent)', (k) => k === 'answered'], ['Done', 'var(--ok)', (k) => k === 'evaluated' || k === 'withdrawn' || k === 'notanswered']];
+  function head(r, aud, all) {
+    const mine = all.filter((c) => lanes(aud)[0][2](CU.state(c).key)).length;
+    return `<section class="hero"><div><p class="eyebrow">Assurance &middot; Check-ups</p><h1>Your Check-ups</h1>
+      <p class="lede">${aud ? 'Read each response next to the evidence and record the outcome. An evaluation is final.' : 'Answer each question Yes, No or N/A, add evidence links, and send it. You can change it until it is evaluated.'}</p></div>
+      <div class="move">${Kit.ring([[all.length ? 1 - mine / all.length : 1, 'var(--ok)']], 64, 8, String(mine), aud ? 'to evaluate' : 'to answer')}</div></section>`;
+  }
+  function list(r) {
+    const aud = CU.isAuditor(r), all = CU.visible(r);
+    root.innerHTML = head(r, aud, all) + (all.length ? `<section class="card lane">${lanes(aud).map(([t, col, f]) => {
+      const rows = all.filter((c) => f(CU.state(c).key));
+      return `<div class="lane-h"${t === lanes(aud)[0][0] ? ' style="border-top:0;border-radius:16px 16px 0 0"' : ''}><i style="background:${col}"></i>${t}<small>${rows.length}</small></div>` + (rows.length ? rows.map((c) => `<div class="row"><div><b>${c.code} ${esc(c.title)}</b><br><small>${esc(c.target)} &middot; ${esc(c.audit)} &middot; due ${c.due}${aud ? ' &middot; ' + esc(c.recipient) : ''}</small></div>
+        <div class="acts">${CU.chip(c)}<button class="btn ${CU.canAnswer(c, r) && !c.response || CU.canEvaluate(c, r) ? 'primary' : ''}" data-id="${c.id}" type="button">${CU.canAnswer(c, r) ? (c.response ? 'Change answer' : 'Answer') : CU.canEvaluate(c, r) ? 'Evaluate' : 'View'}</button></div></div>`).join('') : '<p class="cu-guide" style="padding:10px 18px 14px">Nothing here.</p>');
+    }).join('')}</section>` : `<section class="card"><div class="done-state">${Kit.CHECK}<h3>No Check-ups are addressed to you</h3><p>When an Internal Auditor launches an audit over a target you own, its Check-up shows up here.</p></div></section>`);
+  }
+  function stepper(el, c) {
+    const f = el.querySelector('form.cu-form'), qs = [...f.querySelectorAll('.cu-q')], last = qs.length, ev = f.querySelector('.cu-ev'), submit = f.querySelector('.cu-row');
+    const nav = document.createElement('div'); nav.className = 'cu-row';
+    f.insertBefore(nav, ev);
+    const bar = el.querySelector('.steps');
+    function show() {
+      qs.forEach((q, i) => { q.hidden = i !== step; }); ev.hidden = submit.hidden = step !== last;
+      bar.querySelectorAll('li').forEach((li, i) => { li.classList.toggle('done', i < step); if (i === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+      nav.innerHTML = `${step ? '<button class="btn ghost" type="button" data-b>Back</button>' : ''}${step < last ? `<button class="btn primary" type="button" data-n>${step === last - 1 ? 'Evidence' : 'Next question'}</button>` : ''}`;
+      nav.querySelector('[data-b]')?.addEventListener('click', () => { step--; show(); });
+      nav.querySelector('[data-n]')?.addEventListener('click', () => {
+        const q = qs[step], a = q.querySelector('input:checked')?.value, d = q.querySelector('textarea').value.trim(), ul = f.querySelector('.cu-problems');
+        if (!a || (a !== 'YES' && !d)) { ul.innerHTML = `<li>${!a ? 'Pick Yes, No or N/A' : 'A description is required for ' + (a === 'NO' ? 'No' : 'N/A')} (question ${step + 1})</li>`; ul.hidden = false; return; }
+        ul.hidden = true; step++; show(); });
+    }
+    show();
+  }
+  function detail(r, c) {
+    const aud = CU.isAuditor(r), mine = CU.canAnswer(c, r);
+    const top = `<button class="btn ghost back" type="button" id="back">&larr; Your Check-ups</button>
+      <section class="card"><div class="card-h"><div><p class="eyebrow">${esc(c.audit)}</p><h2 style="font-size:1.3rem">${c.code} ${esc(c.title)}</h2></div>${CU.chip(c)}</div>
+      <div class="card-b cu-meta"><span>Target: ${esc(c.target)}</span><span>Due ${c.due} (${CU.dueText(c)})</span><span>Recipient: ${esc(c.recipient)}</span><span>${c.questions.length} question${c.questions.length > 1 ? 's' : ''}</span></div></section>`;
+    if (mine) {
+      root.innerHTML = top + `<section class="card"><div class="pad">${CU.lockLine(c, r)}<ol class="steps" aria-label="Steps">${c.questions.map((q, i) => `<li>Question ${i + 1}</li>`).join('')}<li>Evidence and send</li></ol>${CU.responseLine(c)}${CU.answerForm(c)}</div></section>`;
+      stepper(root, c);
+    } else {
+      root.innerHTML = top + `<div class="review"><section class="card"><div class="pad">${CU.lockLine(c, r)}<h3 class="cu-h" style="margin:0">${c.response ? 'Response' : 'Questions'}</h3>${CU.responseLine(c)}${CU.readQuestions(c)}</div></section>
+        <aside class="card"><div class="pad" style="padding-top:4px">${CU.outcomeBlock(c, r) || '<p class="cu-guide">Nothing to do here.</p>'}</div></aside></div>`;
+    }
+    CU.bind(root, c, (what) => { step = 0; if (what === 'saved') open = null; draw(); });
+    document.getElementById('back').onclick = () => { open = null; draw(); };
+  }
+  function draw() {
+    const r = Appbar.role(), c = open && CU.D.checkUps.find((x) => x.id === open);
+    if (c && CU.visible(r).includes(c)) detail(r, c); else { open = null; list(r); }
+    root.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => { open = b.dataset.id; step = 0; draw(); scrollTo(0, 0); });
+  }
+  addEventListener('appbar:role', () => { open = null; draw(); });
+  draw();
+</script>
+</body>
+</html>

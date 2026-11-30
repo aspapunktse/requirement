@@ -88,7 +88,7 @@
     { key: 'information-types', label: 'Information Types', icon: 'infotype', href: '/design/information-types/proposal-a.html' },
     { key: 'controls', label: 'Controls', icon: 'control', href: '/design/controls/proposal-a.html' },
     { key: 'risks', label: 'Risks', icon: 'risk', href: null },
-    { key: 'check-ups', label: 'Check-ups', icon: 'checkup', href: null },
+    { key: 'check-ups', label: 'Check-ups', icon: 'checkup', href: '/design/check-ups/proposal-a.html' },
     { key: 'audits', label: 'Internal Audits', icon: 'audit', href: '/design/audit/list-a.html' },
     { key: 'boundaries', label: 'Boundaries', long: 'Compliance Boundaries', icon: 'boundary', href: '/design/boundaries/proposal-c.html' },
     { key: 'soa', label: 'SoA', long: 'Statement of Applicability', icon: 'soa', href: '/design/soa/proposal-a.html' },
