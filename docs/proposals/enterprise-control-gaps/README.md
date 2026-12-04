@@ -12,10 +12,12 @@ Follow-up to #219. Document F ([Hybrid Control Matrix](https://www.aspa.se/grc/f
 
 Result if accepted: 68 Enterprise Controls cover all 93 Annex A items, against 93 base Controls today.
 
+Review history: [reviews/](reviews/).
+
 ## Conventions
 
 - **Same shape as Document F.** Each proposal has an ID, name, a one-sentence testable statement with `{parameters}`, control behaviour (PREVENTIVE, DETECTIVE, CORRECTIVE, PROACTIVE), domain group, owner role and ISO 27001 / NIST SP 800-53 / NIS2 Art. 21(2) mappings.
-- **IDs** are `CTL-<family>-<nnn>`, where `<family>` is the NIST SP 800-53 family of the primary mapping, numbered after Document F's last control in that family (Document F does the same, except for its own `VR` prefix).
+- **IDs** are `CTL-<family>-<nnn>`, where `<family>` is the NIST SP 800-53 family of the primary mapping, numbered after Document F's last control in that family. The primary mapping is the first entry in the NIST field, so the field is ordered to match the ID. Document F does the same, except for its own `VR` prefix and CTL-AU-002 (SI-4 listed first). Each theme issue checks its own controls against this rule.
 - **Grouping rule.** Annex A items share an Enterprise Control when they have the same owner, the same evidence source and one test can decide PASS or FAIL for all of them. Otherwise they get separate controls, even when the topics are related.
 - **Extend before adding.** An item goes into an existing Document F control when it is a step of what that control already tests (same trigger, same evidence); its statement is then amended. Otherwise a new control is proposed. Each extension states which alternatives were considered.
 - **Each Annex A item maps whole** to exactly one Enterprise Control, so the crosswalk stays one-to-many. Items already mapped by Document F are not touched.
@@ -28,7 +30,7 @@ Result if accepted: 68 Enterprise Controls cover all 93 Annex A items, against 9
 2. **Hybrid or full replacement.** With these proposals every one of the 93 Annex A items is covered by 68 Enterprise Controls (26 from Document F, 42 new), and the "uncovered items stay as Annex A Controls" assumption on the crosswalk would go.
 3. **Changing Document F's controls.** 3 proposals extend a Document F control's statement and mapping (CTL-IR-001, CTL-AU-001, CTL-CM-004). Document F is an external draft (GERA-006); are these local changes, or fed back to its authors?
 4. **New domain groups.** Document F has nine groups. These proposals add four: Governance and assurance, People, Physical and media, Secure development.
-5. **Roles to define.** Some owner roles do not exist yet in Document F (head of information management, head of end-user computing).
+5. **Roles to define.** Some owner roles do not exist yet in Document F (head of information management, head of end-user computing, head of the project management office or whoever owns the project method).
 6. **Physical controls in the cloud columns** are proposed as party P, inherited from the provider and evidenced through CTL-SR-001. Is that acceptable, or should those cells be n/a?
 
 ## All mapping decisions
@@ -52,7 +54,7 @@ Result if accepted: 68 Enterprise Controls cover all 93 Annex A items, against 9
 | A.5.27 Learning from information security incidents | [CTL-IR-003](a5-organizational.md#ctl-ir-003) Post-incident review and evidence handling | New |
 | A.5.28 Collection of evidence | [CTL-IR-003](a5-organizational.md#ctl-ir-003) Post-incident review and evidence handling | New |
 | A.5.29 Information security during disruption | [CTL-CP-003](a5-organizational.md#ctl-cp-003) Security during disruption | New |
-| A.5.31 Legal, statutory and regulatory requirements | [CTL-PM-004](a5-organizational.md#ctl-pm-004) Legal, regulatory and contractual obligations | New |
+| A.5.31 Legal, statutory, regulatory and contractual requirements | [CTL-PM-004](a5-organizational.md#ctl-pm-004) Legal, regulatory and contractual obligations | New |
 | A.5.32 Intellectual property rights | [CTL-CM-006](a5-organizational.md#ctl-cm-006) Intellectual property rights | New |
 | A.5.33 Protection of records | [CTL-SI-003](a5-organizational.md#ctl-si-003) Records retention and information deletion | New |
 | A.5.35 Independent review of information security | [CTL-CA-001](a5-organizational.md#ctl-ca-001) Independent review of information security | New |
