@@ -586,10 +586,11 @@ For #222 (A.6 people), #223 (A.7 physical) and #224 (A.8 technological):
 
 ## Open questions for the product owner
 
-1. The app lets an Internal Auditor evaluate a Check-up they are the recipient or the Control Owner of (`evaluateCheckUp` checks the role only). Is that acceptable for CTL-CA-001's "independent of the area under review", or should it be refused?
-2. CTL-CM-006: infringement handling and registered-IP management were dropped from the control as out of reach of a test. Confirm.
-3. CTL-SA-001: domain group Secure development, or Governance and assurance?
-4. A "head of the project management office (or whoever owns the project method)" role is needed; it does not exist in Document F.
-5. Cite Implementing Regulation (EU) 2024/2690 across the whole library, or nowhere?
-6. Confirm the README convention that the primary NIST mapping is listed first and sets the ID family.
-7. The existing open questions in the folder README still stand.
+Asked after the round; the product owner answered on 2026-12-04.
+
+1. The app lets an Internal Auditor evaluate a Check-up they are the recipient or the Control Owner of (`evaluateCheckUp` checks the role only). Is that acceptable for CTL-CA-001's "independent of the area under review"? **Answer:** leave the app out of it for now. No change.
+2. CTL-CM-006: infringement handling and registered-IP management were dropped from the control as out of reach of a test. **Answer:** confirmed.
+3. CTL-SA-001: domain group Secure development, or Governance and assurance? **Answer:** Governance and assurance. Applied.
+4. CTL-SA-001 needs an owner role that Document F lacks (head of the project management office). **Answer:** make the role an organization-defined value. Applied: the owner is now `{project_method_owner}`, with the head of the project management office as the illustrative value, and the role is no longer listed under the README's "Roles to define".
+5. Cite Commission Implementing Regulation (EU) 2024/2690 across the whole library, or nowhere? **Open:** the product owner asked what the regulation is; explained, awaiting a decision. Nothing is cited meanwhile.
+6. Confirm the README convention that the primary NIST mapping is listed first and sets the ID family. **Answer:** yes, for now.

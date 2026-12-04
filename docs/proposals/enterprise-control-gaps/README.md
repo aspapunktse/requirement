@@ -30,7 +30,7 @@ Review history: [reviews/](reviews/).
 2. **Hybrid or full replacement.** With these proposals every one of the 93 Annex A items is covered by 68 Enterprise Controls (26 from Document F, 42 new), and the "uncovered items stay as Annex A Controls" assumption on the crosswalk would go.
 3. **Changing Document F's controls.** 3 proposals extend a Document F control's statement and mapping (CTL-IR-001, CTL-AU-001, CTL-CM-004). Document F is an external draft (GERA-006); are these local changes, or fed back to its authors?
 4. **New domain groups.** Document F has nine groups. These proposals add four: Governance and assurance, People, Physical and media, Secure development.
-5. **Roles to define.** Some owner roles do not exist yet in Document F (head of information management, head of end-user computing, head of the project management office or whoever owns the project method).
+5. **Roles to define.** Some owner roles do not exist yet in Document F (head of information management, head of end-user computing).
 6. **Physical controls in the cloud columns** are proposed as party P, inherited from the provider and evidenced through CTL-SR-001. Is that acceptable, or should those cells be n/a?
 
 ## All mapping decisions
