@@ -581,7 +581,7 @@ For #222 (A.6 people), #223 (A.7 physical) and #224 (A.8 technological):
 - Optional: add "(lifecycle tested under CTL-PM-002)" to the topic-specific-policy parameters of CTL-AC-006 and CTL-PE-004.
 - CTL-AC-006: Rationale note on enrolment. CTL-CM-002: the inventory gains "IP-protected" and holder attributes and must include keys and badges.
 - Controls that break the "primary NIST mapping first" rule in A.6 to A.8 (for example CTL-SR-003, CTL-SA-003, CTL-CM-005, CTL-PT-002, CTL-SC-006) need their NIST field reordered or their ID checked.
-- Library-wide: decide whether to cite Implementing Regulation (EU) 2024/2690, and whether to define "significant change" once (CTL-PM-002, CTL-PM-004 and CTL-CA-001 each use their own wording).
+- Library-wide: decide whether to define "significant change" once (CTL-PM-002, CTL-PM-004 and CTL-CA-001 each use their own wording).
 - Document F: CTL-SC-001 says "confidential"; align with the Sensitivity Level scale if the two are to be compared. A.8.3 under Document F's CTL-SC-003 is README question 3.
 
 ## Open questions for the product owner
@@ -592,5 +592,5 @@ Asked after the round; the product owner answered on 2026-12-04.
 2. CTL-CM-006: infringement handling and registered-IP management were dropped from the control as out of reach of a test. **Answer:** confirmed.
 3. CTL-SA-001: domain group Secure development, or Governance and assurance? **Answer:** Governance and assurance. Applied.
 4. CTL-SA-001 needs an owner role that Document F lacks (head of the project management office). **Answer:** make the role an organization-defined value. Applied: the owner is now `{project_method_owner}`, with the head of the project management office as the illustrative value, and the role is no longer listed under the README's "Roles to define".
-5. Cite Commission Implementing Regulation (EU) 2024/2690 across the whole library, or nowhere? **Open:** the product owner asked what the regulation is; explained, awaiting a decision. Nothing is cited meanwhile.
+5. Cite Commission Implementing Regulation (EU) 2024/2690 across the whole library, or nowhere? **Answer:** don't cite it; NIS2 mappings stay at Art. 21(2) only. Recorded as a convention in the README.
 6. Confirm the README convention that the primary NIST mapping is listed first and sets the ID family. **Answer:** yes, for now.

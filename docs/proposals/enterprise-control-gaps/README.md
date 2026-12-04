@@ -22,6 +22,7 @@ Review history: [reviews/](reviews/).
 - **Extend before adding.** An item goes into an existing Document F control when it is a step of what that control already tests (same trigger, same evidence); its statement is then amended. Otherwise a new control is proposed. Each extension states which alternatives were considered.
 - **Each Annex A item maps whole** to exactly one Enterprise Control, so the crosswalk stays one-to-many. Items already mapped by Document F are not touched.
 - **Owning issue.** A control that absorbs items from two themes is proposed in the issue of its first item's theme and listed by reference in the other.
+- **NIS2 mappings** name the Art. 21(2) point, and another NIS2 article only where the control states it. Implementing acts such as Commission Implementing Regulation (EU) 2024/2690 are not cited (product owner, 2026-12-04).
 - **Illustrative values.** Parameters, owner roles and environment notes are examples, as in Document F. Mappings marked "to verify" have not been checked against the source standard.
 
 ## Open questions for the product owner
