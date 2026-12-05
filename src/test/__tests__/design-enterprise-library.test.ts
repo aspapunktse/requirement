@@ -1,0 +1,112 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "fs";
+import path from "path";
+
+/**
+ * The Enterprise Control Library design proposal (public/design/enterprise-library/): its data and page script are
+ * plain browser JavaScript, so they are loaded into jsdom and driven through the DOM. No database is involved.
+ * The route is in the query (?r=...) so the app bar can keep the role in the hash.
+ */
+
+const designDir = path.resolve(__dirname, "../../../public/design");
+const load = (file: string) => new Function(readFileSync(path.join(designDir, file), "utf8")).call(window);
+const $ = (id: string) => document.getElementById(id)!;
+const click = (el: Element) => el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+beforeAll(() => {
+  Element.prototype.scrollIntoView = () => {};
+  document.body.innerHTML = `<div class="top"><div class="switch" id="switch"></div></div><div id="banner"></div><div id="tabs"></div>
+    <div id="main"></div><aside id="panel"><div id="panelBody"></div><button id="closePanel"></button></aside>`;
+  history.replaceState(null, "", "/design/enterprise-library/proposal-a.html?r=enterprise/matrix#role=ADMIN");
+  load("controls/data.js");
+  load("controls/library.js");
+  load("enterprise-library/enterprise-data.js");
+  // enterprise.js reads CONTROLS and Lib as globals, as the page's script tags make them
+  const w = window as unknown as Record<string, unknown>;
+  Object.assign(globalThis, { CONTROLS: w.CONTROLS, Lib: w.Lib });
+  load("enterprise-library/enterprise.js");
+});
+
+const row = (id: string) => document.querySelector(`.mrow:has(.mname[data-ctl="${id}"])`)!;
+const cells = (id: string) => row(id).querySelectorAll(".mc");
+
+describe("Enterprise Control Library matrix", () => {
+  it("renders six environment cells for a Document F control", () => {
+    expect(cells("CTL-AC-001")).toHaveLength(6);
+    expect(row("CTL-AC-001").querySelector(".mspan")).toBeNull();
+  });
+
+  it("renders one Organization cell for an organization-wide control", () => {
+    const c = cells("CTL-PM-002");
+    expect(c).toHaveLength(1);
+    expect(c[0].textContent).toBe("Organization");
+  });
+
+  it("renders the mixed-scope cell for CTL-SI-003", () => {
+    const c = cells("CTL-SI-003");
+    expect(c).toHaveLength(1);
+    expect(c[0].textContent).toContain("Organization, plus environment cells not defined yet");
+  });
+
+  it("renders a local control without cells as 'No environment cells yet'", () => {
+    const c = cells("CTL-SA-001");
+    expect(c).toHaveLength(1);
+    expect(c[0].textContent).toBe("No environment cells yet");
+  });
+
+  it("lists the domain groups from the data, including Governance and assurance", () => {
+    const groups = [...document.querySelectorAll(".mgrp")].map((g) => g.textContent);
+    expect(groups.some((g) => g!.startsWith("Governance and assurance"))).toBe(true);
+  });
+});
+
+describe("Enterprise Control Library detail panel", () => {
+  it("shows source and scope chips and no environment cards for a local organization-wide control", () => {
+    click(document.querySelector('.mname[data-ctl="CTL-PM-002"]')!);
+    const panel = $("panelBody");
+    expect(panel.textContent).toContain("Local proposal (#221)");
+    expect(panel.textContent).toContain("Organization-wide");
+    expect(panel.textContent).toContain("Chief information security officer");
+    expect(panel.querySelectorAll("details.env")).toHaveLength(0);
+    expect(location.search).toContain("CTL-PM-002");
+    expect(location.hash).toBe("#role=ADMIN");
+  });
+
+  it("shows the source chip and six environment cards for a Document F control", () => {
+    click(document.querySelector('.mname[data-ctl="CTL-AC-001"]')!);
+    const panel = $("panelBody");
+    expect(panel.textContent).toContain("Document F");
+    expect(panel.textContent).not.toContain("Organization-wide");
+    expect(panel.querySelectorAll("details.env")).toHaveLength(6);
+  });
+});
+
+describe("Enterprise Control Library crosswalk", () => {
+  it("states full replacement and never says an item stays an Annex A Control", () => {
+    click(document.querySelector('[data-view="crosswalk"]')!);
+    const main = $("main").textContent!;
+    expect(main).toContain("Full replacement");
+    expect(main).toContain("from A.5 Organizational");
+    expect(main).toContain("not yet in the library");
+    expect(main).not.toMatch(/stay as (base|Annex A) Controls/i);
+    expect(main).not.toMatch(/hybrid library/i);
+    expect(location.search).toContain("crosswalk");
+    expect(location.hash).toBe("#role=ADMIN");
+  });
+});
+
+describe("Enterprise Control Library with the shared app bar", () => {
+  it("keeps the route when the app bar changes the acting role in the hash", () => {
+    document.body.insertAdjacentHTML("afterbegin", '<header id="appbar"></header>');
+    load("shared/appbar.js");
+    const Appbar = (window as unknown as { Appbar: { mount: (o: object) => void } }).Appbar;
+    Appbar.mount({ current: "controls", proposal: { label: "A", siblings: [] } });
+    expect(document.querySelector('.ab-nav [aria-current="page"]')!.textContent).toBe("Controls");
+    const route = location.search;
+    // what the app bar does on a role switch: it rewrites the hash only, then fires hashchange
+    history.replaceState(null, "", location.pathname + location.search + "#role=COMPLIANCE_MANAGER");
+    dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(location.search).toBe(route);
+    expect($("main").textContent).toContain("Full replacement");
+  });
+});

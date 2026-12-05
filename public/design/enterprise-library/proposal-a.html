@@ -6,9 +6,11 @@
 <meta name="robots" content="noindex">
 <title>Enterprise Control Library</title>
 <link rel="stylesheet" href="../controls/library.css">
+<link rel="stylesheet" href="../shared/appbar.css">
 <link rel="stylesheet" href="enterprise.css">
 </head>
 <body>
+<header id="appbar"></header>
 <div class="app">
   <div class="top">
     <div>
@@ -32,6 +34,8 @@
 <script src="../controls/data.js"></script>
 <script src="../controls/library.js"></script>
 <script src="enterprise-data.js"></script>
+<script src="../shared/appbar.js"></script>
 <script src="enterprise.js"></script>
+<script>Appbar.mount({ current: "controls", proposal: { label: "A", siblings: [] } });</script>
 </body>
 </html>

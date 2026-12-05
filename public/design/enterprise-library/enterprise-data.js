@@ -7,7 +7,12 @@
    "Illustrative - replace with the organisation's assessment"). Nothing here is the state of a real organization.
    Fields the document gives only as stated defaults (target_type, observability, operation_automation,
    response_automation, overlay) are NOT stored here; the page derives them from the document's rule in section 6 and
-   labels them illustrative. Extracted from the published page. */
+   labels them illustrative. Extracted from the published page.
+   Each control has a `source`: "Document F" (the 26 above) or "Local proposal (#<issue>)" for controls from
+   docs/proposals/enterprise-control-gaps (A.5 so far, #221). Local proposals have no per-environment cells: `cells` and
+   `overview` are empty and the page says so. `scope` marks organization-wide controls ("ORGANIZATION", one Organization cell)
+   or those with an organization-wide part ("ORGANIZATION_AND_ENVIRONMENT"); absent means per environment.
+   `environmentsNote` is the proposal's own Environments text. `firstM` is null where the proposal gives none. */
 window.ENTERPRISE = {
  "environments": [
   {
@@ -334,7 +339,8 @@ window.ENTERPRISE = {
     "Owner role; first milestone": "Head of identity and access management; M2",
     "Canonical trace": "TST-AC-001 v3.0; EXE-2026-009812 (247 PASS, 3 FAIL of 250 accounts; aggregate FAIL); FND-2026-000789; ACT-2026-000001 (enforce MFA on the failing accounts within 7 days, then retest); EXC-2026-000007 on IMP-AC-002, expires 2027-06-30, with DEC-2026-000015 (RISK_ACCEPTED)"
    },
-   "canonicalNote": "How the six cells relate. IMP-AC-001 (Microsoft Entra ID, SYSTEM_SPECIFIC, IMPLEMENTED) is placed in the Azure platform column; 0.3 does not say which environment it belongs to (section 11.1). IMP-AC-003 (SaaS, SHARED_DEPENDENT) is the Microsoft 365 tenant and inherits the Entra platform service from IMP-AC-001. IMP-AC-004 (Azure workload) inherits from IMP-AC-001. IMP-AC-005 (AWS) and IMP-AC-006 (on-premises) are independent. IMP-AC-002 (legacy ERP, approach = COMPENSATING, PARTIAL) is the exception: the primary implementation (native ERP authentication) cannot meet the statement, so a compensating implementation with its own evidence and test replaces it, and the exception belongs to this branch only. A cloud administrator without MFA is a finding with an action, not an exception."
+   "canonicalNote": "How the six cells relate. IMP-AC-001 (Microsoft Entra ID, SYSTEM_SPECIFIC, IMPLEMENTED) is placed in the Azure platform column; 0.3 does not say which environment it belongs to (section 11.1). IMP-AC-003 (SaaS, SHARED_DEPENDENT) is the Microsoft 365 tenant and inherits the Entra platform service from IMP-AC-001. IMP-AC-004 (Azure workload) inherits from IMP-AC-001. IMP-AC-005 (AWS) and IMP-AC-006 (on-premises) are independent. IMP-AC-002 (legacy ERP, approach = COMPENSATING, PARTIAL) is the exception: the primary implementation (native ERP authentication) cannot meet the statement, so a compensating implementation with its own evidence and test replaces it, and the exception belongs to this branch only. A cloud administrator without MFA is a finding with an action, not an exception.",
+   "source": "Document F"
   },
   {
    "id": "CTL-IA-001",
@@ -519,7 +525,8 @@ window.ENTERPRISE = {
      "stageNow": 0,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-AC-002",
@@ -704,7 +711,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-AC-003",
@@ -889,7 +897,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-AC-004",
@@ -1082,7 +1091,8 @@ window.ENTERPRISE = {
      "stageNow": 0,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-IA-002",
@@ -1271,7 +1281,8 @@ window.ENTERPRISE = {
      "stageNow": 0,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-CM-001",
@@ -1456,7 +1467,8 @@ window.ENTERPRISE = {
      "stageNow": 0,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-CM-002",
@@ -1641,7 +1653,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-CM-003",
@@ -1826,7 +1839,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-CM-004",
@@ -2011,7 +2025,8 @@ window.ENTERPRISE = {
      "stageNow": 0,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-VR-001",
@@ -2196,7 +2211,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 3
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-VR-002",
@@ -2381,7 +2397,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-AU-001",
@@ -2566,7 +2583,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-AU-002",
@@ -2751,7 +2769,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-SI-001",
@@ -2940,7 +2959,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-SC-001",
@@ -3125,7 +3145,8 @@ window.ENTERPRISE = {
      "stageNow": 0,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-SC-002",
@@ -3310,7 +3331,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 3
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-SC-003",
@@ -3499,7 +3521,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 3
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-SC-004",
@@ -3684,7 +3707,8 @@ window.ENTERPRISE = {
      "stageNow": 0,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-CP-001",
@@ -3869,7 +3893,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 3
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-CP-002",
@@ -4058,7 +4083,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-IR-001",
@@ -4251,7 +4277,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-IR-002",
@@ -4444,7 +4471,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-SR-001",
@@ -4641,7 +4669,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-PT-001",
@@ -4808,7 +4837,8 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
-   }
+   },
+   "source": "Document F"
   },
   {
    "id": "CTL-PM-001",
@@ -4952,7 +4982,425 @@ window.ENTERPRISE = {
      "stageNow": null,
      "stageTarget": null
     }
-   }
+   },
+   "source": "Document F"
+  },
+  {
+   "id": "CTL-PM-002",
+   "name": "Information security policy framework",
+   "statement": "The information security policy, the topic-specific policies (including the acceptable use and handling rules for each level of {classification_scheme}) and the operating procedures for security-relevant activities, both for in-scope systems and organization-wide (for example screening, physical entry and evidence handling) and including every procedure on the {required_procedures} list, are approved by {policy_approver}, published to the personnel and {external_parties} they apply to, with each policy acknowledged by them within {acknowledgement_period} of the person starting, of publication or of a significant change, and reviewed at least every {policy_review_period} and after a significant change.",
+   "behavior": "PREVENTIVE",
+   "owner": "Chief information security officer",
+   "firstM": null,
+   "domainGroup": "Governance and assurance",
+   "parameters": "policy_approver = top management for the information security policy; the CISO or the manager who owns the topic for topic-specific policies; the System owner for System procedures and the process owner for organization-wide procedures; policy_review_period = 12 months; acknowledgement_period = 30 days; classification_scheme = as in CTL-RA-001; required_procedures = the list of required procedures kept in the register, covering at least backup and restore, incident handling, evidence collection, media handling, log review, change deployment, and restart and recovery for Systems classified high availability; external_parties = contractors, consultants and suppliers with access to in-scope information, who acknowledge through agreement terms that reference the policies that apply to them",
+   "iso": "A.5.1; A.5.10; A.5.37",
+   "nist": "PM-1; PL-4; the -1 \"Policy and Procedures\" control of every family except PM (AC-1 to SR-1); SA-5",
+   "nis2": "(a); (i)",
+   "annexA": [
+    {
+     "code": "A.5.1",
+     "verify": false
+    },
+    {
+     "code": "A.5.10",
+     "verify": false
+    },
+    {
+     "code": "A.5.37",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide: one record, no per-environment cells. System procedures are entries in the same register, linked to their System; they do not get environment cells.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PM-003",
+   "name": "Security roles and responsibilities",
+   "statement": "The role catalog is approved by {role_approver} and every information security role in it, including a named information security lead who reports to {role_approver}, the roles the policy set requires, and the owner of every Enterprise Control, every in-scope System and every open Risk, has its responsibilities documented and is assigned to a named person who has acknowledged them; a role left vacant by a leaver or mover is reassigned within {role_reassignment_period}; and the catalog is reviewed at least every {role_review_period} and after a significant change to the organization or a significant incident.",
+   "behavior": "PREVENTIVE",
+   "owner": "Chief information security officer",
+   "firstM": null,
+   "domainGroup": "Governance and assurance",
+   "parameters": "role_approver = top management; role_reassignment_period = 30 days; role_review_period = 12 months",
+   "iso": "A.5.2",
+   "nist": "PM-2; PS-9; PM-29",
+   "nis2": "(a)",
+   "annexA": [
+    {
+     "code": "A.5.2",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-AC-005",
+   "name": "Role-based access and segregation of duties",
+   "statement": "Access to in-scope systems is granted only through roles in a role model whose permissions are approved by {role_model_approver} on least privilege, need-to-know and need-to-use, or through a direct grant recorded in {access_exception_register}; the role model and {sod_matrix} are reviewed at least every {role_model_review_period}; and the conflicting duties listed in {sod_matrix}, both role combinations in systems and steps of business workflows such as raising and approving a payment, are blocked by the system or workflow, or detected within {sod_detection_period} and then removed, or covered by a compensating control recorded in {access_exception_register}, within {sod_resolution_period}.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of identity and access management",
+   "firstM": null,
+   "domainGroup": "Identity and access",
+   "parameters": "role_model_approver = the System owner for the System's roles, the information owner for business data roles; role_model_review_period = 12 months; sod_matrix = the segregation-of-duties matrix, approved by the CISO with the business process owners; access_exception_register = the access exception register, where each entry (a direct grant, or a compensating control such as independent review of the conflicting activity) has a reason, is approved by the System owner, and expires after at most 12 months unless re-approved; sod_detection_period = 7 days; sod_resolution_period = 30 days",
+   "iso": "A.5.3; A.5.15",
+   "nist": "AC-3 (incl. AC-3(7)); AC-5; AC-6",
+   "nis2": "(i)",
+   "annexA": [
+    {
+     "code": "A.5.3",
+     "verify": false
+    },
+    {
+     "code": "A.5.15",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "environmentsNote": "All six columns. SaaS and the Azure columns via Entra roles and vendor RBAC; AWS via IAM Identity Center permission sets; on-premises via Active Directory groups; Legacy via native roles, often COMPENSATING (a conflict report run at least every {sod_detection_period}, with direct grants in {access_exception_register}). In every column, application-level roles of the System's software are part of the role model, and role membership may be assigned by rule (dynamic groups, attribute tags) if the rule is part of the approved role model.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SI-002",
+   "name": "Threat intelligence",
+   "statement": "The organization keeps active contact with the special interest groups, forums and CSIRTs listed in {interest_groups} (current membership or a named contact) and keeps an approved list of threat intelligence sources {ti_sources}, both confirmed at least every {contact_review_period}; every {ti_item} from these sources is triaged with a recorded relevance decision within {ti_triage_sla} of receipt (within {urgent_ti_sla} for items that meet {urgent_criteria}); and each relevant item has a recorded detection, vulnerability, security test or risk action, or for strategic items a briefing to management and the affected risk owners, within {ti_action_sla} of receipt (within {urgent_ti_sla} for urgent items).",
+   "behavior": "PROACTIVE",
+   "owner": "Head of security operations",
+   "firstM": null,
+   "domainGroup": "Logging and detection",
+   "parameters": "interest_groups = national CSIRT, sector ISAC, a regional security forum; ti_sources = interest_groups, vendor security advisories, commercial threat feed; contact_review_period = 12 months; ti_item = an advisory, alert or threat report (indicator feeds count as triaged when they are ingested automatically into the detection or blocking tools under an approved ingestion rule); ti_triage_sla = 5 working days; urgent_criteria = an actively exploited vulnerability in technology the organization uses, or a threat targeting the organization or its sector; urgent_ti_sla = 1 working day; ti_action_sla = 10 working days",
+   "iso": "A.5.6; A.5.7",
+   "nist": "SI-5; PM-16; PM-15",
+   "nis2": "(a); (e); Art. 29 (voluntary cybersecurity information-sharing arrangements) supports the A.5.6 half",
+   "annexA": [
+    {
+     "code": "A.5.6",
+     "verify": false
+    },
+    {
+     "code": "A.5.7",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide process; the resulting actions land in the per-environment cells of CTL-AU-002, CTL-VR-001, CTL-VR-002 and CTL-SC-007.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SA-001",
+   "name": "Security requirements in projects and acquisitions",
+   "statement": "Every project is screened at start against {project_screening_criteria} and the result is recorded, and every project in scope (a new or changed system, but also process, facility, supplier and organizational changes) names who is responsible for security in the project, records at start a risk assessment and security requirements derived from {security_requirements_baseline} and approved by the business or information owner, reviews the risk assessment at each phase gate of the project method and when the project's scope changes, and passes a security gate before go-live or completion in which every requirement is met or has a time-limited exception approved by {exception_approver}; outside projects, every application acquisition records approved security requirements and passes the same gate before use, and application changes that meet {security_relevant_change_criteria} record their security requirements as acceptance criteria, which are checked before release and referenced in the change record of CTL-CM-003.",
+   "behavior": "PREVENTIVE",
+   "owner": "{project_method_owner}",
+   "firstM": null,
+   "domainGroup": "Governance and assurance",
+   "parameters": "project_screening_criteria = the project start checklist: processes personal data or information at or above the classification level set under CTL-RA-001; changes a System in scope; gives a supplier access to information or systems; changes a facility that holds information or systems; changes a security role or responsibility. security_requirements_baseline = the System's applicable Controls in this app plus the application security requirements catalog (identity and access, data protection by classification, logging, input validation, legal and contractual requirements, and for transactional services authentication, integrity, non-repudiation and confidentiality of transactions). exception_approver = the business owner, and the CISO for residual risk above the risk appetite; exceptions expire after at most 12 months. security_relevant_change_criteria = changes to authentication, authorization, data flows, external interfaces, the classification of the data processed, or a new third-party component. project_method_owner = organization-defined: the role that owns the project method (for example the head of the project management office).",
+   "iso": "A.5.8; A.8.26",
+   "nist": "SA-3; SA-4; RA-3",
+   "nis2": "(e)",
+   "annexA": [
+    {
+     "code": "A.5.8",
+     "verify": false
+    },
+    {
+     "code": "A.8.26",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "environmentsNote": "Per System and project rather than per environment: the gate runs once per project or application acquisition, and the acceptance criteria check runs once per security-relevant release.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PS-004",
+   "name": "Return of assets",
+   "statement": "Assets issued to a person (devices, tokens, smartcards, keys, badges, paper files, specialist equipment) are recorded against the holder in the asset register, and within {asset_return_sla} of the end of their employment, contract or agreement, or of a role change for assets their line manager confirms the new role no longer needs, each asset is returned or, if not recovered, recorded as lost and neutralised (wiped, revoked or rekeyed), and organizational information on their personally owned devices is removed by selective wipe, as shown by reconciling HR and contractor end and mover events against the asset register every {asset_reconciliation_period}.",
+   "behavior": "CORRECTIVE",
+   "owner": "Head of IT operations",
+   "firstM": null,
+   "domainGroup": "Asset and configuration",
+   "parameters": "asset_return_sla = the last working day; 5 working days after it where the asset is returned by courier; asset_reconciliation_period = 1 month",
+   "iso": "A.5.11",
+   "nist": "PS-4; PS-5; PS-7",
+   "nis2": "(i)",
+   "annexA": [
+    {
+     "code": "A.5.11",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide, evidenced by the asset register, which also records keys, badges and enrolled personal devices against the holder, and by HR and contractor end and mover events; wipe, selective wipe and badge revocation records come from endpoint management and the physical access system of each site or environment.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-RA-001",
+   "name": "Information classification and labelling",
+   "statement": "Every in-scope system and information repository has a classification under the approved scheme {classification_scheme}, assigned and confirmed by its information owner, based on the confidentiality, integrity and availability needs of the information and the requirements of relevant interested parties, legal and contractual ones included, at least every {classification_review_period} and when its content or use changes; information in each repository, electronic or physical, is labelled under the labelling procedure {labelling_procedure}, and fewer than {unlabelled_tolerance} of the non-exempt items created in it in the last {label_sample_window} are unlabelled; and any item found by content inspection to fall within {dlp_scope} that is unlabelled or labelled below the level its content requires counts as a failure, not as part of the tolerance.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of information management (role to define)",
+   "firstM": null,
+   "domainGroup": "Asset and configuration",
+   "parameters": "classification_scheme = the Sensitivity Level scale (Public, Internal, Sensitive, Highly Sensitive, Critical Sensitivity) for confidentiality, with Impact Levels (Low to Critical) for integrity and availability, as declared on each System and on each Information Type; classification_review_period = 12 months; labelling_procedure = labels named after the five Sensitivity Levels: sensitivity labels with an automatic default label in Microsoft 365, classification tags on cloud resources enforced by policy, a printed or physical marking on paper documents and removable media; Public information exempt; unlabelled_tolerance = 5%, for information below the DLP scope only; label_sample_window = 90 days; dlp_scope = as in CTL-SC-005 (Sensitive and above on the Sensitivity Level scale)",
+   "iso": "A.5.12; A.5.13",
+   "nist": "RA-2; MP-3; AC-16",
+   "nis2": "(i)",
+   "annexA": [
+    {
+     "code": "A.5.12",
+     "verify": false
+    },
+    {
+     "code": "A.5.13",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "environmentsNote": "SaaS (sensitivity labels), Azure platform and workload and AWS (classification tags on resources, enforced by policy), on-premises (file server classification, often COMPENSATING), Legacy (COMPENSATING: classification recorded at System level, and access restricted to the System's level, where content cannot carry labels).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SC-005",
+   "name": "Information transfer and data leakage prevention",
+   "statement": "The transfer rules {transfer_rules} set the approved channels and recipients for each classification level, for electronic, physical-media and verbal transfer, and are reviewed at least every {transfer_rules_review_period}; every recurring or bulk transfer of in-scope information to or from an external party is recorded in the transfer register with its approved channel and the agreement whose terms cover {transfer_terms}; data leakage prevention on {dlp_channels} blocks {dlp_block_scope} information, unless an approved exception applies, and alerts on other {dlp_scope} information, identified by label or by content inspection, when it is sent to a destination or over a channel that the transfer rules do not allow for its level; and every alert is triaged within {dlp_triage_sla}.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of security operations",
+   "firstM": null,
+   "domainGroup": "Protection",
+   "parameters": "transfer_rules = the topic-specific policy on information transfer; transfer_rules_review_period = 12 months, and when channels or the classification scheme change; transfer_terms = protection per classification level, permitted recipients and onward transfer, traceability, incident notification; dlp_channels = email, web upload, collaboration and external sharing, endpoint (removable media, print, personal cloud sync); dlp_block_scope = the highest level of the classification scheme; dlp_scope = Sensitive and above on the Sensitivity Level scale; dlp_triage_sla = 1 working day",
+   "iso": "A.5.14; A.8.12",
+   "nist": "SC-7(10); AC-4; CA-3",
+   "nis2": "(i); (j)",
+   "annexA": [
+    {
+     "code": "A.5.14",
+     "verify": false
+    },
+    {
+     "code": "A.8.12",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "environmentsNote": "SaaS (Microsoft Purview DLP, including endpoint DLP), on-premises (mail and web gateway DLP), Azure platform and AWS (DLP on storage and data services), Azure workload (inherited), Legacy (COMPENSATING: no content inspection; server egress filtering in CTL-SC-007 and the transfer register).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SR-002",
+   "name": "Cloud service security",
+   "statement": "Every in-scope cloud service is acquired only after a security review against {cloud_selection_criteria}, has an agreement that confirms its data processing and storage locations and obliges the provider to notify security incidents and changes that affect security (including new subprocessors or processing locations), has a recorded split of security responsibilities between provider and customer for each applicable Enterprise Control, has its customer-side configuration in the scope of the configuration baseline of CTL-CM-001, and has an exit plan that is reviewed at least every {exit_review_period}; when a service is exited, data export, revocation of access and provider-confirmed deletion are completed and recorded.",
+   "behavior": "PROACTIVE",
+   "owner": "Head of procurement and vendor risk",
+   "firstM": null,
+   "domainGroup": "Supplier and provider assurance",
+   "parameters": "cloud_selection_criteria = the cloud criteria in the cloud services policy (single sign-on with the corporate identity provider, encryption at rest, security log export, a current assurance record under CTL-SR-001); exit_review_period = 24 months, and at contract renewal",
+   "iso": "A.5.23",
+   "nist": "SR-5 (acquisition against cloud selection criteria and contract terms); SA-9 (responsibility split; SA-9(5) data location); SA-4 (security terms in the agreement); SR-8 (provider notification of incidents); no direct control for exit planning",
+   "nis2": "(d); (e); Art. 21(3)",
+   "annexA": [
+    {
+     "code": "A.5.23",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "environmentsNote": "SaaS: C (per service). Azure platform and AWS: C (the platform agreement, exit plan and responsibility split). Azure workload: inherited from Azure platform, plus its own review for each additional PaaS or marketplace service. n/a on-premises and Legacy.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-IR-003",
+   "name": "Post-incident review and evidence handling",
+   "statement": "Every security incident of severity {pir_severity} or higher has a post-incident review within {pir_deadline} of its closure, the other security incidents are reviewed together for trends and recurring causes at least every {incident_trend_review_interval}, each review records whether the risk assessment, the incident procedures or awareness training must change and its actions are tracked to closure with an owner and a due date, and every security incident flagged, at triage or later in handling, as possibly leading to legal or disciplinary action has its evidence identified, collected and preserved under the evidence handling procedure, with its integrity protected and a recorded chain of custody until the related matter is closed.",
+   "behavior": "CORRECTIVE",
+   "owner": "Head of security operations",
+   "firstM": null,
+   "domainGroup": "Incident management",
+   "parameters": "pir_severity = high; pir_deadline = 10 working days; incident_trend_review_interval = quarterly",
+   "iso": "A.5.27; A.5.28",
+   "nist": "IR-4 (c, lessons learned); IR-8; AU-10(3) (to verify: nearest control; no Rev. 5 control covers evidence collection directly)",
+   "nis2": "(b)",
+   "annexA": [
+    {
+     "code": "A.5.27",
+     "verify": false
+    },
+    {
+     "code": "A.5.28",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide process. Evidence sources differ per environment (Sentinel, CloudTrail, EDR, on-premises SIEM), which Document F's logging controls already cover.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-CP-003",
+   "name": "Security during disruption",
+   "statement": "Every in-scope system has disruption procedures that keep a defined minimum security baseline in force in emergency and degraded operation, with a named compensating measure for each baseline control that may become unavailable; the baseline includes at least emergency and break-glass access that does not depend on the identity or MFA services the disruption may take down and is authenticated, logged and reviewed within {break_glass_review_sla} of each use, and collection of and alerting on security events during failover and recovery, kept or covered by their named compensating measure; and the procedures are exercised at least every {disruption_exercise_interval} in a recovery test, a failover test or a tabletop exercise that includes a break-glass sign-in whose events are confirmed in security monitoring.",
+   "behavior": "PROACTIVE",
+   "owner": "Head of IT operations",
+   "firstM": null,
+   "domainGroup": "Resilience",
+   "parameters": "disruption_exercise_interval = 12 months for systems at or above {availability_class} (as in CTL-CP-005, where availability_class = high), 24 months otherwise; break_glass_review_sla = 2 working days",
+   "iso": "A.5.29",
+   "nist": "CP-2; CP-4; AC-2; SI-4",
+   "nis2": "(c)",
+   "annexA": [
+    {
+     "code": "A.5.29",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "environmentsNote": "All six. Break-glass accounts per platform (Entra, AWS root and break-glass roles, Active Directory), evidenced by the identity team; monitoring by CTL-AU-002, evidenced by security operations. The exercise can be held together with the restore test of CTL-CP-002 or the failover test of CTL-CP-005, so there is one evidence trail.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PM-004",
+   "name": "Legal, regulatory and contractual obligations",
+   "statement": "The legal, statutory, regulatory and contractual information security requirements that apply to the organization and to its in-scope systems, in each country where it operates or its information is processed, including rules on the use, import and export of cryptography, are recorded in the obligations register with the approach to meet each one and who is responsible for it; the register is updated within {obligations_update_period} of a law or regulation that applies being adopted or changed, or a contract with security requirements being signed or amended, and reviewed at least every {obligations_review_period}.",
+   "behavior": "DETECTIVE",
+   "owner": "Head of legal and compliance",
+   "firstM": null,
+   "domainGroup": "Governance and assurance",
+   "parameters": "obligations_update_period = 30 days; obligations_review_period = 12 months",
+   "iso": "A.5.31",
+   "nist": "PM-1 and the -1 policy and procedure control of each other family, partial (NIST's ISO/IEC 27001:2013 crosswalk maps the predecessor A.18.1.1 to all -1 controls); SC-13 for cryptography regulation (predecessor A.18.1.5) (to verify)",
+   "nis2": "no direct point (NIS2 and its national transposition, such as Cybersäkerhetslagen, are entries in the register)",
+   "annexA": [
+    {
+     "code": "A.5.31",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-CM-006",
+   "name": "Intellectual property rights",
+   "statement": "Software, open-source components and third-party content used in in-scope systems are acquired from legitimate sources with proof of entitlement kept and are used within their licence terms: licence use is reconciled with entitlements at least every {licence_reconciliation_period} and every shortfall is closed, by buying licences or removing use, within {licence_shortfall_sla}; open-source licences are checked in the build pipeline against {oss_licence_policy}, and a disallowed licence blocks release; and the organization's own intellectual property held in or produced by in-scope systems (source code, designs, documentation and published material) is marked as IP-protected, with its owner, in the asset inventory of CTL-CM-002 and is released outside the organization only under licence terms approved by {ip_release_approver}.",
+   "behavior": "DETECTIVE",
+   "owner": "Head of IT operations",
+   "firstM": null,
+   "domainGroup": "Asset and configuration",
+   "parameters": "licence_reconciliation_period = 12 months; licence_shortfall_sla = 30 days; oss_licence_policy = the approved open-source licence list (permissive licences allowed, strong copyleft only with legal approval); ip_release_approver = legal and compliance for open-source and public releases, the System owner for documentation shared with customers",
+   "iso": "A.5.32",
+   "nist": "CM-10; CM-10(1); no direct control for protecting own intellectual property",
+   "nis2": "no direct point; (i) asset management, for the licence inventory",
+   "annexA": [
+    {
+     "code": "A.5.32",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "environmentsNote": "SaaS (admin portal licence counts), on-premises and the endpoint fleet (software inventory of CTL-CM-002), Azure and AWS (marketplace and bring-your-own licences), build pipelines (open-source licence scan); own IP: IP-protected marking in the asset inventory of CTL-CM-002, and releases through the source platform and publishing channels.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SI-003",
+   "name": "Records retention and information deletion",
+   "statement": "Every category of records held in in-scope systems, on paper or in physical archives has a retention period in the approved retention schedule {retention_schedule}, based on the requirements recorded under CTL-PM-004 and on business needs; records are kept for that period, protected against loss, falsification and unauthorized deletion, with access and release limited to what their classification allows, and kept readable; when the period ends, or on a valid deletion request, they are deleted or destroyed by a method suited to their classification within {deletion_sla}, and from backups when that backup's retention expires (and again after any restore), unless a legal hold or another retention requirement applies, and evidence of each deletion is kept, including from service providers; other in-scope information (exports, caches, uploads, temporary files; test data is CTL-SA-004) is deleted when no longer needed and at the latest after {temporary_data_max_age}; and printed in-scope information, records and other printouts alike, is disposed of only through locked confidential-waste containers or shredders that meet {paper_destruction_standard}, with a certificate of destruction kept for each collection by a shredding service.",
+   "behavior": "CORRECTIVE",
+   "owner": "Head of information management (role to define)",
+   "firstM": null,
+   "domainGroup": "Data protection and AI",
+   "parameters": "retention_schedule = the approved records retention schedule, one entry per records category; deletion_sla = 30 days; temporary_data_max_age = 90 days; paper_destruction_standard = cross-cut shredding to DIN 66399 P-4 for Sensitive and P-5 for Highly Sensitive and above, on site or by a certified shredding service that empties the containers and issues a certificate of destruction for each collection. Accepted deletion evidence: deletion log, destruction certificate, provider confirmation, or the retention or lifecycle policy with its execution record",
+   "iso": "A.5.33; A.8.10",
+   "nist": "SI-12; SI-12(3); MP-6 (paper)",
+   "nis2": "(i) (asset management); GDPR Art. 5(1)(e) and Art. 17 for personal data",
+   "annexA": [
+    {
+     "code": "A.5.33",
+     "verify": false
+    },
+    {
+     "code": "A.8.10",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "scope": "ORGANIZATION_AND_ENVIRONMENT",
+   "environmentsNote": "SaaS (retention policies), Azure and AWS (lifecycle and immutability policies on storage), on-premises (backup and archive platform), Legacy (often COMPENSATING: manual deletion runs). Paper and physical archives: the single Organization cell (README decision 1). Paper disposal: the confidential-waste containers and the shredding service's certificates of destruction, held by facilities as evidence holder.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-CA-001",
+   "name": "Independent review of information security",
+   "statement": "The information security management system and the implementation of its controls (people, processes and technologies) are reviewed by a competent party independent of the area under review, the management system as a whole at least every {independent_review_interval} and every control at least once every {control_coverage_cycle}, and also after each {significant_change_trigger}; the results are reported to {review_recipient}, and every nonconformity found is tracked to closure.",
+   "behavior": "DETECTIVE",
+   "owner": "Head of internal audit",
+   "firstM": null,
+   "domainGroup": "Governance and assurance",
+   "parameters": "independent_review_interval = 12 months; control_coverage_cycle = 12 months (the app's \"due for audit\" rule), or a longer risk-based cycle the organization sets; significant_change_trigger = a change of ISMS scope, a reorganization, merger or acquisition, an incident classified at the highest severity under CTL-IR-001, or a new law or regulation recorded under CTL-PM-004 that changes the security requirements; review_recipient = top management (the management body under NIS2 Art. 20)",
+   "iso": "A.5.35",
+   "nist": "CA-2; CA-2(1); CA-5",
+   "nis2": "(f); Art. 20 (management accountability) applies as well",
+   "annexA": [
+    {
+     "code": "A.5.35",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-CA-003",
+   "name": "Compliance with policies",
+   "statement": "At least every {compliance_check_interval}, every people manager, for the personnel they lead, and the owner of every Enterprise Control and in-scope System, for that control or System, checks that the policies, rules and standards in the CTL-PM-002 policy framework that apply to them are followed and records the result; each deviation is either recorded with its cause, an owner and a due date and tracked until the fix is verified as effective, or accepted as an exception by its Risk owner with an expiry of at most {exception_max_duration}; and the results are reported to {compliance_report_recipients} at least every {compliance_check_interval}.",
+   "behavior": "DETECTIVE",
+   "owner": "Chief information security officer",
+   "firstM": null,
+   "domainGroup": "Governance and assurance",
+   "parameters": "compliance_check_interval = 6 months; exception_max_duration = 12 months; compliance_report_recipients = ISMS management review and the head of internal audit",
+   "iso": "A.5.4; A.5.36",
+   "nist": "CA-7; CA-2; CA-5",
+   "nis2": "(f); Art. 20(1) (management bodies oversee implementation) applies as well",
+   "annexA": [
+    {
+     "code": "A.5.4",
+     "verify": false
+    },
+    {
+     "code": "A.5.36",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#221)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide; managers drawn from the HR system's reporting lines. Technical compliance of in-scope resources with their configuration baseline is tested by the drift detection of CTL-CM-001 and counts as the check for that baseline.",
+   "overview": {},
+   "cells": {}
   }
  ]
 };
