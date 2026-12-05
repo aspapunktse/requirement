@@ -222,7 +222,7 @@ For #221 (A.5 organizational), #223 (A.7 physical), #224 (A.8 technological) and
 - Document F / enterprise-data.js: CTL-IR-001's ITSM-based cells (TST-IR-002, TST-IR-005) need "sampled reports recorded, acknowledged and assessed within SLA" in their pass criteria, or an organization-wide cell if README open question 1 is accepted; the email security tool counts as evidence for phishing-button reports.
 - Document F: CTL-AC-004 has no joiner test despite its name (open question 4). Agreed by the product owner on 2026-12-05.
 - Document F: CTL-AC-001 could gate privileged roles on recorded role training (open question 2; agreed by the product owner on 2026-12-05).
-- CTL-PE-004 (#223): offsite_asset_rules still lets personal devices reach organizational data through app protection alone; align with CTL-AC-006 (Intune enrolment required). Check the personal-device clause of CTL-AC-007 (#223) the same way.
+- CTL-PE-004 (#223): offsite_asset_rules still lets personal devices reach organizational data through app protection alone; align with CTL-AC-006 (Intune enrolment required). Check the personal-device clause of CTL-AC-007 (#223) the same way. Applied in #223 under A.7 open question 4 (2026-12-05).
 - Library-wide: cite NIST's ISO/IEC 27001 crosswalk with the 2013 predecessor item numbers, as CTL-PM-004 does.
 - Library-wide: the "Why" lines use an item-name prefix unevenly (for example "Disciplinary process:" and "Remote working:" kept, A.6.3 and A.6.6 without one); align in one pass if wanted.
 

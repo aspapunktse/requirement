@@ -32,7 +32,7 @@ Review history: [reviews/](reviews/).
 3. **Changing Document F's controls.** 3 proposals extend a Document F control's statement and mapping (CTL-IR-001, CTL-AU-001, CTL-CM-004). Document F is an external draft (GERA-006); are these local changes, or fed back to its authors? Agreed so far as feedback for its authors (product owner, 2026-12-05): CTL-AC-004 ("Joiner, mover and leaver deprovisioning") tests no joiner step, and CTL-PS-001 tests the joiner gate meanwhile; CTL-AC-001 could grant privileged roles only after the role training is recorded (CTL-AT-001 keeps a deadline instead).
 4. **New domain groups.** Document F has nine groups. These proposals add four: Governance and assurance, People, Physical and media, Secure development.
 5. **Roles to define.** Some owner roles do not exist yet in Document F (head of information management, head of end-user computing).
-6. **Physical controls in the cloud columns** are proposed as party P, inherited from the provider and evidenced through CTL-SR-001. Is that acceptable, or should those cells be n/a?
+6. **Physical controls where a provider runs the site.** In the cloud columns, physical controls are proposed as party P, inherited from the provider and evidenced through CTL-SR-001. Is that acceptable, or should those cells be n/a? The question also covers on-premises sites run by a landlord or colocation provider, where physical protection (CTL-PE-003 and the other physical controls) is split with that provider; their on-premises cells are proposed as C/S for now.
 
 ## All mapping decisions
 
