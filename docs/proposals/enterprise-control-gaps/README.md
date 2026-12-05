@@ -1,6 +1,6 @@
 # Enterprise Control proposals for uncovered Annex A items
 
-Follow-up to #219. Document F ([Hybrid Control Matrix](https://www.aspa.se/grc/f-hybrid-control-matrix.html)) defines 26 Enterprise Controls that map to 31 of the 93 ISO/IEC 27001:2022 Annex A items. The design proposal for #219 assumes the other 62 stay as Annex A Controls (a hybrid library). These documents propose Enterprise Controls for all 62, one document and one GitHub issue per Annex A theme:
+Follow-up to #219. Document F ([Hybrid Control Matrix](https://www.aspa.se/grc/f-hybrid-control-matrix.html)) defines 26 Enterprise Controls that map to 31 of the 93 ISO/IEC 27001:2022 Annex A items. The design proposal for #219 assumed the other 62 would stay as Annex A Controls (a hybrid library). The product owner chose full replacement instead (decision 2 below), so these documents propose Enterprise Controls for all 62, one document and one GitHub issue per Annex A theme:
 
 | Theme | Issue | Uncovered items | New controls | Document F controls extended |
 | --- | --- | --- | --- | --- |
@@ -10,9 +10,9 @@ Follow-up to #219. Document F ([Hybrid Control Matrix](https://www.aspa.se/grc/f
 | [A.8 Technological controls](a8-technological.md) | #224 | 18 | 11 | 2 |
 | **Total** | | **62** | **42** | **3** |
 
-Result if accepted: 68 Enterprise Controls cover all 93 Annex A items, against 93 base Controls today.
+Result: 68 Enterprise Controls (26 from Document F, 42 new) cover all 93 Annex A items, against 93 base Controls today. No Annex A item stays an Annex A Control.
 
-Review history: [reviews/](reviews/).
+Review history: [reviews/](reviews/). Feedback for Document F's authors: [document-f-feedback.md](document-f-feedback.md).
 
 ## Conventions
 
@@ -25,14 +25,28 @@ Review history: [reviews/](reviews/).
 - **NIS2 mappings** name the Art. 21(2) point, and another NIS2 article only where the control states it. Implementing acts such as Commission Implementing Regulation (EU) 2024/2690 are not cited (product owner, 2026-12-04).
 - **Illustrative values.** Parameters, owner roles and environment notes are examples, as in Document F. Mappings marked "to verify" have not been checked against the source standard.
 
-## Open questions for the product owner
+## Product-owner decisions
 
-1. **Organization-wide controls in a per-environment matrix.** Document F's six environment columns fit technical controls. The governance, people and training controls proposed here (CTL-PM-002, CTL-PM-003, CTL-PM-004, CTL-PS-004, CTL-CA-001, CTL-CA-003, CTL-SI-002, CTL-IR-003, CTL-PS-001, CTL-PS-002, CTL-PS-003, CTL-AT-001) have one organization-wide record. Proposal: give them a single "Organization" cell instead of six. Alternative: keep these items as Annex A Controls, as Document F assumes.
-2. **Hybrid or full replacement.** With these proposals every one of the 93 Annex A items is covered by 68 Enterprise Controls (26 from Document F, 42 new), and the "uncovered items stay as Annex A Controls" assumption on the crosswalk would go.
-3. **Changing Document F's controls.** 3 proposals extend a Document F control's statement and mapping (CTL-IR-001, CTL-AU-001, CTL-CM-004). Document F is an external draft (GERA-006); are these local changes, or fed back to its authors? Agreed so far as feedback for its authors (product owner, 2026-12-05): CTL-AC-004 ("Joiner, mover and leaver deprovisioning") tests no joiner step, and CTL-PS-001 tests the joiner gate meanwhile; CTL-AC-001 could grant privileged roles only after the role training is recorded (CTL-AT-001 keeps a deadline instead); CTL-CM-003 has no class for emergency changes, which CTL-CM-005 relies on.
-4. **New domain groups.** Document F has nine groups. These proposals add four: Governance and assurance, People, Physical and media, Secure development.
-5. **Roles to define.** Some owner roles do not exist yet in Document F (head of information management, head of end-user computing).
-6. **Physical controls where a provider runs the site.** In the cloud columns, physical controls are proposed as party P, inherited from the provider and evidenced through CTL-SR-001. Is that acceptable, or should those cells be n/a? The question also covers on-premises sites run by a landlord or colocation provider, where physical protection (CTL-PE-003 and the other physical controls) is split with that provider; their on-premises cells are proposed as C/S for now.
+The product owner decided the six questions below on 2026-12-05. The design prototype's data is updated in separate issues (#510, #514, #516, #518).
+
+1. **Organization-wide controls in a per-environment matrix.** Should controls that have one organization-wide record get a single cell instead of Document F's six environment columns?
+
+   **Decision (2026-12-05):** Yes. They get a single "Organization" cell instead of six environment cells. This covers the governance, people and training controls CTL-PM-002, CTL-PM-003, CTL-PM-004, CTL-PS-004, CTL-CA-001, CTL-CA-003, CTL-SI-002, CTL-IR-003, CTL-PS-001, CTL-PS-002, CTL-PS-003 and CTL-AT-001. It also covers the organization-wide part of any other control whose Environments row names one: offices and archives in CTL-PE-001, paper and physical archives in CTL-SI-003, and the off-site asset record in CTL-PE-004. Those controls keep their environment cells for the rest.
+2. **Hybrid or full replacement.** Should the 62 uncovered items stay as Annex A Controls beside Document F's controls, or be covered by Enterprise Controls?
+
+   **Decision (2026-12-05):** Full replacement. All 93 Annex A items are covered by 68 Enterprise Controls (26 from Document F, 42 new). The crosswalk's assumption that uncovered items stay as Annex A Controls goes.
+3. **Changing Document F's controls.** Are the 3 extensions of Document F controls (CTL-IR-001, CTL-AU-001, CTL-CM-004) local changes, or fed back to Document F's authors (GERA-006)?
+
+   **Decision (2026-12-05):** Both. The extensions apply locally now and are fed back to Document F's authors, together with three items agreed earlier: CTL-AC-004 ("Joiner, mover and leaver deprovisioning") tests no joiner step, and CTL-PS-001 tests the joiner gate meanwhile; CTL-AC-001 could grant privileged roles only after the role training is recorded (CTL-AT-001 keeps a deadline instead); CTL-CM-003 has no class for emergency changes, which CTL-CM-005 relies on. The list is in [document-f-feedback.md](document-f-feedback.md), which also holds the points the review rounds suggested but the product owner has not agreed.
+4. **New domain groups.** Document F has nine domain groups; may these proposals add four?
+
+   **Decision (2026-12-05):** Yes. Governance and assurance, People, Physical and media, and Secure development are added, 13 groups in all.
+5. **Roles to define.** May the proposals name owner roles that Document F does not have (head of information management, head of end-user computing)?
+
+   **Decision (2026-12-05):** Yes. They stay, marked "(role to define)", as Document F marks its own "Head of AI governance (role to define)".
+6. **Physical controls where a provider runs the site.** Which party holds the physical controls in the cloud columns, and at on-premises sites run by a landlord or colocation provider?
+
+   **Decision (2026-12-05):** In the cloud columns, physical controls are party P (provider), inherited from the provider and evidenced through CTL-SR-001; they are not n/a. On-premises sites run by a landlord or colocation provider are party S (shared), with the provider's evidence through CTL-SR-001.
 
 ## All mapping decisions
 

@@ -2,7 +2,7 @@
 
 Follow-up to #219. The Enterprise Control Library proposal (`/design/enterprise-library/proposal-a.html`, from [Document F, Hybrid Control Matrix](https://www.aspa.se/grc/f-hybrid-control-matrix.html)) leaves 62 ISO/IEC 27001:2022 Annex A items without an Enterprise Control. This document proposes how to cover the **14 uncovered A.7 items**: with a new Enterprise Control, or by extending one of Document F's 26. One Enterprise Control may absorb several Annex A items, and every mapping decision has a rationale.
 
-This is a proposal for review by the product owner, not a change to the app, the database or the design prototype. Like Document F, every parameter, owner role, environment note and mapping marked "to verify" is illustrative. The conventions and the questions that apply to all four themes are in [README.md](README.md).
+This is a proposal for review by the product owner, not a change to the app, the database or the design prototype. Like Document F, every parameter, owner role, environment note and mapping marked "to verify" is illustrative. The conventions and the product-owner decisions that apply to all four themes are in [README.md](README.md).
 
 ## Summary
 
@@ -45,7 +45,7 @@ This is a proposal for review by the product owner, not a change to the app, the
 | ISO 27001 Annex A | A.7.1; A.7.2; A.7.3 |
 | NIST SP 800-53 Rev. 5 | PE-3; PE-2; PE-8 (a) |
 | NIS2 Art. 21(2) point (other articles named) | (i) (access control policies, for physical access); the Art. 21(2) chapeau (an all-hazards approach that protects network and information systems and their physical environment) applies as well |
-| Environments (illustrative) | On-premises and Legacy: C/S. SaaS, Azure and AWS: P, inherited from the provider's data centres and evidenced through CTL-SR-001 (SOC 2 or ISO 27001 reports), subject to README open question 6. Offices and archives of the organization: on-premises column, or the single Organization cell if README open question 1 is accepted. |
+| Environments (illustrative) | On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. SaaS, Azure and AWS: P, inherited from the provider's data centres and evidenced through CTL-SR-001 (SOC 2 or ISO 27001 reports) (README decision 6). Offices and archives of the organization: the single Organization cell (README decision 1). |
 
 Why each Annex A item maps here:
 
@@ -53,7 +53,7 @@ Why each Annex A item maps here:
 - **A.7.2 Physical entry controls.** Entry controls at the perimeter and zone boundaries: the access system, the approved and reviewed access lists and the visitor log are the main evidence.
 - **A.7.3 Securing offices, rooms and facilities.** The same zoning applied inside the perimeter, with entry restricted per zone and no outside sign of what a secure area holds.
 
-**Rationale.** Three items share the site zone plan, the physical access system and the facilities owner, and one test covers them: check that inspection findings were fixed in time, sample badges and keys for approval, check the access-list reviews, and sample the entry and visitor logs. The zone owner is named for each zone in the site zone plan. A finding that cannot be fixed in time is accepted as an exception under CTL-CA-003; otherwise it is a FAIL. This control tests the physical side of A.5.15 (see CTL-AC-005) and physical entry authorization (see CTL-PS-001). Badges and keys of leavers and movers are revoked or rekeyed under CTL-PS-004; this control tests that each was approved and that the access lists are reviewed. Delivery and loading areas are zones of their own in the site zone plan; registering incoming equipment is CTL-CM-002. Home working and other off-premises locations are CTL-PE-004 and CTL-AC-006. Working in secure areas (A.7.6) was first grouped here; Codex review on #225 pointed out that entry control does not test behaviour inside, so it is now CTL-PE-006. Monitoring for unauthorized entry is CTL-PE-002. This control tests that entry records are kept (PE-8 a); their review is tested under CTL-PE-002 (PE-6 b, PE-8 b). The providers' data centres in the cloud columns are not sites the organization occupies; they are party P, evidenced through CTL-SR-001, subject to README open question 6.
+**Rationale.** Three items share the site zone plan, the physical access system and the facilities owner, and one test covers them: check that inspection findings were fixed in time, sample badges and keys for approval, check the access-list reviews, and sample the entry and visitor logs. The zone owner is named for each zone in the site zone plan. A finding that cannot be fixed in time is accepted as an exception under CTL-CA-003; otherwise it is a FAIL. This control tests the physical side of A.5.15 (see CTL-AC-005) and physical entry authorization (see CTL-PS-001). Badges and keys of leavers and movers are revoked or rekeyed under CTL-PS-004; this control tests that each was approved and that the access lists are reviewed. Delivery and loading areas are zones of their own in the site zone plan; registering incoming equipment is CTL-CM-002. Home working and other off-premises locations are CTL-PE-004 and CTL-AC-006. Working in secure areas (A.7.6) was first grouped here; Codex review on #225 pointed out that entry control does not test behaviour inside, so it is now CTL-PE-006. Monitoring for unauthorized entry is CTL-PE-002. This control tests that entry records are kept (PE-8 a); their review is tested under CTL-PE-002 (PE-6 b, PE-8 b). The providers' data centres in the cloud columns are not sites the organization occupies; they are party P, evidenced through CTL-SR-001 (README decision 6).
 
 ### CTL-PE-002
 
@@ -69,7 +69,7 @@ Why each Annex A item maps here:
 | ISO 27001 Annex A | A.7.4 |
 | NIST SP 800-53 Rev. 5 | PE-6; PE-8 (b) |
 | NIS2 Art. 21(2) point (other articles named) | no lettered point (the Art. 21(2) chapeau: an all-hazards approach that protects network and information systems and their physical environment) |
-| Environments (illustrative) | On-premises and Legacy: C/S. Cloud columns: P, inherited via CTL-SR-001 (depends on README open question 6). |
+| Environments (illustrative) | On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Cloud columns: P, inherited via CTL-SR-001 (README decision 6). |
 
 Why each Annex A item maps here:
 
@@ -91,7 +91,7 @@ Why each Annex A item maps here:
 | ISO 27001 Annex A | A.7.5; A.7.11 |
 | NIST SP 800-53 Rev. 5 | PE-13; PE-14; PE-15; PE-11; PE-10; PE-12; PE-23 |
 | NIS2 Art. 21(2) point (other articles named) | no lettered point (the Art. 21(2) chapeau: an all-hazards approach that protects network and information systems and their physical environment) |
-| Environments (illustrative) | On-premises and Legacy: C/S. Cloud columns: P, inherited via CTL-SR-001 (depends on README open question 6). |
+| Environments (illustrative) | On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Cloud columns: P, inherited via CTL-SR-001 (README decision 6). |
 
 Why each Annex A item maps here:
 
@@ -114,7 +114,7 @@ Why each Annex A item maps here:
 | ISO 27001 Annex A | A.7.6 |
 | NIST SP 800-53 Rev. 5 | PE-3 (d) |
 | NIS2 Art. 21(2) point (other articles named) | no lettered point (the Art. 21(2) chapeau: an all-hazards approach that protects network and information systems and their physical environment) |
-| Environments (illustrative) | On-premises and Legacy: C/S. Evidence: each secure-area access grant in the physical access system of CTL-PE-001 with its briefing date, the spot-check reports per secure area, and the deviations recorded under CTL-CA-003. Cloud columns: P, inherited via CTL-SR-001 (subject to README open question 6). |
+| Environments (illustrative) | On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Evidence: each secure-area access grant in the physical access system of CTL-PE-001 with its briefing date, the spot-check reports per secure area, and the deviations recorded under CTL-CA-003. Cloud columns: P, inherited via CTL-SR-001 (README decision 6). |
 
 Why each Annex A item maps here:
 
@@ -136,7 +136,7 @@ Why each Annex A item maps here:
 | ISO 27001 Annex A | A.7.8 |
 | NIST SP 800-53 Rev. 5 | PE-18; PE-5 |
 | NIS2 Art. 21(2) point (other articles named) | no lettered point (the Art. 21(2) chapeau: an all-hazards approach that protects network and information systems and their physical environment) |
-| Environments (illustrative) | On-premises and Legacy: C/S. Cloud columns: P, inherited via CTL-SR-001. (This depends on README open question 6. If the cloud cells become n/a, only the fixed-equipment clause leaves them. The premises clause concerns the organization's own offices and sits in the On-premises column under any hosting model.) |
+| Environments (illustrative) | On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Cloud columns: P, inherited via CTL-SR-001 (README decision 6). The premises clause concerns the organization's own offices and sits in the single Organization cell (README decision 1), as offices do in CTL-PE-001. |
 
 Why each Annex A item maps here:
 
@@ -180,7 +180,7 @@ Why each Annex A item maps here:
 | ISO 27001 Annex A | A.7.12 |
 | NIST SP 800-53 Rev. 5 | PE-4; PE-9 (power cabling) |
 | NIS2 Art. 21(2) point (other articles named) | no lettered point (the Art. 21(2) chapeau: an all-hazards approach that protects network and information systems and their physical environment) |
-| Environments (illustrative) | On-premises and Legacy: C/S. Cloud columns: P, inherited via CTL-SR-001 (depends on README open question 6). |
+| Environments (illustrative) | On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Cloud columns: P, inherited via CTL-SR-001 (README decision 6). |
 
 Why each Annex A item maps here:
 
@@ -202,7 +202,7 @@ Why each Annex A item maps here:
 | ISO 27001 Annex A | A.7.13 |
 | NIST SP 800-53 Rev. 5 | MA-2; MA-4; MA-5 |
 | NIS2 Art. 21(2) point (other articles named) | (e) (maintenance of network and information systems); the Art. 21(2) chapeau (an all-hazards approach that protects network and information systems and their physical environment) applies as well |
-| Environments (illustrative) | On-premises and Legacy: C/S, end-user devices included. Cloud columns: P, inherited via CTL-SR-001 (depends on README open question 6). |
+| Environments (illustrative) | On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. End-user devices included. Cloud columns: P, inherited via CTL-SR-001 (README decision 6). |
 
 Why each Annex A item maps here:
 
@@ -224,13 +224,13 @@ Why each Annex A item maps here:
 | ISO 27001 Annex A | A.7.7 |
 | NIST SP 800-53 Rev. 5 | AC-11; AC-11(1); MP-2; MP-4 (NIST's ISO/IEC 27001:2013 crosswalk maps the predecessor A.11.2.9 to AC-11, MP-2 and MP-4) |
 | NIS2 Art. 21(2) point (other articles named) | (g) (basic cyber hygiene; the training half of (g) is CTL-AT-001) |
-| Environments (illustrative) | Endpoint fleet (on-premises and Legacy columns as Document F places endpoints); the screen lock is enforced by Intune or Group Policy on organization-issued devices and by the Intune compliance policy on enrolled personal devices, and the desk check covers every office; n/a for the cloud columns. Evidence holder for the screen lock: the head of end-user computing (configuration baseline and Intune compliance reports). |
+| Environments (illustrative) | Endpoint fleet (on-premises and Legacy columns as Document F places endpoints); the screen lock is enforced by Intune or Group Policy on organization-issued devices and by the Intune compliance policy on enrolled personal devices, and the desk check covers every office; n/a for the cloud columns. Evidence holder for the screen lock: the head of end-user computing (role to define), with the configuration baseline and Intune compliance reports. |
 
 Why each Annex A item maps here:
 
 - **A.7.7 Clear desk and clear screen.** Clear desk and clear screen: the screen lock is technical and automatable; the clear desk part is a sampled check.
 
-**Rationale.** Mapping it into CTL-CM-001 (configuration baseline) was considered for the screen-lock half, but the clear desk half is not configuration and an Annex A item should map whole. Its prefix follows the primary NIST mapping (AC-11), as the convention requires, while its group is physical. The rules are a topic-specific policy, published and acknowledged under CTL-PM-002. Desks at home cannot be inspected, so personnel working there are trained on the rules under CTL-AT-001, and managers check that the rules are followed under CTL-CA-003. Siting of printers and other output devices is CTL-PE-007; collecting printouts is one of the clear desk rules tested here. Personal devices count only when enrolled in Intune and compliant; app protection alone is not enough (product owner, 2026-12-05, as in CTL-AC-006), so their screen lock is part of the compliance policy. The head of facilities is the only owner; the head of end-user computing holds the screen-lock evidence as evidence holder, not as a second owner (product owner, 2026-12-05). Session time-outs inside applications (NIST AC-12) are not part of this item.
+**Rationale.** Mapping it into CTL-CM-001 (configuration baseline) was considered for the screen-lock half, but the clear desk half is not configuration and an Annex A item should map whole. Its prefix follows the primary NIST mapping (AC-11), as the convention requires, while its group is physical. The rules are a topic-specific policy, published and acknowledged under CTL-PM-002. Desks at home cannot be inspected, so personnel working there are trained on the rules under CTL-AT-001, and managers check that the rules are followed under CTL-CA-003. Siting of printers and other output devices is CTL-PE-007; collecting printouts is one of the clear desk rules tested here. Personal devices count only when enrolled in Intune and compliant; app protection alone is not enough (product owner, 2026-12-05, as in CTL-AC-006), so their screen lock is part of the compliance policy. The head of facilities is the only owner; the head of end-user computing (role to define) holds the screen-lock evidence as evidence holder, not as a second owner (product owner, 2026-12-05). Session time-outs inside applications (NIST AC-12) are not part of this item.
 
 ### CTL-MP-001
 
@@ -246,7 +246,7 @@ Why each Annex A item maps here:
 | ISO 27001 Annex A | A.7.10; A.7.14 |
 | NIST SP 800-53 Rev. 5 | MP-6; MP-6(1); MP-7; MP-4; MP-5; MP-2 |
 | NIS2 Art. 21(2) point (other articles named) | (i) |
-| Environments (illustrative) | On-premises and Legacy: C/S. Endpoint fleet: removable media block and encryption by Intune or Group Policy. Disposal: sanitisation records from IT operations and certificates from the disposal vendor. Cloud columns: P, inherited via CTL-SR-001 (provider media destruction); this depends on README open question 6. In the cloud, the customer-side measure is cryptographic erase by key deletion, whose key handling is CTL-SC-004. |
+| Environments (illustrative) | On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Endpoint fleet: removable media block and encryption by Intune or Group Policy. Disposal: sanitisation records from IT operations and certificates from the disposal vendor. Cloud columns: P, inherited via CTL-SR-001 (provider media destruction) (README decision 6). In the cloud, the customer-side measure is cryptographic erase by key deletion, whose key handling is CTL-SC-004. |
 
 Why each Annex A item maps here:
 
