@@ -21,7 +21,14 @@
   CTLS.forEach((c) => c.annexA.forEach((a) => { (MAPPED_FROM[a.code] = MAPPED_FROM[a.code] || []).push({ id: c.id, verify: a.verify }); }));
   const UNCOVERED = ANNEX.filter((c) => !MAPPED_FROM[c.code]);
   const COVERED = ANNEX.filter((c) => MAPPED_FROM[c.code]);
+  // Domain groups come from the data, in order of first appearance, so a new group needs no change here.
   const DOMAINS = [...new Set(CTLS.map((c) => c.domainGroup))];
+  const DOC_F = CTLS.filter((c) => c.source === 'Document F');
+  const LOCAL = CTLS.filter((c) => c.source !== 'Document F');
+  // scope: ORGANIZATION (one Organization cell), ORGANIZATION_AND_ENVIRONMENT (an Organization cell plus
+  // environment cells), absent (environment cells). A control can have no cells yet (cells is empty).
+  const hasCells = (c) => Object.keys(c.cells || {}).length > 0;
+  const orgCell = (c) => c.scope === 'ORGANIZATION' || c.scope === 'ORGANIZATION_AND_ENVIRONMENT';
 
   const state = { side: 'current', view: 'matrix', sel: null, env: null, q: '', family: 'all', legendOpen: true };
   const VIEWS = ['matrix', 'crosswalk', 'model'];
@@ -59,7 +66,7 @@
       + `<button type="button" data-side="enterprise" aria-pressed="${ent}">Enterprise Control Library</button>`;
     $('banner').className = 'banner' + (ent ? ' ill' : '');
     $('banner').innerHTML = ent
-      ? `<span><b>Design proposal.</b> ${CTLS.length} Enterprise Controls, each implemented per environment, from Document F, the Hybrid Control Matrix. <b>Every Stage, status and mechanism is illustrative</b>, as the document itself labels them. Not the state of any real organization.</span>`
+      ? `<span><b>Design proposal.</b> ${CTLS.length} Enterprise Controls: ${DOC_F.length} from Document F, the Hybrid Control Matrix, with per-environment cells, and ${LOCAL.length} local proposals (docs/proposals/enterprise-control-gaps) that have no per-environment cells yet. <b>Every Stage, status and mechanism is illustrative</b>, as the document itself labels them. Not the state of any real organization.</span>`
       : `<span><b>Today.</b> ${ANNEX.length} base Controls, one per ISO 27001:2022 Annex A item, plus ${CONTROLS.length - ANNEX.length} illustrative Supplementary Controls. Switch to see the alternative in the same layout.</span>`;
     const tabs = ent
       ? [['matrix', 'Matrix', CTLS.length], ['crosswalk', 'Crosswalk to Annex A', null], ['model', 'How this maps to our model', null]]
@@ -101,6 +108,7 @@
         <dl><dt>C</dt><dd>Customer</dd><dt>P</dt><dd>Provider</dd><dt>SI</dt><dd>Shared, independent</dd><dt>SD</dt><dd>Shared, dependent</dd></dl>
         <dl><dt>S</dt><dd>System-specific</dd><dt>C</dt><dd>Common (inherited)</dd><dt>H</dt><dd>Hybrid</dd><dt>*</dt><dd>Compensating approach</dd></dl>
         <dl><dt>2&gt;3</dt><dd>Stage now, then target Stage at M8</dd><dt>--</dt><dd>Empty: no record yet, a work item</dd><dt>n/a</dt><dd>Approved not applicable</dd></dl>
+        <dl><dt>Organization</dt><dd>One organization-wide record instead of six environment cells</dd><dt>No cells yet</dt><dd>Local proposal; environment cells are not defined</dd></dl>
       </div>
       <div class="swatches" style="margin-top:8px" aria-label="Stage scale">${E.stages.map((s) => `<span class="mc s${s.n}" style="display:inline-block;min-height:0;padding:0"><span>${s.n} ${esc(s.name)}</span></span>`).join('')}</div>
     </details>`;
@@ -120,17 +128,23 @@
       html += `<div class="mgrp">${esc(d)} <span class="gc">${list.length}</span></div>`;
       list.forEach((c) => {
         html += `<div class="mrow${state.sel === c.id ? ' active' : ''}"><button type="button" class="mname" data-ctl="${c.id}"><span class="code">${highlight(c.id, q)}</span><b>${highlight(c.name, q)}</b></button>`;
-        ENVS.forEach((e) => {
-          const cell = c.cells[e.key];
-          const o = c.overview[e.key];
-          const cls = cell.state === 'empty' ? 'empty' : cell.state === 'na' ? 'na' : stageClass(cell);
-          html += `<button type="button" class="mc ${cls}${state.sel === c.id && state.env === e.key ? ' sel' : ''}" data-ctl="${c.id}" data-env="${e.key}" title="${esc(c.id + ' in ' + e.label)}"><span>${esc(o)}</span></button>`;
-        });
+        if (hasCells(c)) {
+          ENVS.forEach((e) => {
+            const cell = c.cells[e.key];
+            const o = c.overview[e.key];
+            const cls = cell.state === 'empty' ? 'empty' : cell.state === 'na' ? 'na' : stageClass(cell);
+            html += `<button type="button" class="mc ${cls}${state.sel === c.id && state.env === e.key ? ' sel' : ''}" data-ctl="${c.id}" data-env="${e.key}" title="${esc(c.id + ' in ' + e.label)}"><span>${esc(o)}</span></button>`;
+          });
+        } else if (c.scope === 'ORGANIZATION') {
+          html += `<button type="button" class="mc mspan org${state.sel === c.id ? ' sel' : ''}" data-ctl="${c.id}" title="${esc(c.id + ' is organization-wide: one record, no per-environment cells')}"><span>Organization</span></button>`;
+        } else {
+          html += `<button type="button" class="mc mspan nocells${state.sel === c.id ? ' sel' : ''}" data-ctl="${c.id}" title="${esc(c.id + ': per-environment cells not defined yet')}"><span>${c.scope === 'ORGANIZATION_AND_ENVIRONMENT' ? 'Organization, plus environment cells not defined yet' : 'No environment cells yet'}</span></button>`;
+        }
         html += '</div>';
       });
     });
     return {
-      count: `${rows.length} of ${CTLS.length} Enterprise Controls, six environments`,
+      count: `${rows.length} of ${CTLS.length} Enterprise Controls, six environments or one Organization cell`,
       html: rows.length ? legendHtml() + `<div class="list"><div class="mx">${html}</div></div>` : '<div class="empty">No Enterprise Controls match.</div>',
     };
   }
@@ -144,26 +158,26 @@
     const byCat = new Map();
     ANNEX.forEach((c) => { if (!byCat.has(c.category)) byCat.set(c.category, []); byCat.get(c.category).push(c); });
     const absorbedRows = CTLS.map((c) => `<div class="xrow"><button type="button" class="xlink" data-ctl="${c.id}"><span class="code">${c.id}</span><b>${esc(c.name)}</b></button>`
-      + `<div>${c.annexA.length ? c.annexA.map(annexChip).join('') : '<span class="muted">No Annex A item mapped</span>'}${/none direct/.test(c.iso) ? `<div class="muted">${esc(c.iso)}</div>` : ''}</div></div>`).join('');
+      + `<div>${c.source && c.source !== 'Document F' ? '<span class="chip">Local proposal</span> ' : ''}${c.annexA.length ? c.annexA.map(annexChip).join('') : '<span class="muted">No Annex A item mapped</span>'}${/none direct/.test(c.iso) ? `<div class="muted">${esc(c.iso)}</div>` : ''}</div></div>`).join('');
     const uncoveredHtml = [...byCat.entries()].map(([cat, list]) => {
       const un = list.filter((c) => !MAPPED_FROM[c.code]);
-      return `<div style="display:grid;gap:6px"><h3 style="font-size:0.9rem">${esc(cat)} <span class="muted num">${un.length} of ${list.length} not covered</span></h3>`
-        + `<div class="ulist">${un.map((c) => `<button type="button" class="acell" data-goto-annex="${c.code}"><span class="code">${c.code}</span><span>${esc(c.title)}</span></button>`).join('') || '<span class="muted">All covered</span>'}</div></div>`;
+      return `<div style="display:grid;gap:6px"><h3 style="font-size:0.9rem">${esc(cat)} <span class="muted num">${un.length} of ${list.length} not yet in the library</span></h3>`
+        + `<div class="ulist">${un.map((c) => `<button type="button" class="acell" data-goto-annex="${c.code}"><span class="code">${c.code}</span><span>${esc(c.title)}</span></button>`).join('') || '<span class="muted">All in the library</span>'}</div></div>`;
     }).join('');
     return {
       count: '',
       html: `<div class="stats">
         <div class="stat"><b>${CTLS.length}</b><span>Enterprise Controls</span></div>
         <div class="stat"><b>${COVERED.length}</b><span>of ${ANNEX.length} Annex A items mapped from at least one</span></div>
-        <div class="stat"><b>${UNCOVERED.length}</b><span>Annex A items no Enterprise Control covers</span></div>
-        <div class="stat"><b>${CTLS.length + UNCOVERED.length}</b><span>Controls in a hybrid library, against ${ANNEX.length} base Controls today</span></div>
+        <div class="stat"><b>${UNCOVERED.length}</b><span>Annex A items not yet in the library</span></div>
+        <div class="stat"><b>${CTLS.length}</b><span>Enterprise Controls so far, against ${ANNEX.length} base Controls today</span></div>
       </div>
-      <div class="banner ill"><span><b>Assumption: a hybrid library, not a full replacement.</b> Document F covers technical, per-environment controls. The ${UNCOVERED.length} uncovered Annex A items (policies, people, physical security and much of A.5) would stay as Annex A Controls next to the ${CTLS.length} Enterprise Controls. Document F maps only to ISO 27001 Annex A, NIST SP 800-53 and NIS2; it says nothing about our Supplementary Controls, so those are assumed to stay as they are.</span></div>
+      <div class="banner ill"><span><b>Full replacement.</b> Each Annex A item is covered by exactly one Enterprise Control, and no item stays an Annex A Control. Document F's ${DOC_F.length} controls and the local proposals (${LOCAL.length} so far, A.5 only) are shown together; the ${UNCOVERED.length} Annex A items without a control are not yet in the library, because their proposals have not been added to this prototype. Document F maps only to ISO 27001 Annex A, NIST SP 800-53 and NIS2; it says nothing about our Supplementary Controls, so those are assumed to stay as they are.</span></div>
       <section class="card"><h2>Annex A items each Enterprise Control absorbs</h2>
-        <p class="muted">From the framework mappings in section 4.3 of the document. One Annex A item can map from several Enterprise Controls. Mappings the document marks "to verify" are shaded. Click an item to see it on the Current side.</p>
+        <p class="muted">From the framework mappings in section 4.3 of the document and, for the local proposals, the mapping tables in docs/proposals/enterprise-control-gaps. One Annex A item can map from several Enterprise Controls. Mappings the document marks "to verify" are shaded. Click an item to see it on the Current side.</p>
         ${absorbedRows}</section>
-      <section class="card"><h2>Annex A items no Enterprise Control covers (${UNCOVERED.length})</h2>
-        <p class="muted">Every Annex A item that no row of section 4.3 maps to. Under the assumption above, these stay as base Controls.</p>
+      <section class="card"><h2>Annex A items not yet in the library (${UNCOVERED.length})</h2>
+        <p class="muted">Every Annex A item that no Enterprise Control in the data maps to yet. Under full replacement each will map to an Enterprise Control once its proposal is added.</p>
         ${uncoveredHtml}</section>`,
     };
   }
@@ -186,9 +200,9 @@
       ['Stage 0 to 6, target Stage at M8, assurance level (AAL0 to AAL3), test method, maximum evidence age',
         'Control Assessments record a status. There is no scale for how automated or continuous an implementation is.',
         'No counterpart today. These would be new concepts and new data.'],
-      ['One Control per Annex A item versus 26 Enterprise Controls',
+      ['One Control per Annex A item versus the Enterprise Controls (Document F\'s 26, plus local proposals)',
         'Base Controls are seeded 1:1 from ISO 27001:2022 Annex A (ADR 0005); Supplementary Controls cover Requirements with no base Control.',
-        'The proposal replaces many base Controls with one. Adopting it would need a new glossary term and an ADR superseding part of ADR 0005. Until then "Enterprise Control Library" is only the name of this proposal.'],
+        'The proposal replaces many base Controls with one, and (product owner decision, 2026-12-05) leaves no Annex A item as an Annex A Control. Adopting it would need a new glossary term and an ADR superseding part of ADR 0005. Until then "Enterprise Control Library" is only the name of this proposal.'],
     ];
     return {
       count: '',
@@ -207,7 +221,7 @@
       const from = MAPPED_FROM[c.code];
       extra = `<section><span class="label">In the Enterprise Control Library</span>${from
         ? `<p>Mapped from ${from.map((f) => `<button type="button" class="acell${f.verify ? ' vf' : ''}" data-goto-ctl="${f.id}"><span class="code">${f.id}</span><span>${esc(CTL_BY[f.id].name)}</span>${f.verify ? '<span>(to verify)</span>' : ''}</button>`).join('')}</p>`
-        : '<p class="muted">Not covered by any Enterprise Control. In a hybrid library it would stay as this Annex A Control.</p>'}</section>`;
+        : '<p class="muted">Not yet in the library: no Enterprise Control in this prototype maps this item. Under full replacement it will map to one.</p>'}</section>`;
     }
     return detailHtml(c) + extra;
   }
@@ -265,15 +279,32 @@
     }
     return `<details class="env" data-env="${key}"${open ? ' open' : ''}><summary><span>${esc(env.label)}</span><span class="cd">${esc(code)}</span></summary><div class="envbody">${body}</div></details>`;
   }
+  function perEnvironment(c, openKey) {
+    if (hasCells(c)) {
+      return `<section><span class="label">Per environment</span>
+        <p class="muted">Values come from the document's illustrative baseline. Fields it gives only as stated defaults carry an <span class="ill-tag" style="margin-left:0">illustrative</span> tag.</p>
+        ${orgCell(c) ? '<p class="muted">Also has one organization-wide record (an Organization cell), not yet defined here.</p>' : ''}
+        ${ENVS.map((e) => envCard(c, e.key, e.key === openKey)).join('')}</section>`;
+    }
+    const where = c.scope === 'ORGANIZATION'
+      ? 'Organization-wide: one record and a single Organization cell, with no per-environment cells.'
+      : c.scope === 'ORGANIZATION_AND_ENVIRONMENT'
+        ? 'An Organization cell for the organization-wide part, plus environment cells for the rest. Neither is defined yet.'
+        : 'Per-environment cells are not defined yet.';
+    return `<section><span class="label">Per environment</span>
+      <p><b>${esc(where)}</b></p>
+      ${c.environmentsNote ? `<p class="muted"><b>Environments (illustrative)</b> ${esc(c.environmentsNote)}</p>` : ''}
+      <p class="muted">Local proposal: no Stage, status, mechanism or test is given, and none is invented here.</p></section>`;
+  }
   function enterpriseDetail(c) {
-    const openKey = state.env || ENVS.find((e) => c.cells[e.key].state === 'impl')?.key;
+    const openKey = state.env || ENVS.find((e) => c.cells[e.key] && c.cells[e.key].state === 'impl')?.key;
     const canon = c.canonical ? `<details class="fold"><summary>Canonical example in the document (illustrative)</summary><dl class="maprows" style="margin-top:8px">${Object.entries(c.canonical).filter(([k]) => !/^Statement$|^control_behavior$|^Owner role|^Parameters$/.test(k)).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p class="muted" style="margin-top:8px">${esc(c.canonicalNote)}</p></details>` : '';
     const params = c.parameters || (c.canonical && c.canonical.Parameters);
     return `<div class="detail">
       <div class="detail-head">
         <span class="code">${esc(c.id)}</span>
         <h2>${esc(c.name)}</h2>
-        <div class="detail-meta"><span class="chip">${esc(c.domainGroup)}</span><span class="chip both">${esc(c.behavior)}</span><span class="chip sup">First milestone ${esc(c.firstM)}</span></div>
+        <div class="detail-meta"><span class="chip">${esc(c.domainGroup)}</span><span class="chip both">${esc(c.behavior)}</span>${c.firstM ? `<span class="chip sup">First milestone ${esc(c.firstM)}</span>` : ''}<span class="chip${c.source === 'Document F' ? '' : ' verify'}" title="Where this control comes from">${esc(c.source || 'Document F')}</span>${orgCell(c) ? '<span class="chip">Organization-wide</span>' : ''}</div>
       </div>
       <section><span class="label">Statement</span><p class="statement">${esc(c.statement)}</p>
         ${params ? `<p class="muted"><b>Parameters</b> ${esc(params)} ${ill.replace('Not stored in the document; derived from the defaults it states in section 6', 'Values are illustrative in the document')}</p>` : ''}</section>
@@ -286,9 +317,7 @@
           <dt>NIS2 Art. 21(2)</dt><dd>${verifyMark(c.nis2)}</dd>
         </dl></section>
       ${canon}
-      <section><span class="label">Per environment</span>
-        <p class="muted">Values come from the document's illustrative baseline. Fields it gives only as stated defaults carry an <span class="ill-tag" style="margin-left:0">illustrative</span> tag.</p>
-        ${ENVS.map((e) => envCard(c, e.key, e.key === openKey)).join('')}</section>
+      ${perEnvironment(c, openKey)}
     </div>`;
   }
 

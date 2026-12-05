@@ -149,3 +149,9 @@ details.env > summary { position: relative; }
   .switch { width: 100%; }
   .switch button { flex: 1; padding: 7px 8px; }
 }
+
+/* A control with one Organization cell, or no cells yet, spans the six environment columns. */
+.mc.mspan { grid-column: 2 / -1; }
+.mc.mspan span { white-space: normal; width: 100%; text-align: center; }
+.mc.org span { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); font-family: var(--mono); }
+.mc.nocells span { color: var(--muted); font-style: italic; }
