@@ -598,3 +598,5 @@ Asked after the round; the product owner answered on 2026-12-04.
 ## Later changes
 
 CTL-SI-003 took over paper disposal from CTL-MP-001 by product-owner decision on 2026-12-05 (A.7 open question 1). It now also tests how printed in-scope information is destroyed and the route it takes; its owner and its Annex A items are unchanged. See [2026-12-a7-review-round.md](2026-12-a7-review-round.md).
+
+CTL-SA-001 has one owner, {project_method_owner}, by product-owner decision on 2026-12-05 (A.8 open question 6, one owner per control). The head of enterprise architecture is an evidence holder for the application security requirements. See [2026-12-a8-review-round.md](2026-12-a8-review-round.md).
