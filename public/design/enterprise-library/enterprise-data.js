@@ -9,10 +9,10 @@
    response_automation, overlay) are NOT stored here; the page derives them from the document's rule in section 6 and
    labels them illustrative. Extracted from the published page.
    Each control has a `source`: "Document F" (the 26 above) or "Local proposal (#<issue>)" for controls from
-   docs/proposals/enterprise-control-gaps (A.5 #221, A.6 #222, A.7 #223 so far). Local proposals have no per-environment cells: `cells` and
+   docs/proposals/enterprise-control-gaps (A.5 #221, A.6 #222, A.7 #223 and A.8 #224: A.5 to A.8 are all in, so every Annex A item is covered). Local proposals have no per-environment cells: `cells` and
    `overview` are empty and the page says so. `scope` marks organization-wide controls ("ORGANIZATION", one Organization cell)
    or those with an organization-wide part ("ORGANIZATION_AND_ENVIRONMENT"); absent means per environment.
-   `extension` marks a Document F control extended locally (#222; #518 adds more): { source, text, statementToday,
+   `extension` marks a Document F control extended locally (#222, #224): { source, text, statementToday,
    addedParameters, annexA (the added items), nist (added), nis2 }. Its `statement`, `parameters`, `iso`, `nist` and
    `annexA` already include the extension; the page tags the extension's parts as local.
    `environmentsNote` is the proposal's own Environments text. `firstM` is null where the proposal gives none. */
@@ -1848,18 +1848,22 @@ window.ENTERPRISE = {
   {
    "id": "CTL-CM-004",
    "name": "Approved software and images",
-   "statement": "Only software and machine images from the approved catalog {approved_catalog} run on in-scope systems.",
+   "statement": "Only software and machine images from the approved catalog {approved_catalog} run on in-scope systems; utility programs that can override system or application controls, listed in {privileged_utilities}, are installed or enabled only on the systems named for them there, can be run only by members of {privileged_utility_groups}, and every use of them is recorded as a security-relevant event for CTL-AU-001.",
    "behavior": "PREVENTIVE",
    "owner": "Head of platform engineering",
    "firstM": "M5",
    "domainGroup": "Asset and configuration",
-   "parameters": "approved_catalog = approved software and image register.",
-   "iso": "A.8.19",
-   "nist": "CM-7; CM-11 (to verify)",
-   "nis2": "to verify",
+   "parameters": "approved_catalog = approved software and image register; privileged_utilities = the entries in {approved_catalog} flagged as privileged utilities, built-in tools included, each with the systems or images where it may be present and enabled (for example script hosts in full language mode, registry and disk editors, debuggers and memory tools, sudo and su, remote shells, container exec and debug, database consoles that bypass the application, cloud run-command and serial console features); privileged_utility_groups = named administrator groups or roles per platform, each one a privileged role under CTL-AC-001",
+   "iso": "A.8.19; A.8.18",
+   "nist": "CM-7; CM-11 (to verify); AC-6(9); AC-6(10)",
+   "nis2": "to verify; (i) (access control policies, for who may run privileged utilities)",
    "annexA": [
     {
      "code": "A.8.19",
+     "verify": false
+    },
+    {
+     "code": "A.8.18",
      "verify": false
     }
    ],
@@ -2028,6 +2032,20 @@ window.ENTERPRISE = {
      "stageNow": 0,
      "stageTarget": 2
     }
+   },
+   "extension": {
+    "source": "Local extension (#224)",
+    "text": "Utilities that can override controls are software this control already governs: they are flagged in the same approved catalog, restricted by the execution controls that enforce it (application allow-listing, sudo rules, platform role rules) and checked on the same sample of systems.",
+    "statementToday": "Only software and machine images from the approved catalog {approved_catalog} run on in-scope systems.",
+    "addedParameters": "privileged_utilities = the entries in {approved_catalog} flagged as privileged utilities, built-in tools included, each with the systems or images where it may be present and enabled (for example script hosts in full language mode, registry and disk editors, debuggers and memory tools, sudo and su, remote shells, container exec and debug, database consoles that bypass the application, cloud run-command and serial console features); privileged_utility_groups = named administrator groups or roles per platform, each one a privileged role under CTL-AC-001",
+    "annexA": [
+     "A.8.18"
+    ],
+    "nist": [
+     "AC-6(9)",
+     "AC-6(10)"
+    ],
+    "nis2": "adds (i) (access control policies, for who may run privileged utilities); Document F's own value stays \"to verify\""
    },
    "source": "Document F"
   },
@@ -2406,18 +2424,22 @@ window.ENTERPRISE = {
   {
    "id": "CTL-AU-001",
    "name": "Centralized security logging",
-   "statement": "Security-relevant events of every in-scope system are sent to the central log platform within {log_latency} and retained for {log_retention} with integrity protection.",
+   "statement": "The clock of every in-scope system the organization manages is synchronised to {time_source} and kept within {max_clock_drift} of it, and for services whose clock the provider manages the provider's time source is recorded and events timestamped later than their arrival on the platform are flagged; security-relevant events of every in-scope system are sent to the central log platform within {log_latency}, with timestamps in UTC or carrying their UTC offset, and retained for {log_retention} with integrity protection.",
    "behavior": "DETECTIVE",
    "owner": "Head of security operations",
    "firstM": "M3",
    "domainGroup": "Logging and detection",
-   "parameters": "log_latency = 15 minutes; log_retention = 12 months online.",
-   "iso": "A.8.15",
-   "nist": "AU-2; AU-12; AU-11 (to verify: AU-9)",
+   "parameters": "log_latency = 15 minutes; log_retention = 12 months online; time_source = the approved NTP hierarchy, fed by at least two independent authoritative upstream sources (national time service or GNSS), or the cloud provider's time service; max_clock_drift = 1 second",
+   "iso": "A.8.15; A.8.17",
+   "nist": "AU-2; AU-12; AU-11 (to verify: AU-9); AU-8; SC-45; SC-45(1)",
    "nis2": "to verify",
    "annexA": [
     {
      "code": "A.8.15",
+     "verify": false
+    },
+    {
+     "code": "A.8.17",
      "verify": false
     }
    ],
@@ -2586,6 +2608,21 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
+   },
+   "extension": {
+    "source": "Local extension (#224)",
+    "text": "Clock synchronisation exists so that events from different systems can be correlated, which happens on the central log platform this control already tests. Each managed source's clock status is collected with its events and checked in the same test per environment by the same owner, and correct clocks are what make the existing {log_latency} measurement valid.",
+    "statementToday": "Security-relevant events of every in-scope system are sent to the central log platform within {log_latency} and retained for {log_retention} with integrity protection.",
+    "addedParameters": "time_source = the approved NTP hierarchy, fed by at least two independent authoritative upstream sources (national time service or GNSS), or the cloud provider's time service; max_clock_drift = 1 second",
+    "annexA": [
+     "A.8.17"
+    ],
+    "nist": [
+     "AU-8",
+     "SC-45",
+     "SC-45(1)"
+    ],
+    "nis2": "unchanged (Document F: to verify); A.8.17 adds no point, and (b) is the likely value, fed back to Document F's authors (README decision 3)"
    },
    "source": "Document F"
   },
@@ -5791,6 +5828,267 @@ window.ENTERPRISE = {
    ],
    "source": "Local proposal (#223)",
    "environmentsNote": "On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Endpoint fleet: removable media block and encryption by Intune or Group Policy. Disposal: sanitisation records from IT operations and certificates from the disposal vendor. Cloud columns: P, inherited via CTL-SR-001 (provider media destruction) (README decision 6). In the cloud, the customer-side measure is cryptographic erase by key deletion, whose key handling is CTL-SC-004.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SA-002",
+   "name": "Secure development lifecycle",
+   "statement": "Every in-scope application and system component, including infrastructure as code, platform components, network configuration held as code, and firmware, that is developed in the organization's repositories and pipelines, by its own staff or by an outsourced developer, follows the {secure_development_policy}: its design, when new and for every change that meets CTL-SA-001's {security_relevant_change_criteria}, is reviewed against {architecture_principles} and has a threat model; every change is reviewed by a person other than the author against {secure_coding_standard} (approval enforced on the source platform under CTL-SA-003) and checked by static analysis and dependency scanning in the pipeline; no release goes out with an open finding of severity {blocking_severity} unless a time-limited exception is approved by {release_exception_approver}; and every person who authors or approves changes in the organization's repositories completes secure coding training within {secure_coding_training_deadline} of their first change and at least every {secure_coding_training_interval}.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of software engineering",
+   "firstM": null,
+   "domainGroup": "Secure development",
+   "parameters": "secure_development_policy = the topic-specific policy on secure development: the lifecycle phases and their security checkpoints, the approved tools and their configuration, the release criteria, the {architecture_principles} and the {secure_coding_standard} (lifecycle and acknowledgement tested under CTL-PM-002); architecture_principles = the approved secure architecture and engineering principles, part of {secure_development_policy} (for example defence in depth, least privilege, secure by default, fail secure, and no implicit trust between components); secure_coding_standard = the organization's secure coding standard, based on the OWASP Application Security Verification Standard and the rule set of the static analysis tool, part of {secure_development_policy}; security_relevant_change_criteria = as in CTL-SA-001; blocking_severity = critical and high; release_exception_approver = the System owner, with the CISO for critical findings; each exception is recorded in the change record of CTL-CM-003 and expires no later than CTL-VR-001's remediation_sla for the finding's severity; secure_coding_training_deadline = 30 days (as CTL-AT-001's onboarding_training_deadline); secure_coding_training_interval = 12 months",
+   "iso": "A.8.25; A.8.27; A.8.28",
+   "nist": "SA-15; SA-3; SA-8; SA-17; SA-11; SA-11(1); SA-11(2); SA-11(4); AT-3",
+   "nis2": "(e)",
+   "annexA": [
+    {
+     "code": "A.8.25",
+     "verify": false
+    },
+    {
+     "code": "A.8.27",
+     "verify": false
+    },
+    {
+     "code": "A.8.28",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "Azure workload, AWS and on-premises where code is built; SaaS: P (vendor's lifecycle, via CTL-SR-001); Azure platform: infrastructure as code goes through the same pipeline; Legacy: often n/a (no active development) or COMPENSATING.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SR-003",
+   "name": "Outsourced development oversight",
+   "statement": "Every outsourced development or maintenance of in-scope software has a contract, signed before work starts, that sets {outsourced_dev_contract_terms}; the supplier's compliance with those terms is reviewed at least every {supplier_dev_review_period}, with findings tracked to closure; and every delivery, before it goes into production use, passes acceptance testing against the security requirements approved for it under CTL-SA-001 and {acceptance_security_tests}, with no open finding at the blocking severity of CTL-SA-002.",
+   "behavior": "DETECTIVE",
+   "owner": "Head of procurement and vendor risk",
+   "firstM": null,
+   "domainGroup": "Supplier and provider assurance",
+   "parameters": "outsourced_dev_contract_terms = the security requirements approved under CTL-SA-001; development under the secure development policy of CTL-SA-002, or under the supplier's own lifecycle with the same steps (design review with a threat model for security-relevant changes, review of every change by a person other than the author, static analysis and dependency scanning, and findings at the blocking severity of CTL-SA-002 fixed before delivery), with that evidence delivered with each delivery; security requirements for the supplier's development environment; the organization's right to audit the supplier's development process and controls; ownership of code and intellectual property, and licensing of third-party components; source code escrow where the code stays with the supplier and the System's Availability Impact Level is High or Critical; and the obligations from the CTL-PM-004 register that apply (for example a data processing agreement where the supplier handles personal data); supplier_dev_review_period = 12 months, and before the contract is renewed; acceptance_security_tests = a dependency scan and a malicious code scan of the delivered source or binaries, run by the organization, and the supplier's static analysis report for the same version",
+   "iso": "A.8.30",
+   "nist": "SR-6 (supplier review); SA-4 (contract terms, including acceptance criteria, SA-4 i); SA-4(3) (the supplier demonstrates its development lifecycle); SA-11 (developer testing and its evidence, partial)",
+   "nis2": "(d); (e)",
+   "annexA": [
+    {
+     "code": "A.8.30",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "Per supplier and System rather than per environment.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SA-003",
+   "name": "Source code and pipeline protection",
+   "statement": "Access to the source repositories, build pipelines, development tools and package, dependency and artifact libraries (internal registries) of every in-scope application and system component (including infrastructure as code, platform components, network configuration held as code, and firmware) is granted only through groups approved by each repository's owner, with write access limited to the people and pipeline identities that change that code and read access to {source_read_scope}; tokens, deploy keys, pipeline service connections and installed integrations have a recorded owner and are scoped to the repositories, pipelines and registries they serve; changes to {protected_branches} and to pipeline definitions take effect only after approval by a person other than the author, and the protection can be bypassed only through {protection_bypass_route}; and all of this access is reviewed at least every {repo_access_review_period}, with access no longer needed removed within {repo_access_removal_sla}.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of platform engineering",
+   "firstM": null,
+   "domainGroup": "Secure development",
+   "parameters": "source_read_scope = the owning team and teams the repository owner approves; organization-wide read only for repositories the owner marks as inner source and that belong to a System with a Sensitivity Level of Internal or lower; protected_branches = the default branch and release branches of every repository that builds or deploys to an in-scope environment; protection_bypass_route = a time-limited bypass recorded on the source platform with its reason and reviewed afterwards by a person other than the author within 2 working days (for a production change, also recorded under CTL-CM-003); administrators are not exempt; repo_access_review_period = 90 days; repo_access_removal_sla = 24 hours after a person's engagement ends (as CTL-AC-004's leaver_sla), 14 days after the review that finds access no longer needed (as CTL-AC-003's removal_sla)",
+   "iso": "A.8.4",
+   "nist": "SA-10; CM-5 (incl. CM-5(4), CM-5(6)); AC-3; AC-6 (incl. AC-6(7))",
+   "nis2": "(e); (i)",
+   "annexA": [
+    {
+     "code": "A.8.4",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "Source platform (GitHub or Azure DevOps, cloud-hosted or self-hosted), with results in the Azure platform, Azure workload and AWS columns for the code that builds there; on-premises source servers; SaaS: n/a for the vendor's own code (assured under CTL-SR-001), in scope for tenant configuration kept as code; Legacy: often n/a (no active development) or COMPENSATING (shared source server with restricted file permissions and a manual access review).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-CM-005",
+   "name": "Separation of environments",
+   "statement": "Development, test and production environments of in-scope systems are separated into different subscriptions, accounts or networks, with network traffic from non-production into production denied except the pipeline's authenticated deployment channel; production credentials are not stored in non-production; changes reach production only through the pipeline's promotion step after passing in a test environment, except emergency changes made with time-bound access and recorded and approved under CTL-CM-003; and people in {development_roles} have no standing write or administrative access to production (time-bound access is granted under CTL-AC-001).",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of platform engineering",
+   "firstM": null,
+   "domainGroup": "Secure development",
+   "parameters": "development_roles = developers, testers and contractors on development teams, as roles in the CTL-AC-005 role model",
+   "iso": "A.8.31",
+   "nist": "CM-4(1); CM-5",
+   "nis2": "(e)",
+   "annexA": [
+    {
+     "code": "A.8.31",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "Azure platform (subscription structure), Azure workload (inherited), AWS (separate accounts), on-premises (network zones), Legacy (often COMPENSATING: shared host with separate instances); SaaS: n/a or vendor sandbox tenant.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SA-004",
+   "name": "Test information",
+   "statement": "Test data for in-scope systems is synthetic or masked under CTL-PT-002; data that CTL-PT-002 requires to be masked is used unmasked in testing only under a time-limited exception recorded in {test_data_exception_register} for that copy, and the copy is protected at the level of the live data (access limited to the people the exception names, encryption at rest and access logging as in production) and deleted when that test ends and at the latest when the exception expires; every other copy of production data in a test environment is accessible only to the people the System owner approves for that environment and is replaced with a new copy or deleted at least every {test_copy_max_age}.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of software engineering",
+   "firstM": null,
+   "domainGroup": "Secure development",
+   "parameters": "test_data_exception_register = the test data exception register, where each entry names the system, the test, the data and the copy, gives the reason synthetic or masked data will not do, includes a documented risk assessment (for personal data, a data protection impact assessment where GDPR Art. 35 requires one), names the people with access, is approved by the information owner after consulting the data protection officer where personal data is involved, and expires after at most 3 months; test_copy_max_age = 6 months",
+   "iso": "A.8.33",
+   "nist": "SA-3(2); SI-12(2)",
+   "nis2": "(e)",
+   "annexA": [
+    {
+     "code": "A.8.33",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "Azure workload, AWS and on-premises test environments; SaaS: C where the customer copies production into a vendor sandbox (full-copy sandboxes), otherwise n/a; Azure platform: n/a (the landing zone holds no application test data); Legacy: often COMPENSATING (approved exception).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PT-002",
+   "name": "Data masking",
+   "statement": "Personal data and other information within {masking_scope} is masked under the masking standard {masking_standard}, which takes account of the obligations recorded under CTL-PM-004: production views and exports show real values only to roles approved to see them in the role model under CTL-AC-005; every copy placed outside production, such as in a development, test, analytics, training or support environment, holds masked values, except backups, recovery replicas and restore tests; the mapping tables and token vaults that can reverse pseudonymisation or tokenisation are kept apart from the masked data and open only to those roles; and any view, export or copy that departs from this is covered by an exception recorded in {masking_exception_register} or, for test data, recorded under CTL-SA-004.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of information management (role to define)",
+   "firstM": null,
+   "domainGroup": "Data protection and AI",
+   "parameters": "masking_scope = personal data at any Sensitivity Level, and other information at Sensitive and above (CTL-RA-001); masking_standard = the data masking standard, approved by the CISO after consulting the data protection officer (lifecycle tested under CTL-PM-002): for each data category in scope, the fields to mask and the technique per field type (static or dynamic masking, pseudonymisation, tokenisation, hashing, anonymisation or removal); anonymised datasets are checked for re-identification risk before release; cryptographic keys used for masking are managed under CTL-SC-004; masking_exception_register = the masking exception register, where each entry names the view, export or copy and the fields, has a reason, is approved by the information owner after consulting the data protection officer where personal data is involved, and expires after at most 12 months unless re-approved",
+   "iso": "A.8.11",
+   "nist": "PT-2 (b), partial; SI-19 (incl. SI-19(4)); AC-3",
+   "nis2": "(i) (access control policies); GDPR Art. 25(1) and Art. 32(1)(a) for personal data",
+   "annexA": [
+    {
+     "code": "A.8.11",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "SaaS: field-level masking or permissions and export rights in the vendor's admin settings, copies through the vendor's sandbox masking where offered; Azure platform, Azure workload, AWS and on-premises: dynamic masking in databases and reporting tools for production views, a masking step in the copy pipeline for copies placed outside production; Legacy: often COMPENSATING (views limited to roles allowed real values, synthetic data or an approved exception).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-CP-004",
+   "name": "Capacity management",
+   "statement": "Every in-scope system's resource use (compute, memory, storage, network bandwidth, licences and cloud service quotas) is monitored against thresholds set per system by business criticality, no looser than {capacity_threshold}; each threshold alert is resolved within {capacity_alert_sla} by adding capacity, reducing demand or recording an exception accepted by the system's owner; and a capacity review at least every {capacity_review_period} forecasts demand over {capacity_forecast_horizon}, including the operations staff needed to run the systems and, at on-premises sites, the rack space, power and cooling the IT equipment will need, and records for every projected shortfall an action with an owner and a due date that, allowing for procurement lead time, falls before the shortfall.",
+   "behavior": "DETECTIVE",
+   "owner": "Head of IT operations",
+   "firstM": null,
+   "domainGroup": "Resilience",
+   "parameters": "capacity_threshold = 80% of provisioned capacity, sustained for 1 hour for compute, memory and network bandwidth, and at any time for storage, licences and cloud service quotas; capacity_alert_sla = 5 working days; capacity_review_period = 6 months; capacity_forecast_horizon = 12 months",
+   "iso": "A.8.6",
+   "nist": "CP-2(2); SC-5(2); AU-4, all partial: CP-2(2) for contingency operations, SC-5(2) for flooding, AU-4 for log storage",
+   "nis2": "(c)",
+   "annexA": [
+    {
+     "code": "A.8.6",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "Azure platform and workload (Azure Monitor; subscription and service quotas and autoscaling limits are monitored resources), AWS (CloudWatch and Service Quotas), on-premises (monitoring platform; rack space, power and cooling demand in the capacity review), Legacy (often manual); SaaS: P (vendor platform capacity, via CTL-SR-001), licence and tenant quota capacity C.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-CP-005",
+   "name": "Redundancy of information processing facilities",
+   "statement": "Every in-scope system with an Availability Impact Level of {availability_class} or higher has a redundancy design that lists each single point of failure in its processing, storage and network connections, the services it depends on included, and for each either the redundancy that removes it (zone or region redundancy, a second site, clustering, health-checked load balancing, duplicated network devices and provider links) or an exception accepted by the System's owner; that redundancy is in place as designed; and failover is tested at least every {failover_test_interval}, and in the latest test the service resumed within the recovery time objective of the business services it supports and carried its normal load.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of IT operations",
+   "firstM": null,
+   "domainGroup": "Resilience",
+   "parameters": "availability_class = High (Availability Impact Level, on the Low, Moderate, High, Critical scale; set as the Control's minimum Availability Impact Level); failover_test_interval = 12 months, in production or a production-equivalent environment",
+   "iso": "A.8.14",
+   "nist": "CP-7; SC-36; SI-13(5); CP-8",
+   "nis2": "(c)",
+   "annexA": [
+    {
+     "code": "A.8.14",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "Azure workload and AWS: zone or region redundancy, evidenced by the deployment template and the failover test; Azure platform: hub and connectivity redundancy (redundant gateways, two ExpressRoute or VPN links), evidenced by network engineering and inherited by workloads; on-premises: second site or cluster, duplicated network devices and provider links, network redundancy evidenced by network engineering; SaaS: P, the provider's redundancy evidenced by its assurance record under CTL-SR-001; Legacy: often COMPENSATING (a manual fallback procedure), recorded as an exception accepted by the System's owner.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SC-006",
+   "name": "Network service security",
+   "statement": "Every network service used by in-scope systems, provided or in-house (internet and WAN connectivity, DNS, VPN and firewall services), has a record of its security requirements and service levels, has the security features required by {network_service_baseline} enabled, including authentication and encryption of VPN tunnels and site-to-site links, and has its service levels and the operation of those features monitored, with the results reviewed at least every {network_service_review_period}.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of network engineering",
+   "firstM": null,
+   "domainGroup": "Protection",
+   "parameters": "network_service_baseline = DDoS protection on internet-facing endpoints; VPN tunnels and site-to-site links with certificate- or key-based authentication and IPsec (IKEv2) or WireGuard encryption; DNS resolution only through the organization's resolvers, with DNSSEC validation and query logging; route filtering on internet links; network_service_review_period = 3 months",
+   "iso": "A.8.21",
+   "nist": "SC-7(4) (external telecommunications services; partial, the traffic-flow policy in (b) to (e) is CTL-SC-002); SC-5 (DDoS protection); SC-21 (DNSSEC validation at the resolvers); SA-9 (requirements on and monitoring of provided services); CA-3 (security requirements and service levels recorded for each exchange)",
+   "nis2": "(d); (e); (h)",
+   "annexA": [
+    {
+     "code": "A.8.21",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "Azure platform (hub network services: DDoS protection, Azure Firewall, DNS resolvers, VPN gateway), Azure workload (inherited from the hub, plus DDoS protection on the workload's own public endpoints), AWS (equivalent services per account or transit hub), on-premises (WAN and internet providers, on-premises VPN and DNS); SaaS: P, inherited via CTL-SR-001; Legacy: on-premises network services apply; COMPENSATING where a legacy network device cannot meet the baseline (isolated segment under CTL-SC-002).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-SC-007",
+   "name": "Web filtering",
+   "statement": "Web access from managed devices, on and off the corporate network, to the categories and indicators listed in {web_filter_policy} is blocked, with exceptions approved, recorded with a business reason and expiring within {web_filter_exception_max}; every in-scope server (production and non-production, including build agents) reaches the internet only through egress filtering that applies the block list, with production limited to destinations on an approved allowlist and unexpected outbound connections alerted; and the block list takes in the indicator feeds from the threat intelligence sources of CTL-SI-002, under its approved ingestion rule, at least every {web_filter_update_age}.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of network engineering",
+   "firstM": null,
+   "domainGroup": "Protection",
+   "parameters": "web_filter_policy = the web filtering rules in the acceptable use rules (lifecycle and acknowledgement tested under CTL-PM-002): malicious, phishing and command-and-control domains and addresses, newly registered and uncategorised domains, sites with illegal content, file-sharing and upload sites not approved under the transfer rules of CTL-SC-005, plus categories set by policy; web_filter_exception_max = 90 days; web_filter_update_age = 24 hours",
+   "iso": "A.8.23",
+   "nist": "SC-7; SC-7(8) (partial: endpoint network protection may replace the proxy, and proxy authentication is not required); SC-7(5) (production egress allowlist); SI-4(4)",
+   "nis2": "(g) (basic cyber hygiene; the training half of (g) is CTL-AT-001)",
+   "annexA": [
+    {
+     "code": "A.8.23",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "Endpoint fleet (on-premises and Legacy columns as Document F places endpoints): endpoint network protection on and off the network, and the secure web gateway on the office network. Servers: Azure platform (hub egress firewall, inherited by Azure workload), AWS (egress firewall or proxy per VPC), on-premises and Legacy (perimeter egress firewall with allowlist; legacy endpoints that cannot run endpoint network protection: COMPENSATING, office network behind the gateway only). SaaS: n/a.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-CA-002",
+   "name": "Protection of systems during audit testing",
+   "statement": "Every audit test and other assurance activity that accesses an in-scope operational system (internal and external audits, security tests under CTL-VR-002, auditor queries and assessment tools) runs under a plan agreed with the System's owner before it starts that sets its scope, tools and access and the security requirements for the devices used; uses dedicated, time-limited access that is read-only, or, where the plan records why read-only access is not enough, is run by an administrator of the System on the assessor's behalf, on an isolated copy, or, for a security test, with test accounts named in the plan; runs tests that can affect availability only in {availability_test_window}; is logged on the central log platform under CTL-AU-001; and when it ends has its access removed and its copies of data deleted, or kept as audit evidence with the same protection as the source.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of internal audit",
+   "firstM": null,
+   "domainGroup": "Governance and assurance",
+   "parameters": "availability_test_window = outside business hours, or a change window agreed with the System's owner",
+   "iso": "A.8.34",
+   "nist": "CA-2 (partial: assessment plan approved before the assessment; external audits are outside CA-2's scope); CA-8 (rules of engagement agreed before penetration testing); AC-6 (least privilege for assessor access); AC-2 (partial: assessor accounts approved, time-limited and removed when no longer needed)",
+   "nis2": "(f)",
+   "annexA": [
+    {
+     "code": "A.8.34",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#224)",
+   "environmentsNote": "Per System, whatever the environment; evidenced by test plans, access records and logs. In the cloud columns the plan also follows the provider's published testing rules; assurance on the provider's own systems is CTL-SR-001.",
    "overview": {},
    "cells": {}
   }

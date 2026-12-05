@@ -711,7 +711,7 @@ window.DESIGN_PARTS = [
         label: "A",
         title: "Enterprise matrix",
         href: "/design/enterprise-library/proposal-a.html",
-        summary: "A header switch between today's Annex A Controls and 26 Enterprise Controls in one layout: a domain-grouped matrix over six environments, a detail panel per cell, a crosswalk to Annex A and a note on our model.",
+        summary: "A header switch between today's Annex A Controls and 68 Enterprise Controls (Document F's 26 plus 42 local proposals, covering all 93 Annex A items) in one layout: a domain-grouped matrix over six environments, a detail panel per cell, a crosswalk to Annex A and a note on our model.",
       },
     ],
   },
