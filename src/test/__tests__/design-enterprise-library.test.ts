@@ -64,6 +64,22 @@ describe("Enterprise Control Library matrix", () => {
     expect(cells("CTL-AC-006")[0].textContent).toBe("No environment cells yet");
   });
 
+  it("shows the mixed scope of the A.7 controls with an Organization part, and none for the rest", () => {
+    for (const id of ["CTL-PE-001", "CTL-PE-004", "CTL-PE-007"]) {
+      const c = cells(id);
+      expect(c, id).toHaveLength(1);
+      expect(c[0].textContent).toContain("Organization, plus environment cells not defined yet");
+    }
+    for (const id of ["CTL-PE-002", "CTL-PE-003", "CTL-PE-005", "CTL-PE-006", "CTL-MA-001", "CTL-AC-007", "CTL-MP-001"]) {
+      expect(cells(id)[0].textContent, id).toBe("No environment cells yet");
+    }
+  });
+
+  it("lists the Physical and media group", () => {
+    const groups = [...document.querySelectorAll(".mgrp")].map((g) => g.textContent);
+    expect(groups.some((g) => g!.startsWith("Physical and media"))).toBe(true);
+  });
+
   it("lists the People group", () => {
     const groups = [...document.querySelectorAll(".mgrp")].map((g) => g.textContent);
     expect(groups.some((g) => g!.startsWith("People"))).toBe(true);
@@ -120,7 +136,7 @@ describe("Enterprise Control Library crosswalk", () => {
     click(document.querySelector('[data-view="crosswalk"]')!);
     const main = $("main").textContent!;
     expect(main).toContain("Full replacement");
-    expect(main).toContain("from A.5 Organizational, A.6 People");
+    expect(main).toContain("from A.5 Organizational, A.6 People, A.7 Physical");
     expect(main).toContain("not yet in the library");
     expect(main).not.toMatch(/stay as (base|Annex A) Controls/i);
     expect(main).not.toMatch(/hybrid library/i);
@@ -142,6 +158,22 @@ describe("Enterprise Control Library crosswalk", () => {
     expect(ir.querySelector('[data-goto-annex="A.5.24"]')!.textContent).not.toContain("Local extension");
     // none of the A.6 items is listed as not yet in the library
     expect(document.querySelectorAll('.ulist [data-goto-annex^="A.6."]')).toHaveLength(0);
+  });
+});
+
+describe("Enterprise Control Library crosswalk, A.7", () => {
+  it("maps the A.7 items to their controls", () => {
+    const mapping: Record<string, string> = {
+      "A.7.1": "CTL-PE-001", "A.7.2": "CTL-PE-001", "A.7.3": "CTL-PE-001", "A.7.4": "CTL-PE-002",
+      "A.7.5": "CTL-PE-003", "A.7.6": "CTL-PE-006", "A.7.7": "CTL-AC-007", "A.7.8": "CTL-PE-007",
+      "A.7.9": "CTL-PE-004", "A.7.10": "CTL-MP-001", "A.7.11": "CTL-PE-003", "A.7.12": "CTL-PE-005",
+      "A.7.13": "CTL-MA-001", "A.7.14": "CTL-MP-001",
+    };
+    for (const [code, id] of Object.entries(mapping)) {
+      const xrow = document.querySelector(`.xrow:has(.xlink[data-ctl="${id}"])`)!;
+      expect(xrow.querySelector(`[data-goto-annex="${code}"]`), `${code} in ${id}`).not.toBeNull();
+    }
+    expect(document.querySelectorAll('.ulist [data-goto-annex^="A.7."]')).toHaveLength(0);
   });
 });
 
