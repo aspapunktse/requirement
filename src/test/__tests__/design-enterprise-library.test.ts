@@ -137,7 +137,7 @@ describe("Enterprise Control Library crosswalk", () => {
     const main = $("main").textContent!;
     expect(main).toContain("Full replacement");
     expect(main).toContain("from A.5 Organizational, A.6 People, A.7 Physical");
-    expect(main).toContain("not yet in the library");
+    expect(main).not.toContain("not yet in the library");
     expect(main).not.toMatch(/stay as (base|Annex A) Controls/i);
     expect(main).not.toMatch(/hybrid library/i);
     expect(location.search).toContain("crosswalk");
@@ -177,6 +177,75 @@ describe("Enterprise Control Library crosswalk, A.7", () => {
   });
 });
 
+describe("Enterprise Control Library, A.8 and full coverage", () => {
+  const showView = (view: string) => click(document.querySelector(`[data-view="${view}"]`)!);
+
+  it("maps the A.8 items to their controls", () => {
+    showView("crosswalk");
+    const mapping: Record<string, string> = {
+      "A.8.4": "CTL-SA-003", "A.8.6": "CTL-CP-004", "A.8.10": "CTL-SI-003", "A.8.11": "CTL-PT-002",
+      "A.8.12": "CTL-SC-005", "A.8.14": "CTL-CP-005", "A.8.17": "CTL-AU-001", "A.8.18": "CTL-CM-004",
+      "A.8.21": "CTL-SC-006", "A.8.23": "CTL-SC-007", "A.8.25": "CTL-SA-002", "A.8.26": "CTL-SA-001",
+      "A.8.27": "CTL-SA-002", "A.8.28": "CTL-SA-002", "A.8.30": "CTL-SR-003", "A.8.31": "CTL-CM-005",
+      "A.8.33": "CTL-SA-004", "A.8.34": "CTL-CA-002",
+    };
+    for (const [code, id] of Object.entries(mapping)) {
+      const xrow = document.querySelector(`.xrow:has(.xlink[data-ctl="${id}"])`)!;
+      expect(xrow.querySelector(`[data-goto-annex="${code}"]`), `${code} in ${id}`).not.toBeNull();
+    }
+    for (const id of ["CTL-AU-001", "CTL-CM-004"]) {
+      const xrow = document.querySelector(`.xrow:has(.xlink[data-ctl="${id}"])`)!;
+      const added = id === "CTL-AU-001" ? "A.8.17" : "A.8.18";
+      expect(xrow.querySelector(`[data-goto-annex="${added}"]`)!.textContent).toContain("Local extension");
+    }
+  });
+
+  it("lists no uncovered Annex A item and says the library is complete", () => {
+    showView("crosswalk");
+    expect(document.querySelectorAll(".ulist [data-goto-annex]")).toHaveLength(0);
+    const main = $("main").textContent!;
+    expect(main).toMatch(/All 93 Annex A items are covered by \d+ Enterprise Controls/);
+    expect(main).toContain("Annex A items without an Enterprise Control (0)");
+    expect(main).not.toMatch(/not yet in the library|so far|have not been added/i);
+  });
+
+  it("shows the local extension block for CTL-AU-001 and CTL-CM-004", () => {
+    showView("matrix");
+    const cases: [string, string, string, string][] = [
+      ["CTL-AU-001", "A.8.17", "AU-8", "Clock synchronisation exists so that events"],
+      ["CTL-CM-004", "A.8.18", "AC-6(9)", "Utilities that can override controls"],
+    ];
+    for (const [id, annex, nist, text] of cases) {
+      click(document.querySelector(`.mname[data-ctl="${id}"]`)!);
+      const panel = $("panelBody");
+      expect(panel.textContent, id).toContain("Document F");
+      const ext = panel.querySelector("section.extension")!;
+      expect(ext, id).not.toBeNull();
+      expect(ext.textContent).toContain("Local extension (#224)");
+      expect(ext.textContent).toContain(annex);
+      expect(ext.textContent).toContain(nist);
+      expect(ext.textContent).toContain(text);
+      expect(panel.querySelectorAll("details.env"), id).toHaveLength(6);
+    }
+  });
+
+  it("shows an A.8 control as a local proposal without environment cells", () => {
+    showView("matrix");
+    const c = cells("CTL-SA-002");
+    expect(c).toHaveLength(1);
+    expect(c[0].textContent).toBe("No environment cells yet");
+    click(document.querySelector('.mname[data-ctl="CTL-SA-002"]')!);
+    expect($("panelBody").textContent).toContain("Local proposal (#224)");
+  });
+
+  it("lists 13 domain groups, including Secure development", () => {
+    showView("matrix");
+    const groups = [...document.querySelectorAll(".mgrp")].map((g) => g.textContent!);
+    expect(groups).toHaveLength(13);
+    expect(groups.some((g) => g.startsWith("Secure development"))).toBe(true);
+  });
+});
+
 describe("Enterprise Control Library with the shared app bar", () => {
   it("keeps the route when the app bar changes the acting role in the hash", () => {
     document.body.insertAdjacentHTML("afterbegin", '<header id="appbar"></header>');
@@ -184,6 +253,7 @@ describe("Enterprise Control Library with the shared app bar", () => {
     const Appbar = (window as unknown as { Appbar: { mount: (o: object) => void } }).Appbar;
     Appbar.mount({ current: "controls", proposal: { label: "A", siblings: [] } });
     expect(document.querySelector('.ab-nav [aria-current="page"]')!.textContent).toBe("Controls");
+    click(document.querySelector('[data-view="crosswalk"]')!);
     const route = location.search;
     // what the app bar does on a role switch: it rewrites the hash only, then fires hashchange
     history.replaceState(null, "", location.pathname + location.search + "#role=COMPLIANCE_MANAGER");

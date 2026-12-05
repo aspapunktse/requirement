@@ -172,24 +172,26 @@
       + `<div>${c.source && c.source !== 'Document F' ? '<span class="chip">Local proposal</span> ' : ''}${c.annexA.length ? c.annexA.map((a) => annexChip(a, c)).join('') : '<span class="muted">No Annex A item mapped</span>'}${/none direct/.test(c.iso) ? `<div class="muted">${esc(c.iso)}</div>` : ''}</div></div>`).join('');
     const uncoveredHtml = [...byCat.entries()].map(([cat, list]) => {
       const un = list.filter((c) => !MAPPED_FROM[c.code]);
-      return `<div style="display:grid;gap:6px"><h3 style="font-size:0.9rem">${esc(cat)} <span class="muted num">${un.length} of ${list.length} not yet in the library</span></h3>`
-        + `<div class="ulist">${un.map((c) => `<button type="button" class="acell" data-goto-annex="${c.code}"><span class="code">${c.code}</span><span>${esc(c.title)}</span></button>`).join('') || '<span class="muted">All in the library</span>'}</div></div>`;
+      return `<div style="display:grid;gap:6px"><h3 style="font-size:0.9rem">${esc(cat)} <span class="muted num">${un.length} of ${list.length} without an Enterprise Control</span></h3>`
+        + `<div class="ulist">${un.map((c) => `<button type="button" class="acell" data-goto-annex="${c.code}"><span class="code">${c.code}</span><span>${esc(c.title)}</span></button>`).join('') || '<span class="muted">All have an Enterprise Control</span>'}</div></div>`;
     }).join('');
     return {
       count: '',
       html: `<div class="stats">
         <div class="stat"><b>${CTLS.length}</b><span>Enterprise Controls</span></div>
         <div class="stat"><b>${COVERED.length}</b><span>of ${ANNEX.length} Annex A items mapped from at least one</span></div>
-        <div class="stat"><b>${UNCOVERED.length}</b><span>Annex A items not yet in the library</span></div>
-        <div class="stat"><b>${CTLS.length}</b><span>Enterprise Controls so far, against ${ANNEX.length} base Controls today</span></div>
+        <div class="stat"><b>${UNCOVERED.length}</b><span>Annex A items without an Enterprise Control</span></div>
+        <div class="stat"><b>${CTLS.length}</b><span>Enterprise Controls, against ${ANNEX.length} base Controls today</span></div>
       </div>
-      <div class="banner ill"><span><b>Full replacement.</b> Each Annex A item is covered by exactly one Enterprise Control, and no item stays an Annex A Control. Document F's ${DOC_F.length} controls and the local proposals (${LOCAL.length} so far, from ${LOCAL_THEMES.length ? LOCAL_THEMES.map(esc).join(', ') : 'no Annex A theme'}) are shown together; the ${UNCOVERED.length} Annex A items without a control are not yet in the library, because their proposals have not been added to this prototype. Document F maps only to ISO 27001 Annex A, NIST SP 800-53 and NIS2; it says nothing about our Supplementary Controls, so those are assumed to stay as they are.</span></div>
+      <div class="banner ill"><span><b>Full replacement.</b> ${UNCOVERED.length
+        ? `Each Annex A item is covered by exactly one Enterprise Control, and no item stays an Annex A Control. Document F's ${DOC_F.length} controls and the local proposals (${LOCAL.length}, from ${LOCAL_THEMES.length ? LOCAL_THEMES.map(esc).join(', ') : 'no Annex A theme'}) are shown together; the ${UNCOVERED.length} Annex A items without a control have no proposal in this prototype yet.`
+        : `All ${ANNEX.length} Annex A items are covered by ${CTLS.length} Enterprise Controls, and no item stays an Annex A Control. Document F's ${DOC_F.length} controls and the ${LOCAL.length} local proposals (from ${LOCAL_THEMES.length ? LOCAL_THEMES.map(esc).join(', ') : 'no Annex A theme'}) are shown together.`} Document F maps only to ISO 27001 Annex A, NIST SP 800-53 and NIS2; it says nothing about our Supplementary Controls, so those are assumed to stay as they are. <b>The local proposals' parameters, owner roles and environment notes are illustrative</b>, and they have no per-environment cells yet.</span></div>
       <section class="card"><h2>Annex A items each Enterprise Control absorbs</h2>
         <p class="muted">From the framework mappings in section 4.3 of the document and, for the local proposals, the mapping tables in docs/proposals/enterprise-control-gaps. One Annex A item can map from several Enterprise Controls. Mappings the document marks "to verify" are shaded. Click an item to see it on the Current side.</p>
         ${absorbedRows}</section>
-      <section class="card"><h2>Annex A items not yet in the library (${UNCOVERED.length})</h2>
-        <p class="muted">Every Annex A item that no Enterprise Control in the data maps to yet. Under full replacement each will map to an Enterprise Control once its proposal is added.</p>
-        ${uncoveredHtml}</section>`,
+      <section class="card"><h2>Annex A items without an Enterprise Control (${UNCOVERED.length})</h2>
+        <p class="muted">${UNCOVERED.length ? 'Every Annex A item that no Enterprise Control in the data maps to. Under full replacement each will map to an Enterprise Control once its proposal is added.' : `None: every one of the ${ANNEX.length} Annex A items is mapped from an Enterprise Control.`}</p>
+        ${UNCOVERED.length ? uncoveredHtml : ''}</section>`,
     };
   }
 
@@ -232,7 +234,7 @@
       const from = MAPPED_FROM[c.code];
       extra = `<section><span class="label">In the Enterprise Control Library</span>${from
         ? `<p>Mapped from ${from.map((f) => `<button type="button" class="acell${f.verify ? ' vf' : ''}" data-goto-ctl="${f.id}"><span class="code">${f.id}</span><span>${esc(CTL_BY[f.id].name)}</span>${f.verify ? '<span>(to verify)</span>' : ''}</button>`).join('')}</p>`
-        : '<p class="muted">Not yet in the library: no Enterprise Control in this prototype maps this item. Under full replacement it will map to one.</p>'}</section>`;
+        : '<p class="muted">No Enterprise Control in this prototype maps this item. Under full replacement it will map to one.</p>'}</section>`;
     }
     return detailHtml(c) + extra;
   }
