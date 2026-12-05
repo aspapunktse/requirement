@@ -9,7 +9,7 @@
    response_automation, overlay) are NOT stored here; the page derives them from the document's rule in section 6 and
    labels them illustrative. Extracted from the published page.
    Each control has a `source`: "Document F" (the 26 above) or "Local proposal (#<issue>)" for controls from
-   docs/proposals/enterprise-control-gaps (A.5 #221, A.6 #222 so far). Local proposals have no per-environment cells: `cells` and
+   docs/proposals/enterprise-control-gaps (A.5 #221, A.6 #222, A.7 #223 so far). Local proposals have no per-environment cells: `cells` and
    `overview` are empty and the page says so. `scope` marks organization-wide controls ("ORGANIZATION", one Organization cell)
    or those with an organization-wide part ("ORGANIZATION_AND_ENVIRONMENT"); absent means per environment.
    `extension` marks a Document F control extended locally (#222; #518 adds more): { source, text, statementToday,
@@ -5542,6 +5542,255 @@ window.ENTERPRISE = {
    ],
    "source": "Local proposal (#222)",
    "environmentsNote": "SaaS and the Azure columns (Conditional Access requiring a compliant device), on-premises (VPN with device posture check), AWS (access through IAM Identity Center federated to Entra, so the same Conditional Access applies; people have no IAM users with long-term access keys), Legacy (COMPENSATING: VPN plus the jump server of CTL-AC-001). Evidence: Conditional Access and VPN configuration, and sign-in, VPN and jump server logs showing no successful interactive remote access from an unmanaged or non-compliant device other than the listed exceptions.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PE-001",
+   "name": "Physical perimeter and entry control",
+   "statement": "Every site the organization occupies that houses in-scope systems or information has a site zone plan that sets its perimeter and zones (offices, secure areas, delivery and loading areas); every unsecured opening in the perimeter or a zone boundary, and every outside sign of what a secure area holds, found at the site inspection at least every {perimeter_inspection_interval} is fixed within {perimeter_finding_sla}; entry to each zone is restricted to authorized persons by {entry_mechanism}; badges and keys are issued only on the recorded approval of the zone owner and recorded against the holder; visitors are identified on arrival and escorted beyond reception; entries of personnel and visitors are recorded and the records kept for {entry_log_retention}; and the access list of every zone is reviewed at least every {physical_access_review_period}, with access no longer needed removed.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of facilities",
+   "firstM": null,
+   "domainGroup": "Physical and media",
+   "parameters": "perimeter_inspection_interval = 12 months, and after building work (the same walk-through as the CTL-PE-007 siting inspection); perimeter_finding_sla = 30 days, and an opening into a secure area is closed or guarded the same day; entry_mechanism = personal badge plus PIN for secure areas, personal badge for offices, no shared door codes; entry_log_retention = 12 months; physical_access_review_period = 90 days for secure areas, 12 months for other zones",
+   "iso": "A.7.1; A.7.2; A.7.3",
+   "nist": "PE-3; PE-2; PE-8 (a)",
+   "nis2": "(i) (access control policies, for physical access); the Art. 21(2) chapeau (an all-hazards approach that protects network and information systems and their physical environment) applies as well",
+   "annexA": [
+    {
+     "code": "A.7.1",
+     "verify": false
+    },
+    {
+     "code": "A.7.2",
+     "verify": false
+    },
+    {
+     "code": "A.7.3",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#223)",
+   "scope": "ORGANIZATION_AND_ENVIRONMENT",
+   "environmentsNote": "On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. SaaS, Azure and AWS: P, inherited from the provider's data centres and evidenced through CTL-SR-001 (SOC 2 or ISO 27001 reports) (README decision 6). Offices and archives of the organization: the single Organization cell (README decision 1).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PE-002",
+   "name": "Physical security monitoring",
+   "statement": "Every site that houses in-scope systems or information is monitored continuously for unauthorized entry by {monitoring_mechanism}; the alarms and cameras are tested, and their coverage of the entry points and secure areas defined under CTL-PE-001 and of unoccupied areas checked, at least every {monitoring_test_interval}; every outage or gap in monitoring coverage is recorded and fixed within {monitoring_gap_sla}; access to view recordings or to change or disable the monitoring system is limited to {monitoring_access_roles}; the physical access logs and visitor records of the secure areas, kept under CTL-PE-001, are reviewed at least every {entry_record_review_interval} and after a security incident at the site, with each anomaly followed up; and alarms are responded to within {alarm_response_time}, with every confirmed unauthorized entry reported as a security incident under CTL-IR-001.",
+   "behavior": "DETECTIVE",
+   "owner": "Head of facilities",
+   "firstM": null,
+   "domainGroup": "Physical and media",
+   "parameters": "monitoring_mechanism = intrusion alarm on external doors, accessible windows and unoccupied areas, and CCTV at entry points and secure areas, monitored 24/7 by an alarm receiving centre; monitoring_test_interval = 6 months (alarm walk test and camera coverage check); monitoring_gap_sla = 24 hours; monitoring_access_roles = named facilities security staff and the alarm receiving centre, as user accounts on the alarm and video systems; entry_record_review_interval = 3 months (anomalies include entry at unusual hours, repeated refused badge attempts and visitors without a recorded escort); alarm_response_time = 15 minutes",
+   "iso": "A.7.4",
+   "nist": "PE-6; PE-8 (b)",
+   "nis2": "no lettered point (the Art. 21(2) chapeau: an all-hazards approach that protects network and information systems and their physical environment)",
+   "annexA": [
+    {
+     "code": "A.7.4",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#223)",
+   "environmentsNote": "On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Cloud columns: P, inherited via CTL-SR-001 (README decision 6).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PE-003",
+   "name": "Environmental protection and supporting utilities",
+   "statement": "Sites and rooms that house in-scope systems, equipment or information, wherever they are (equipment rooms, wiring cupboards, offices, archives), have a site risk assessment of physical and environmental threats (at least fire, water, temperature and humidity, and failure of power, cooling and telecommunications, plus location-specific threats such as earthquake, storm or hazardous materials), made before in-scope systems or information are moved in and reviewed at least every {site_risk_review_period} and when the site or its use changes, that records a protection measure for each threat it rates applicable; every recorded measure is in place; and the protection systems and supporting utilities are tested at least every {utility_test_interval}, including the alarm that signals a failure or out-of-range condition to {environmental_alarm_recipient} and, for power and cooling, their capacity for the current load.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of facilities",
+   "firstM": null,
+   "domainGroup": "Physical and media",
+   "parameters": "site_risk_review_period = 12 months; utility_test_interval = 6 months for UPS and generator (load test); 12 months for fire detection and suppression, water leak detection, temperature and humidity alarms, cooling and ventilation, and emergency lighting; the emergency power-off switch and the water shut-off valves are inspected (accessible, guarded, labelled) on the 12-month round; environmental_alarm_recipient = the building management system, monitored 24/7 by the facilities on-call; fire alarms also to the alarm receiving centre",
+   "iso": "A.7.5; A.7.11",
+   "nist": "PE-13; PE-14; PE-15; PE-11; PE-10; PE-12; PE-23",
+   "nis2": "no lettered point (the Art. 21(2) chapeau: an all-hazards approach that protects network and information systems and their physical environment)",
+   "annexA": [
+    {
+     "code": "A.7.5",
+     "verify": false
+    },
+    {
+     "code": "A.7.11",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#223)",
+   "environmentsNote": "On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Cloud columns: P, inherited via CTL-SR-001 (README decision 6).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PE-006",
+   "name": "Working in secure areas",
+   "statement": "The rules for working in secure areas {secure_area_rules} are posted at each secure area defined under CTL-PE-001; each person is briefed on them before their secure-area access is granted under CTL-PE-001, with the briefing date recorded on the grant; compliance at each secure area is spot-checked at least every {secure_area_check_interval}; and each violation is recorded as a deviation under CTL-CA-003.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of facilities",
+   "firstM": null,
+   "domainGroup": "Physical and media",
+   "parameters": "secure_area_rules = the secure-area working procedure: no photography, video or audio recording and no recording devices unless authorized; personal phones and other portable devices only where the area's entry sign permits them; the existence and activities of an area disclosed only on a need-to-know basis; lone working only where permitted; external parties supervised while they work; vacant secure areas locked and checked periodically (lifecycle tested under CTL-PM-002); secure_area_check_interval = 3 months",
+   "iso": "A.7.6",
+   "nist": "PE-3 (d)",
+   "nis2": "no lettered point (the Art. 21(2) chapeau: an all-hazards approach that protects network and information systems and their physical environment)",
+   "annexA": [
+    {
+     "code": "A.7.6",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#223)",
+   "environmentsNote": "On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Evidence: each secure-area access grant in the physical access system of CTL-PE-001 with its briefing date, the spot-check reports per secure area, and the deviations recorded under CTL-CA-003. Cloud columns: P, inherited via CTL-SR-001 (README decision 6).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PE-007",
+   "name": "Equipment siting and protection",
+   "statement": "Fixed in-scope equipment (servers, network and storage equipment), wherever it is located, is installed in a locked rack, cabinet or room, separated from equipment the organization does not manage, away from public areas and visitor routes, and not placed where the site risk assessment under CTL-PE-003 identifies an unmitigated hazard; on the organization's premises, screens, printers and other output devices that handle in-scope information are positioned or secured so that unauthorized persons cannot view or take their output, and the equipment protection rules {equipment_protection_rules} are followed; and each site's siting is inspected at least every {siting_inspection_interval}, with each deviation recorded as a finding.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of facilities",
+   "firstM": null,
+   "domainGroup": "Physical and media",
+   "parameters": "equipment_protection_rules = cable or docking locks for laptops and monitors in open-plan and shared areas; no eating, drinking or smoking in equipment rooms and wiring cupboards; siting_inspection_interval = 12 months, and when equipment is moved or added",
+   "iso": "A.7.8",
+   "nist": "PE-18; PE-5",
+   "nis2": "no lettered point (the Art. 21(2) chapeau: an all-hazards approach that protects network and information systems and their physical environment)",
+   "annexA": [
+    {
+     "code": "A.7.8",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#223)",
+   "scope": "ORGANIZATION_AND_ENVIRONMENT",
+   "environmentsNote": "On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Cloud columns: P, inherited via CTL-SR-001 (README decision 6). The premises clause concerns the organization's own offices and sits in the single Organization cell (README decision 1), as offices do in CTL-PE-001.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PE-004",
+   "name": "Assets off-premises",
+   "statement": "Assets that hold or process in-scope information (devices, paper, specialist equipment) are taken off-premises only as permitted by {offsite_asset_rules}, which set protection by asset type and by the risk of the location and journey; every portable device the organization issues (laptop, tablet, mobile phone) is enrolled in device management, encrypted in full and can be locked and wiped remotely; personal devices reach organizational data only when enrolled in device management and compliant under CTL-AC-006, never through app protection alone, and that data can be wiped from them selectively; and every other asset off-premises, taken off-site or permanently installed there, is recorded with its authorization and current custodian and reconciled at least every {offsite_reconciliation_period}, and any asset not accounted for or found tampered with is reported as a security event under CTL-IR-001.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of IT operations",
+   "firstM": null,
+   "domainGroup": "Physical and media",
+   "parameters": "offsite_asset_rules = the topic-specific policy on assets off-premises (authorization for non-standard assets, never left unattended in transit, locked storage, whether device location tracking is used) (lifecycle and acknowledgement tested under CTL-PM-002); offsite_reconciliation_period = 6 months",
+   "iso": "A.7.9",
+   "nist": "PE-17; PE-16; AC-19; AC-19(5); MP-5; MP-6(8); SC-28(1)",
+   "nis2": "(i)",
+   "annexA": [
+    {
+     "code": "A.7.9",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#223)",
+   "scope": "ORGANIZATION_AND_ENVIRONMENT",
+   "environmentsNote": "Endpoint fleet (on-premises and Legacy columns as Document F places endpoints): issued devices in the asset register compared with the Intune compliance report, and enrolled personal devices in the asset register compared with the same report. Organization-wide: the off-site asset record. n/a for the SaaS, Azure and AWS columns.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PE-005",
+   "name": "Cabling security",
+   "statement": "Power and telecommunications cabling that carries in-scope data or supplies in-scope systems is labelled at both ends and recorded in the cabling documentation, runs in access-controlled areas or in enclosed and secured conduits or ducts (always enclosed in areas shared with other tenants or open to the public), and power and data cabling are separated or shielded as {cabling_standard} requires; patch panels, termination points and cable rooms are locked; spare network jacks in public areas, on visitor routes and in meeting rooms give no access to in-scope networks; and cabling is inspected against the documentation for damage, tampering and unauthorized devices at least every {cabling_inspection_interval}.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of network engineering",
+   "firstM": null,
+   "domainGroup": "Physical and media",
+   "parameters": "cabling_standard = the organization's cabling standard (separation between power and data cabling as in EN 50174-2; armoured conduit or fibre for routes outside access-controlled areas); cabling_inspection_interval = 12 months, and after building work that touches cable routes",
+   "iso": "A.7.12",
+   "nist": "PE-4; PE-9 (power cabling)",
+   "nis2": "no lettered point (the Art. 21(2) chapeau: an all-hazards approach that protects network and information systems and their physical environment)",
+   "annexA": [
+    {
+     "code": "A.7.12",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#223)",
+   "environmentsNote": "On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Cloud columns: P, inherited via CTL-SR-001 (README decision 6).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-MA-001",
+   "name": "Equipment maintenance",
+   "statement": "Equipment of in-scope systems is maintained to {maintenance_schedule} only by personnel and suppliers on the authorized maintenance list; each job, on site or remote, is approved beforehand, with a supplier supervised on site or given remote access only for that job; equipment is checked for tampering and correct function, with the affected security controls, before it returns to operation; every fault and job is recorded with who did what and when; and equipment leaving for repair is first sanitised to the {sanitisation_standard} of CTL-MP-001 or goes to a supplier under a confidentiality agreement of CTL-PS-002.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of IT operations",
+   "firstM": null,
+   "domainGroup": "Physical and media",
+   "parameters": "maintenance_schedule = the supplier-recommended service intervals for each equipment type, recorded in the maintenance plan ({sanitisation_standard} is defined by CTL-MP-001)",
+   "iso": "A.7.13",
+   "nist": "MA-2; MA-4; MA-5",
+   "nis2": "(e) (maintenance of network and information systems); the Art. 21(2) chapeau (an all-hazards approach that protects network and information systems and their physical environment) applies as well",
+   "annexA": [
+    {
+     "code": "A.7.13",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#223)",
+   "environmentsNote": "On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. End-user devices included. Cloud columns: P, inherited via CTL-SR-001 (README decision 6).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-AC-007",
+   "name": "Clear desk and clear screen",
+   "statement": "Organization-issued devices, through the configuration baseline, and enrolled personal devices, through the device compliance policy of CTL-AC-006, lock after at most {screen_lock_timeout} of inactivity, hiding the content until the user signs in again; the clear desk and clear screen rules {clear_desk_rules} apply in offices, at home and at temporary work locations; office desks and shared areas (printers, meeting rooms, whiteboards) are spot-checked against them at least every {clear_desk_check_interval}, with each violation recorded as a finding; and personnel working elsewhere confirm the rules in their awareness training under CTL-AT-001.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of facilities",
+   "firstM": null,
+   "domainGroup": "Physical and media",
+   "parameters": "screen_lock_timeout = 10 minutes, on organization-issued devices and on personal devices enrolled in Intune alike; on personal devices the Intune compliance policy enforces it, and a device without it is non-compliant and refused access under CTL-AC-006; clear_desk_rules = the topic-specific policy on clear desk and clear screen (paper and removable media at Sensitivity Level Internal or above (CTL-RA-001) locked away when not in use and at the end of the day; screen locked when the device is left unattended; printouts collected at once, with pull printing where available; whiteboards and flip charts wiped; notifications hidden when presenting or sharing the screen; nothing left behind when leaving a shared desk, meeting room or temporary work location) (lifecycle and acknowledgement tested under CTL-PM-002); clear_desk_check_interval = 3 months, sampled",
+   "iso": "A.7.7",
+   "nist": "AC-11; AC-11(1); MP-2; MP-4 (NIST's ISO/IEC 27001:2013 crosswalk maps the predecessor A.11.2.9 to AC-11, MP-2 and MP-4)",
+   "nis2": "(g) (basic cyber hygiene; the training half of (g) is CTL-AT-001)",
+   "annexA": [
+    {
+     "code": "A.7.7",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#223)",
+   "environmentsNote": "Endpoint fleet (on-premises and Legacy columns as Document F places endpoints); the screen lock is enforced by Intune or Group Policy on organization-issued devices and by the Intune compliance policy on enrolled personal devices, and the desk check covers every office; n/a for the cloud columns. Evidence holder for the screen lock: the head of end-user computing (role to define), with the configuration baseline and Intune compliance reports.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-MP-001",
+   "name": "Storage media lifecycle and secure disposal",
+   "statement": "Every storage medium holding in-scope information is recorded in the asset inventory of CTL-CM-002 (removable media individually, against a holder; fixed drives through the device or array that holds them); removable storage media are blocked on managed devices except {approved_media}, and removable media holding in-scope information are encrypted; media are stored and removed from site under {media_handling_rules}, and every shipment of media between sites or to an external party uses a channel the transfer rules of CTL-SC-005 allow for its level and is logged from dispatch to receipt; and every storage medium and every device that contains one (including printers, phones and network and storage appliances) is sanitised or destroyed to {sanitisation_standard} before disposal, re-use or return to a lessor or supplier, with the result verified and kept in a {sanitisation_record}.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of IT operations",
+   "firstM": null,
+   "domainGroup": "Physical and media",
+   "parameters": "approved_media = organization-issued hardware-encrypted USB devices registered by device ID, with time-limited exceptions approved by the CISO; media_handling_rules = the topic-specific policy on storage media (lifecycle and acknowledgement tested under CTL-PM-002): locked storage by Sensitivity Level, within the manufacturer's environmental specifications, and removal from site authorized and recorded (the allowed transport channels, such as tracked courier or hand carry by authorized personnel in tamper-evident packaging, are set in CTL-SC-005's transfer rules); sanitisation_standard = NIST SP 800-88 Rev. 2, with media-specific techniques per IEEE 2883: clear before re-use inside the organization at the same or a higher Sensitivity Level; purge (cryptographic erase where IEEE 2883 allows it for the media type) before re-use at a lower level or before the medium leaves organizational control (disposal, lease return, warranty swap, resale); destroy where purge cannot be applied or verified, including damaged media; sanitisation_record = asset or serial number, media type, Sensitivity Level, method and tool, who approved it, who performed it and who verified it, date and outcome; a third party's certificate listing serial numbers counts as the record",
+   "iso": "A.7.10; A.7.14",
+   "nist": "MP-6; MP-6(1); MP-7; MP-4; MP-5; MP-2",
+   "nis2": "(i)",
+   "annexA": [
+    {
+     "code": "A.7.10",
+     "verify": false
+    },
+    {
+     "code": "A.7.14",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#223)",
+   "environmentsNote": "On-premises and Legacy: C/S, with S where a landlord or colocation provider runs the site and its evidence comes through CTL-SR-001. Endpoint fleet: removable media block and encryption by Intune or Group Policy. Disposal: sanitisation records from IT operations and certificates from the disposal vendor. Cloud columns: P, inherited via CTL-SR-001 (provider media destruction) (README decision 6). In the cloud, the customer-side measure is cryptographic erase by key deletion, whose key handling is CTL-SC-004.",
    "overview": {},
    "cells": {}
   }
