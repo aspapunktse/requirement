@@ -355,7 +355,7 @@ For #221 (A.5 organizational), #222 (A.6 people), #224 (A.8 technological) and D
 - CTL-CA-003 (#221): optional note that the CTL-PE-006 spot checks count as compliance checks.
 - CTL-CM-002 (Document F): record a location for fixed equipment, and removable media individually against a holder, alongside keys and badges (as the A.5 round already noted).
 - CTL-SC-007 (#224): NIS2 (g) as cyber hygiene, not training, as applied to CTL-AC-007.
-- Library-wide: one owner role per control, with other parties named as evidence holders (CTL-SA-001 in a5, CTL-AC-007 here, the a8 "procurement with software engineering" control). CTL-AC-007 done under open question 5 (2026-12-05).
+- Library-wide: one owner role per control, with other parties named as evidence holders (CTL-SA-001 in a5, CTL-AC-007 here, the a8 "procurement with software engineering" control). CTL-AC-007 done under open question 5 (2026-12-05); CTL-SA-001 and CTL-SR-003 done under A.8 open question 6 (2026-12-05).
 - Library-wide: record the two lifecycle suffix forms (decision 6) in the README conventions.
 - Library-wide: cite NIST's ISO/IEC 27001 crosswalk with the 2013 predecessor item numbers, as CTL-PM-004 and now CTL-AC-007 do.
 - README open question 6: consider adding the case of on-premises sites run by a landlord or colocation provider (question 2 below). Applied under open question 2 (2026-12-05).
