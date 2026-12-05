@@ -155,3 +155,6 @@ details.env > summary { position: relative; }
 .mc.mspan span { white-space: normal; width: 100%; text-align: center; }
 .mc.org span { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); font-family: var(--mono); }
 .mc.nocells span { color: var(--muted); font-style: italic; }
+
+.extension { border-left: 3px solid var(--gold-ink); padding-left: 12px; }
+.acell .chip.ext { margin-left: 4px; }

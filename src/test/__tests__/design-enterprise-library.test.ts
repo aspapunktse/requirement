@@ -54,6 +54,21 @@ describe("Enterprise Control Library matrix", () => {
     expect(c[0].textContent).toBe("No environment cells yet");
   });
 
+  it("renders the Organization cell for an organization-wide A.6 control", () => {
+    for (const id of ["CTL-PS-001", "CTL-PS-002", "CTL-PS-003", "CTL-AT-001"]) {
+      const c = cells(id);
+      expect(c).toHaveLength(1);
+      expect(c[0].textContent).toBe("Organization");
+    }
+    // CTL-AC-006 is per environment, so it has no Organization cell
+    expect(cells("CTL-AC-006")[0].textContent).toBe("No environment cells yet");
+  });
+
+  it("lists the People group", () => {
+    const groups = [...document.querySelectorAll(".mgrp")].map((g) => g.textContent);
+    expect(groups.some((g) => g!.startsWith("People"))).toBe(true);
+  });
+
   it("lists the domain groups from the data, including Governance and assurance", () => {
     const groups = [...document.querySelectorAll(".mgrp")].map((g) => g.textContent);
     expect(groups.some((g) => g!.startsWith("Governance and assurance"))).toBe(true);
@@ -72,6 +87,25 @@ describe("Enterprise Control Library detail panel", () => {
     expect(location.hash).toBe("#role=ADMIN");
   });
 
+  it("shows the local extension block for CTL-IR-001 and keeps its Document F source", () => {
+    click(document.querySelector('.mname[data-ctl="CTL-IR-001"]')!);
+    const panel = $("panelBody");
+    expect(panel.textContent).toContain("Document F");
+    expect(panel.textContent).toContain("Local extension (#222)");
+    const ext = panel.querySelector("section.extension")!;
+    expect(ext).not.toBeNull();
+    expect(ext.textContent).toContain("A.6.8");
+    expect(ext.textContent).toContain("IR-6");
+    expect(ext.textContent).toContain("Event reporting by personnel is the entry point");
+    expect(panel.textContent).toContain("{reporting_channel} is published to all personnel");
+    expect(panel.querySelectorAll("details.env")).toHaveLength(6);
+  });
+
+  it("shows no extension block for a control without one", () => {
+    click(document.querySelector('.mname[data-ctl="CTL-AC-001"]')!);
+    expect($("panelBody").querySelector("section.extension")).toBeNull();
+  });
+
   it("shows the source chip and six environment cards for a Document F control", () => {
     click(document.querySelector('.mname[data-ctl="CTL-AC-001"]')!);
     const panel = $("panelBody");
@@ -86,12 +120,28 @@ describe("Enterprise Control Library crosswalk", () => {
     click(document.querySelector('[data-view="crosswalk"]')!);
     const main = $("main").textContent!;
     expect(main).toContain("Full replacement");
-    expect(main).toContain("from A.5 Organizational");
+    expect(main).toContain("from A.5 Organizational, A.6 People");
     expect(main).toContain("not yet in the library");
     expect(main).not.toMatch(/stay as (base|Annex A) Controls/i);
     expect(main).not.toMatch(/hybrid library/i);
     expect(location.search).toContain("crosswalk");
     expect(location.hash).toBe("#role=ADMIN");
+  });
+
+  it("maps the A.6 items to their controls and tags the local extension", () => {
+    const mapping: Record<string, string> = {
+      "A.6.1": "CTL-PS-001", "A.6.2": "CTL-PS-001", "A.6.3": "CTL-AT-001", "A.6.4": "CTL-PS-003",
+      "A.6.6": "CTL-PS-002", "A.6.7": "CTL-AC-006", "A.6.8": "CTL-IR-001",
+    };
+    for (const [code, id] of Object.entries(mapping)) {
+      const xrow = document.querySelector(`.xrow:has(.xlink[data-ctl="${id}"])`)!;
+      expect(xrow.querySelector(`[data-goto-annex="${code}"]`), `${code} in ${id}`).not.toBeNull();
+    }
+    const ir = document.querySelector('.xrow:has(.xlink[data-ctl="CTL-IR-001"])')!;
+    expect(ir.querySelector('[data-goto-annex="A.6.8"]')!.textContent).toContain("Local extension");
+    expect(ir.querySelector('[data-goto-annex="A.5.24"]')!.textContent).not.toContain("Local extension");
+    // none of the A.6 items is listed as not yet in the library
+    expect(document.querySelectorAll('.ulist [data-goto-annex^="A.6."]')).toHaveLength(0);
   });
 });
 
