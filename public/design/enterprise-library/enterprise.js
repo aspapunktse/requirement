@@ -313,7 +313,7 @@
       <div class="detail-head">
         <span class="code">${esc(c.id)}</span>
         <h2>${esc(c.name)}</h2>
-        <div class="detail-meta"><span class="chip">${esc(c.domainGroup)}</span><span class="chip both">${esc(c.behavior)}</span>${c.firstM ? `<span class="chip sup">First milestone ${esc(c.firstM)}</span>` : ''}<span class="chip${c.source === 'Document F' ? '' : ' verify'}" title="Where this control comes from">${esc(c.source || 'Document F')}</span>${orgCell(c) ? '<span class="chip">Organization-wide</span>' : ''}</div>
+        <div class="detail-meta"><span class="chip">${esc(c.domainGroup)}</span><span class="chip both">${esc(c.behavior)}</span>${c.firstM ? `<span class="chip sup">First milestone ${esc(c.firstM)}</span>` : ''}<span class="chip${c.source === 'Document F' ? '' : ' verify'}" title="Where this control comes from">${esc(c.source || 'Document F')}</span>${c.scope === 'ORGANIZATION' ? '<span class="chip">Organization-wide</span>' : c.scope === 'ORGANIZATION_AND_ENVIRONMENT' ? '<span class="chip">Organization and environments</span>' : ''}</div>
       </div>
       <section><span class="label">Statement</span><p class="statement">${esc(c.statement)}</p>
         ${params ? `<p class="muted"><b>Parameters</b> ${esc(params)} ${ill.replace('Not stored in the document; derived from the defaults it states in section 6', 'Values are illustrative in the document')}</p>` : ''}</section>
