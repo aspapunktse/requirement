@@ -9,9 +9,12 @@
    response_automation, overlay) are NOT stored here; the page derives them from the document's rule in section 6 and
    labels them illustrative. Extracted from the published page.
    Each control has a `source`: "Document F" (the 26 above) or "Local proposal (#<issue>)" for controls from
-   docs/proposals/enterprise-control-gaps (A.5 so far, #221). Local proposals have no per-environment cells: `cells` and
+   docs/proposals/enterprise-control-gaps (A.5 #221, A.6 #222 so far). Local proposals have no per-environment cells: `cells` and
    `overview` are empty and the page says so. `scope` marks organization-wide controls ("ORGANIZATION", one Organization cell)
    or those with an organization-wide part ("ORGANIZATION_AND_ENVIRONMENT"); absent means per environment.
+   `extension` marks a Document F control extended locally (#222; #518 adds more): { source, text, statementToday,
+   addedParameters, annexA (the added items), nist (added), nis2 }. Its `statement`, `parameters`, `iso`, `nist` and
+   `annexA` already include the extension; the page tags the extension's parts as local.
    `environmentsNote` is the proposal's own Environments text. `firstM` is null where the proposal gives none. */
 window.ENTERPRISE = {
  "environments": [
@@ -4089,14 +4092,14 @@ window.ENTERPRISE = {
   {
    "id": "CTL-IR-001",
    "name": "Incident response handling",
-   "statement": "Security incidents are classified, handled and closed under the approved incident process, and the process is exercised at least every {ir_exercise_interval}.",
+   "statement": "{reporting_channel} is published to all personnel and relevant external parties for reporting observed or suspected security events, including suspected violations of information security policies and security weaknesses; every report is recorded, acknowledged to the reporter within {report_ack_sla} and assessed with a recorded decision whether it is a security incident; security incidents are classified, handled and closed under the approved incident process; and the process is exercised at least every {ir_exercise_interval}.",
    "behavior": "CORRECTIVE",
    "owner": "Head of security operations",
    "firstM": "M4",
    "domainGroup": "Incident management",
-   "parameters": "ir_exercise_interval = 12 months.",
-   "iso": "A.5.24; A.5.25; A.5.26",
-   "nist": "IR-4; IR-8",
+   "parameters": "ir_exercise_interval = 12 months; reporting_channel = the service desk security category, the phishing report button and the 24/7 security on-call number for urgent reports; report_ack_sla = 1 working day, and 1 hour for reports through the on-call number",
+   "iso": "A.5.24; A.5.25; A.5.26; A.6.8",
+   "nist": "IR-4; IR-8; IR-6",
    "nis2": "(b)",
    "annexA": [
     {
@@ -4109,6 +4112,10 @@ window.ENTERPRISE = {
     },
     {
      "code": "A.5.26",
+     "verify": false
+    },
+    {
+     "code": "A.6.8",
      "verify": false
     }
    ],
@@ -4277,6 +4284,19 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
+   },
+   "extension": {
+    "source": "Local extension (#222)",
+    "text": "Event reporting by personnel is the entry point of the incident process this control already tests (A.5.24 to A.5.26). Each report is recorded, acknowledged and assessed as part of that process, so one sample of the period's reports tests A.6.8 and leads into the incident sample.",
+    "statementToday": "Security incidents are classified, handled and closed under the approved incident process, and the process is exercised at least every {ir_exercise_interval}.",
+    "addedParameters": "reporting_channel = the service desk security category, the phishing report button and the 24/7 security on-call number for urgent reports; report_ack_sla = 1 working day, and 1 hour for reports through the on-call number",
+    "annexA": [
+     "A.6.8"
+    ],
+    "nist": [
+     "IR-6 (a, reporting by personnel)"
+    ],
+    "nis2": "unchanged ((b))"
    },
    "source": "Document F"
   },
@@ -5399,6 +5419,129 @@ window.ENTERPRISE = {
    "source": "Local proposal (#221)",
    "scope": "ORGANIZATION",
    "environmentsNote": "Organization-wide; managers drawn from the HR system's reporting lines. Technical compliance of in-scope resources with their configuration baseline is tested by the drift detection of CTL-CM-001 and counts as the check for that baseline.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PS-001",
+   "name": "Personnel screening and terms of employment",
+   "statement": "Every employee and contractor is screened to the level {screening_level} required for their role and signs terms of employment or engagement that state their own and the organization's information security responsibilities and the acceptable use rules, both before their start date and before any account of theirs is enabled; people in roles marked sensitive are screened again at least every {rescreening_interval}; and anyone moving into a role that needs a higher screening level is screened to that level before the move.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of human resources",
+   "firstM": null,
+   "domainGroup": "People",
+   "parameters": "screening_level = set per role by its risk designation: identity, right to work and references for all roles; for roles marked sensitive (privileged access, security roles, finance), also criminal record and credit checks where the law allows; rescreening_interval = 5 years",
+   "iso": "A.6.1; A.6.2",
+   "nist": "PS-3; PS-2; PS-6; PS-7",
+   "nis2": "(i)",
+   "annexA": [
+    {
+     "code": "A.6.1",
+     "verify": false
+    },
+    {
+     "code": "A.6.2",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#222)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide, evidenced by the HR or contractor record of each person (screening result and date, signed terms, start date and role changes; for contractors provided by a supplier, the supplier's screening confirmation is attached to that record), compared with the date each account was enabled in the identity provider.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PS-002",
+   "name": "Confidentiality and non-disclosure agreements",
+   "statement": "The confidentiality and non-disclosure agreement templates for personnel and external parties set out {nda_required_terms} and are reviewed at least every {nda_review_period} and when the classification scheme under CTL-RA-001 changes or a law or regulation recorded under CTL-PM-004 that sets confidentiality requirements is adopted or changed, with each review recording which template versions stay in force; and every person and external party in {nda_scope} holds an agreement on a version in force, signed before they were granted access, or, where a review withdrew the version they signed, re-signed within {nda_resign_period} of that review.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of legal and compliance",
+   "firstM": null,
+   "domainGroup": "People",
+   "parameters": "nda_required_terms = the information to be protected; permitted use; duration, including the obligations that continue after the agreement or employment ends; return or destruction of information at the end; ownership of information and intellectual property; notification of unauthorised disclosure; the right to audit compliance; the actions on breach; nda_review_period = 24 months; nda_scope = all employees and contractors, and every consultant, supplier and other external party with access to in-scope information above Public on the Sensitivity Level scale; an external party that is an organization signs for itself and binds the personnel it gives access; nda_resign_period = 90 days for personnel; the next contract renewal, and at most 12 months, for external parties",
+   "iso": "A.6.6",
+   "nist": "PS-6; PS-6(3)",
+   "nis2": "(i)",
+   "annexA": [
+    {
+     "code": "A.6.6",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#222)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide, evidenced by the HR system and the contract register.",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-PS-003",
+   "name": "Disciplinary process",
+   "statement": "A formal, graduated disciplinary process for violations of the policies in the CTL-PM-002 policy framework is itself a policy in that framework and acts only on a confirmed violation, with a response that weighs the violation's nature, gravity and consequences, intent, whether it is repeated and whether the person was trained, within the legal and contractual requirements that apply; {sanction_notification_recipients} are told within {sanction_notification_period} when the process is started against a person; and every violation by an employee or contractor that is confirmed in an incident case under CTL-IR-001, a deviation under CTL-CA-003, a nonconformity under CTL-CA-001 or an HR case has a recorded disciplinary decision within {disciplinary_decision_sla} of being confirmed.",
+   "behavior": "CORRECTIVE",
+   "owner": "Head of human resources",
+   "firstM": null,
+   "domainGroup": "People",
+   "parameters": "sanction_notification_recipients = the CISO and the head of identity and access management; sanction_notification_period = 1 working day; disciplinary_decision_sla = 30 days",
+   "iso": "A.6.4",
+   "nist": "PS-8",
+   "nis2": "(i)",
+   "annexA": [
+    {
+     "code": "A.6.4",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#222)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide (HR case records, checked against the incident cases of CTL-IR-001, the deviations of CTL-CA-003 and the nonconformities of CTL-CA-001).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-AT-001",
+   "name": "Security awareness and training",
+   "statement": "All personnel, including members of the management body, and relevant external parties (contractors, temporary staff) complete security awareness training within {onboarding_training_deadline} of joining, and the training for their role within {onboarding_training_deadline} of joining or taking up the role, and repeat both at least every {training_interval} (role training, for example: the management body on identifying cybersecurity risks and assessing risk-management practices, reception and facilities staff on visitors and physical information, administrators on their privileged duties, holders of security roles under CTL-PM-003 on those roles); the content is reviewed at least every {training_interval} against the current policies and the training actions raised under CTL-IR-003; and anyone who misses a deadline is followed up with the person and their manager when it passes, and no one is overdue by more than {max_overdue_period}.",
+   "behavior": "PREVENTIVE",
+   "owner": "Chief information security officer",
+   "firstM": null,
+   "domainGroup": "People",
+   "parameters": "onboarding_training_deadline = 30 days; training_interval = 12 months; max_overdue_period = 30 days",
+   "iso": "A.6.3",
+   "nist": "AT-2; AT-3; AT-4",
+   "nis2": "(g); Art. 20(2) (management body training) applies as well",
+   "annexA": [
+    {
+     "code": "A.6.3",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#222)",
+   "scope": "ORGANIZATION",
+   "environmentsNote": "Organization-wide (learning platform).",
+   "overview": {},
+   "cells": {}
+  },
+  {
+   "id": "CTL-AC-006",
+   "name": "Remote working and remote access",
+   "statement": "Interactive remote access to in-scope systems, as permitted by the remote working rules {remote_working_rules}, is allowed only through {remote_access_methods} and only from managed devices that meet {device_compliance_policy}; access by any other path or device is blocked.",
+   "behavior": "PREVENTIVE",
+   "owner": "Head of end-user computing (role to define)",
+   "firstM": null,
+   "domainGroup": "Identity and access",
+   "parameters": "remote_working_rules = the topic-specific policy on remote working (who may work remotely and from where, screen privacy, home network, printing and paper) (lifecycle and acknowledgement tested under CTL-PM-002); remote_access_methods = Entra ID sign-in with Conditional Access for SaaS and Azure, the corporate VPN with device posture check for on-premises and the jump server of CTL-AC-001 for Legacy; no other inbound remote access path; device_compliance_policy = organization devices, including those issued to external parties, enrolled in Intune and compliant (encryption, supported OS version, EDR active); personal devices only when enrolled in Intune and compliant, never through the VPN or the jump server, and never with app protection alone; enforced by Conditional Access and the VPN posture check; exceptions: the break-glass accounts of CTL-CP-003, monitored as for CTL-AC-001 and CTL-IA-001, each use reviewed under CTL-CP-003",
+   "iso": "A.6.7",
+   "nist": "AC-17; AC-19; AC-20; PE-17",
+   "nis2": "(i)",
+   "annexA": [
+    {
+     "code": "A.6.7",
+     "verify": false
+    }
+   ],
+   "source": "Local proposal (#222)",
+   "environmentsNote": "SaaS and the Azure columns (Conditional Access requiring a compliant device), on-premises (VPN with device posture check), AWS (access through IAM Identity Center federated to Entra, so the same Conditional Access applies; people have no IAM users with long-term access keys), Legacy (COMPENSATING: VPN plus the jump server of CTL-AC-001). Evidence: Conditional Access and VPN configuration, and sign-in, VPN and jump server logs showing no successful interactive remote access from an unmanaged or non-compliant device other than the listed exceptions.",
    "overview": {},
    "cells": {}
   }

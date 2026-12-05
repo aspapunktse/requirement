@@ -159,15 +159,17 @@
   }
 
   // ---- crosswalk view ----
-  function annexChip(a) {
+  // An Annex A item added to a Document F control by a local extension is tagged, so readers see which parts are local.
+  const isExt = (c, code) => !!(c && c.extension && c.extension.annexA.includes(code));
+  function annexChip(a, c) {
     const t = ANNEX_BY[a.code];
-    return `<button type="button" class="acell${a.verify ? ' vf' : ''}" data-goto-annex="${a.code}"><span class="code">${a.code}</span><span>${esc(t ? t.title : '')}</span>${a.verify ? '<span>(to verify)</span>' : ''}</button>`;
+    return `<button type="button" class="acell${a.verify ? ' vf' : ''}" data-goto-annex="${a.code}"><span class="code">${a.code}</span><span>${esc(t ? t.title : '')}</span>${a.verify ? '<span>(to verify)</span>' : ''}${isExt(c, a.code) ? '<span class="chip verify ext">Local extension</span>' : ''}</button>`;
   }
   function renderCrosswalk() {
     const byCat = new Map();
     ANNEX.forEach((c) => { if (!byCat.has(c.category)) byCat.set(c.category, []); byCat.get(c.category).push(c); });
     const absorbedRows = CTLS.map((c) => `<div class="xrow"><button type="button" class="xlink" data-ctl="${c.id}"><span class="code">${c.id}</span><b>${esc(c.name)}</b></button>`
-      + `<div>${c.source && c.source !== 'Document F' ? '<span class="chip">Local proposal</span> ' : ''}${c.annexA.length ? c.annexA.map(annexChip).join('') : '<span class="muted">No Annex A item mapped</span>'}${/none direct/.test(c.iso) ? `<div class="muted">${esc(c.iso)}</div>` : ''}</div></div>`).join('');
+      + `<div>${c.source && c.source !== 'Document F' ? '<span class="chip">Local proposal</span> ' : ''}${c.annexA.length ? c.annexA.map((a) => annexChip(a, c)).join('') : '<span class="muted">No Annex A item mapped</span>'}${/none direct/.test(c.iso) ? `<div class="muted">${esc(c.iso)}</div>` : ''}</div></div>`).join('');
     const uncoveredHtml = [...byCat.entries()].map(([cat, list]) => {
       const un = list.filter((c) => !MAPPED_FROM[c.code]);
       return `<div style="display:grid;gap:6px"><h3 style="font-size:0.9rem">${esc(cat)} <span class="muted num">${un.length} of ${list.length} not yet in the library</span></h3>`
@@ -305,6 +307,19 @@
       ${c.environmentsNote ? `<p class="muted"><b>Environments (illustrative)</b> ${esc(c.environmentsNote)}</p>` : ''}
       <p class="muted">Local proposal: no Stage, status, mechanism or test is given, and none is invented here.</p></section>`;
   }
+  // A local extension of a Document F control (extension: source, text, statementToday, addedParameters, annexA, nist, nis2).
+  function extensionBlock(c) {
+    const x = c.extension;
+    if (!x) return '';
+    return `<section class="extension"><span class="label">${esc(x.source)}</span>
+      <p class="muted">This is a Document F control. The statement above and the items below were extended locally; they are not in Document F (the extension is also proposed to its authors).</p>
+      <dl class="maprows"><dt>Added Annex A</dt><dd>${x.annexA.map((code) => annexChip({ code, verify: false }, c)).join('')}</dd>
+        ${x.nist && x.nist.length ? `<dt>Added NIST</dt><dd>${esc(x.nist.join('; '))}</dd>` : ''}
+        <dt>NIS2 Art. 21(2)</dt><dd>${esc(x.nis2 || 'unchanged')}</dd>
+        ${x.addedParameters ? `<dt>Added parameters</dt><dd>${esc(x.addedParameters)}</dd>` : ''}
+        ${x.statementToday ? `<dt>Statement in Document F</dt><dd>${esc(x.statementToday)}</dd>` : ''}</dl>
+      <p>${esc(x.text)}</p></section>`;
+  }
   function enterpriseDetail(c) {
     const openKey = state.env || ENVS.find((e) => c.cells[e.key] && c.cells[e.key].state === 'impl')?.key;
     const canon = c.canonical ? `<details class="fold"><summary>Canonical example in the document (illustrative)</summary><dl class="maprows" style="margin-top:8px">${Object.entries(c.canonical).filter(([k]) => !/^Statement$|^control_behavior$|^Owner role|^Parameters$/.test(k)).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p class="muted" style="margin-top:8px">${esc(c.canonicalNote)}</p></details>` : '';
@@ -313,7 +328,7 @@
       <div class="detail-head">
         <span class="code">${esc(c.id)}</span>
         <h2>${esc(c.name)}</h2>
-        <div class="detail-meta"><span class="chip">${esc(c.domainGroup)}</span><span class="chip both">${esc(c.behavior)}</span>${c.firstM ? `<span class="chip sup">First milestone ${esc(c.firstM)}</span>` : ''}<span class="chip${c.source === 'Document F' ? '' : ' verify'}" title="Where this control comes from">${esc(c.source || 'Document F')}</span>${c.scope === 'ORGANIZATION' ? '<span class="chip">Organization-wide</span>' : c.scope === 'ORGANIZATION_AND_ENVIRONMENT' ? '<span class="chip">Organization and environments</span>' : ''}</div>
+        <div class="detail-meta"><span class="chip">${esc(c.domainGroup)}</span><span class="chip both">${esc(c.behavior)}</span>${c.firstM ? `<span class="chip sup">First milestone ${esc(c.firstM)}</span>` : ''}<span class="chip${c.source === 'Document F' ? '' : ' verify'}" title="Where this control comes from">${esc(c.source || 'Document F')}</span>${c.scope === 'ORGANIZATION' ? '<span class="chip">Organization-wide</span>' : c.scope === 'ORGANIZATION_AND_ENVIRONMENT' ? '<span class="chip">Organization and environments</span>' : ''}${c.extension ? `<span class="chip verify" title="This Document F control is extended locally">${esc(c.extension.source)}</span>` : ''}</div>
       </div>
       <section><span class="label">Statement</span><p class="statement">${esc(c.statement)}</p>
         ${params ? `<p class="muted"><b>Parameters</b> ${esc(params)} ${ill.replace('Not stored in the document; derived from the defaults it states in section 6', 'Values are illustrative in the document')}</p>` : ''}</section>
@@ -321,10 +336,11 @@
         <dl><dt>Owner role</dt><dd>${esc(c.owner)}</dd><dt>Control behaviour</dt><dd>${esc(c.behavior)}</dd></dl></section>
       <section><span class="label">Framework mappings</span>
         <dl class="maprows">
-          <dt>ISO 27001 Annex A</dt><dd>${c.annexA.length ? c.annexA.map((a) => `<button type="button" class="acell${a.verify ? ' vf' : ''}" data-goto-annex="${a.code}"><span class="code">${a.code}</span><span>${esc(ANNEX_BY[a.code] ? ANNEX_BY[a.code].title : '')}</span>${a.verify ? '<span>(to verify)</span>' : ''}</button>`).join('') : ''}${/none direct/.test(c.iso) ? esc(c.iso) : ''}</dd>
+          <dt>ISO 27001 Annex A</dt><dd>${c.annexA.length ? c.annexA.map((a) => annexChip(a, c)).join('') : ''}${/none direct/.test(c.iso) ? esc(c.iso) : ''}</dd>
           <dt>NIST SP 800-53</dt><dd>${verifyMark(c.nist)}</dd>
           <dt>NIS2 Art. 21(2)</dt><dd>${verifyMark(c.nis2)}</dd>
         </dl></section>
+      ${extensionBlock(c)}
       ${canon}
       ${perEnvironment(c, openKey)}
     </div>`;
