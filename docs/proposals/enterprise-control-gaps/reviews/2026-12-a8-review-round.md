@@ -489,3 +489,7 @@ Asked after the round; the product owner answered all eight on 2026-12-05.
    - Question 5 (owner roles not in Document F): CTL-PT-002 (question 5 above).
    - Question 6 (party P in the cloud columns): the SaaS P cells of CTL-SA-002, CTL-CP-004, CTL-CP-005 and CTL-SC-006.
    - Question 1: no A.8 control was found to depend on it.
+
+## Later changes
+
+README open questions 1, 3, 4, 5 and 6, which decision 7 and answer 8 above left open, were decided by the product owner on 2026-12-05. See [README.md](../README.md#product-owner-decisions). The CTL-AU-001 and CTL-CM-004 extensions apply locally and are fed back to Document F's authors with the CTL-CM-003 emergency class and this round's other Document F follow-ups ([document-f-feedback.md](../document-f-feedback.md)); "Secure development" is accepted as a domain group; CTL-PT-002's owner keeps "(role to define)"; the SaaS P cells stand.
