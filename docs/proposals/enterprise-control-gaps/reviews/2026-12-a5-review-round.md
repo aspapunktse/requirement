@@ -594,3 +594,7 @@ Asked after the round; the product owner answered on 2026-12-04.
 4. CTL-SA-001 needs an owner role that Document F lacks (head of the project management office). **Answer:** make the role an organization-defined value. Applied: the owner is now `{project_method_owner}`, with the head of the project management office as the illustrative value, and the role is no longer listed under the README's "Roles to define".
 5. Cite Commission Implementing Regulation (EU) 2024/2690 across the whole library, or nowhere? **Answer:** don't cite it; NIS2 mappings stay at Art. 21(2) only. Recorded as a convention in the README.
 6. Confirm the README convention that the primary NIST mapping is listed first and sets the ID family. **Answer:** yes, for now.
+
+## Later changes
+
+CTL-SI-003 took over paper disposal from CTL-MP-001 by product-owner decision on 2026-12-05 (A.7 open question 1). It now also tests how printed in-scope information is destroyed and the route it takes; its owner and its Annex A items are unchanged. See [2026-12-a7-review-round.md](2026-12-a7-review-round.md).
