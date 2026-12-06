@@ -186,3 +186,42 @@ All 68 Controls, in inventory order (Document F first, then the A.5, A.6, A.7 an
 | CTL-CA-002 Protection of systems during audit testing | No match | |
 
 Rows: 68. Matched to at least one Requirement: 27 Controls. No match: 41 Controls. The Supplementary Control `CMMC-SUP-01` from the import file is outside the 68 and maps to AC.L1-b.1.iv (Full).
+
+## 5. Obligations beyond technical coverage
+
+None of these is an assessment objective, so no Control mapping can satisfy them. Each needs its own evidence. Two come from the guides pinned above. Items marked "outside the pinned sources" come from the underlying regulation and must be confirmed against it (32 CFR 170) before they are relied on.
+
+### 5.1 Annual Level 1 self-assessment (32 CFR 170.15)
+
+- **Obligation.** The organization assesses its own FCI systems against all 15 requirements, once a year ("the annual self-assessment", AG p. 6 (2)). It may do this itself or with a third party's help; help does not turn it into a certification (AG p. 6 (2)). A finding of MET or N/A is needed on every requirement (AG p. 12 (8)).
+- **Evidence needed.**
+  - The self-assessment report, with a finding (MET, NOT MET or N/A) for each of the 15 requirements recorded at assessment-objective level, and for each N/A the reason (AG p. 6, 12 (2, 8)).
+  - The evidence behind each MET, in final approved form; drafts, working papers and unapproved policies are not accepted (AG p. 11-12 (7-8)).
+  - The date of the assessment, who performed it, and any third party that assisted.
+  - The CMMC Assessment Scope used: which assets process, store or transmit FCI, covering people, technology, facilities and external service providers. The guide asks for no scope documentation at Level 1 (SG p. 4 (2)); keeping one is what lets the verdicts above be repeated.
+  - A system security plan is recommended, not required (AG p. 16, note 4). It is the place to record enduring exceptions and mitigations, which are assessed MET when described there (AG p. 12 (8)).
+- **Re-assessment trigger.** A new assessment is needed after significant architectural or boundary change, for example network expansion or a merger. Operational change inside the boundary that follows the existing plan is covered by the annual affirmation (SG p. 6 (4)).
+
+### 5.2 Submission of results in SPRS and the annual affirmation
+
+- **Obligation.** The primary result of the self-assessment is the entry of the Level 1 results in the Supplier Performance Risk System (SPRS) together with the self-assessment report (AG p. 6 (2)). Continuing compliance is affirmed every year (SG p. 6 (4) names "the annual affirmations to the continuing compliance with requirements"). The CMMC Status "Final Level 1 (Self)" depends on the self-assessment being scored and scoped under 32 CFR 170.24 and 170.19 (AG p. 7 (3)).
+- **Evidence needed.**
+  - SPRS submission record: date, the entity (CAGE code) and the scope covered, and the status result.
+  - Affirmation record for each year: who affirmed, their title, the date, and the wording affirmed.
+  - For a re-assessment: the changed scope and the date of the new submission.
+  - Outside the pinned sources (32 CFR 170.22): the guides do not say who may affirm. The rule, as the author understands it, is that a senior official of the organization responsible for its compliance affirms the first time and then every year. Confirm the affirming official's required level and wording against the rule before the first affirmation is recorded.
+- **Where the Enterprise Controls stand.** No Control tests this. CTL-PM-004 can hold the obligation in its register with a responsible person and a due date but does not check that the affirmation happened. See decision 9.
+
+### 5.3 Flow-down to subcontractors (FAR 52.204-21(c))
+
+- **Obligation.** The clause, including its flow-down paragraph, goes into subcontracts where the subcontractor may have FCI in or passing through its systems (FAR 52.204-21(c); acquisition.gov, Nov 2021 text; paragraph (c) is not repeated in the guides).
+- **Evidence needed.** List of subcontractors that may hold FCI; the subcontract clauses that include FAR 52.204-21; for each such subcontractor, how the organization knows the 15 requirements are applied (the subcontractor's own Level 1 status, or an attestation). CTL-SR-001 keeps an assurance record per in-scope provider and is the natural home for the last item.
+
+### 5.4 Scope definition and External Service Providers
+
+- **Obligation.** Before assessing, state which assets are in scope (SG p. 2 (2)). External Service Providers (cloud, managed service, security providers) may satisfy requirements, if evidence shows they implement the objectives (AG p. 12-13 (8-9)).
+- **Evidence needed.** Asset list by type for the FCI boundary, including paper FCI and any Specialized Assets treated as out of the assessment (with the reason); a list of ESPs and, for each requirement they carry, their evidence (a service description, a shared-responsibility record or an assurance report). In the app this is a Compliance Boundary and Control Inheritance from a Provider (CONTEXT.md); CTL-SR-002 records the responsibility split for cloud services.
+
+### 5.5 Contract-specific obligations (outside the pinned sources)
+
+- The contract states whether Level 1 Final (Self) status is a condition of award, and may add other clauses (for example reporting rules). The pinned guides do not cover this. Record each contract that carries FCI, its CMMC level condition and any extra clause in the obligations register of CTL-PM-004, with the contract owner.
