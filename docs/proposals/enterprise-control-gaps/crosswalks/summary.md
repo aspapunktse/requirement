@@ -466,3 +466,233 @@ Every proposal of the two CMMC crosswalks is merged above. The table lists the C
 | `CTL-CM-002` | DEF STAN | PR-31 | Asset and component inventory (1300, 1301, 2415, 2423, 3204) |
 | `CTL-CP-005`, `CTL-CP-004` | DEF STAN | PR-35 | Resilient design: remove the availability cutoff for the redundancy assessment (4202) |
 | none | DEF STAN | PR-33 | No change proposed for UK GDPR compliance (2314); decision 8 |
+
+## 4. Combined open product-owner decisions
+
+The four crosswalks end with 10 + 12 + 12 + 9 = 43 open decisions. Many ask the same question, so this section merges them into 23 decisions (1 to 23) and adds 5 that exist only because the crosswalks were merged (24 to 28), 28 in all. Each decision names the crosswalk decisions it merges ("CMMC L1 #3" is decision 3 of the Level 1 crosswalk, "CMMC L2", "CE" and "DEF" likewise). Every one of the 43 appears once; none is dropped. Each recommendation is the crosswalks' own where they agree; where they differ the recommendation is this summary's and says so. Nothing is decided here: the product owner decides, and until then the crosswalks' verdicts stand as they are.
+
+Decisions 1 to 6 are about scope and certification obligations, 7 to 13 about mapping verdicts, 14 to 20 and 24 to 28 about proposed Control changes, and 21 to 23 about the sources and import files.
+
+### 4.1 Scope and certification obligations
+
+#### Decision 1. Framework version label "2.0" of the CMMC import files
+
+- **Merges.** CMMC L1 #1, CMMC L2 #8.
+- **Options.** (a) Keep `version: "2.0"` and name the guide edition (2.13, September 2024) in the description. (b) Rename the version to "2.13".
+- **Recommendation.** (a), as both crosswalks. "2.0" names the CMMC model and is part of the Framework's key; renaming would create a second Framework and lose mappings. A later guide revision that changes a Requirement becomes a new version.
+
+#### Decision 2. Where the annual self-assessment, affirmation and assessment cycle live
+
+- **Merges.** CMMC L1 #9, CMMC L2 #7.
+- **Options.** (a) A yearly Recurring Internal Audit per Compliance Boundary, with a Document Requirement for the submission record and the affirmation. (b) `CTL-CA-001` as the carrier. (c) Only `CTL-PM-004`'s obligations register. For Level 2, also (d) nothing in the app.
+- **Recommendation.** (a) for both levels, as both crosswalks: it gives a due date and a stored record, and `CTL-PM-004` lists the obligation. No Control is proposed, because an attestation is not a safeguard. Confirm the affirming official rule against 32 CFR 170.22 and the Level 2 cycle against 32 CFR 170.
+
+#### Decision 3. How FCI and CUI are classified and scoped
+
+- **Merges.** CMMC L1 #2, CMMC L1 #3, CMMC L2 #1.
+- **Options.** (a) Add a Sensitivity Level or an Information Type attribute (FCI, CUI) that Controls can scope to. (b) Treat FCI and CUI as the content of a Compliance Boundary and let a Control apply to everything in it. (c) Leave it to wording. For paper FCI, which is in scope but is not a System: represent it as an Information Type with a Sensitivity Level on the System that handles the contract, or add a "paper and physical FCI" record to the Boundary. For `CTL-SC-001`, `encryption_scope = confidential and above` is not a Sensitivity Level name: fix it to a named level, or treat `CTL-SC-001` as not covering FCI.
+- **Recommendation.** (b) now, with (a) revisited so that FCI and CUI share one answer (both crosswalks); paper through the Information Type route; fix `encryption_scope` to a named level and state the FCI or CUI level in the Boundary description. The choice drives MP-21 and MP-25 and the FIPS clause of MP-17.
+
+#### Decision 4. Obligations outside the pinned sources: flow-down, cloud, POA&M and contract terms
+
+- **Merges.** CMMC L2 #9, CMMC L2 #10, DEF #8.
+- **Options.** For POA&M (CMMC L2 #9): (a) keep the assessment POA&M outside the app and link the security plan and the operational plan of action of MP-26; (b) add a POA&M object. For cloud and flow-down (CMMC L2 #10): (a) add parameters to `CTL-SR-002` (FedRAMP authorization or equivalent for CUI) and a "CMMC status required and held" field to `CTL-SR-001` (MP-27); (b) new Controls; (c) leave to contracts. For DEF STAN contract terms (DEF #8): add DEFCON 658 and the Security Aspects Letter model text as sources for a later pass, or record them as obligations with evidence only.
+- **Recommendation.** CMMC L2 #9 (a) and #10 (a); for DEF STAN, obtain DEFCON 658 and check `CTL-IR-002`'s deadlines before adopting the reporting clauses of MP-6 and the flow-down of MP-27 (the 72-hour value in MP-6 comes from DFARS 252.204-7012, which is also not pinned). Verify the 32 CFR 170.21 rules and the minimum score before the first assessment.
+
+#### Decision 5. Cyber Essentials scope rules as Requirements
+
+- **Merges.** CE #10.
+- **Options.** (a) Keep the seven scope rules mapped to the Supplementary Control `CE-SUP-06`. (b) Move them into a Framework scope statement and keep only safeguards as Requirements.
+- **Recommendation.** (a), because Requirements are the unit of the Statement of Applicability. After the proposals these seven are the only Cyber Essentials Requirements not Full by an Enterprise Control.
+
+#### Decision 6. Objective-level evidence and Not Applicable at Level 1
+
+- **Merges.** CMMC L1 #4.
+- **Options.** (a) Put the assessment objective letters in each Requirement's text or mapping rationale; use the app's per-System Not Applicable status for SC.L1-b.1.xi (no public components). (b) Leave as is.
+- **Recommendation.** (a). The same applies to Level 2's 320 objectives, which its crosswalk records in section 3 only.
+
+### 4.2 Mapping verdicts
+
+#### Decision 7. Requirements covered whole by two Controls that are each Partial
+
+- **Merges.** CMMC L2 #2, CMMC L2 #3, DEF #2.
+- **Options.** (a) Keep the guide's rule (Partials never add up) and accept Partial-only. (b) Extend one Control to carry both halves where one team owns both. (c) Allow a Requirement to map to a pair of Controls as one Full ("Full by combination"). For SC.L2-3.13.2 (`CTL-SA-001` for acquisitions and `CTL-SA-002` for development), also (d) a new Control with one owner.
+- **Recommendation.** (a) as the rule; (b) for CM.L2-3.4.1 and PE.L2-3.10.2 (same owner) and for DEF STAN 2305 as MP-17 does; keep (a) for SI.L2-3.14.6, whose halves have different owners; (d) for SC.L2-3.13.2 if (c) is rejected. Affects MP-13, MP-14 and MP-18.
+
+#### Decision 8. Requirements to accept as gaps or pending
+
+- **Merges.** CMMC L2 #4, CMMC L2 #5, DEF #6.
+- **Options.** CA.L2-3.12.3 (ongoing monitoring of control effectiveness): (a) extend `CTL-CA-003` (as DEF STAN PR-28 does, MP-26), (b) a new Control, (c) the Recurring Internal Audit is the evidence. SC.L2-3.13.4 (shared resources): (a) leave the Gap and describe the inheritance in the security plan, (b) a platform isolation Control, (c) map to `CTL-SR-002`. DEF STAN 2601 (security culture), 2416 (shared system resources) and 2314 (UK GDPR as a whole): accept as Partial or Gap with a stated reason, or adopt the proposed wording (PR-22, PR-19, PR-33).
+- **Recommendation.** CA.L2-3.12.3 (a), after confirming that a periodic audit counts as ongoing at the frequency "periodically" allows (at most one year); SC.L2-3.13.4 (a), with (b) if a C3PAO asks for more; DEF STAN: accept 2601 and 2416, adopt PR-33 only if the data protection owner wants it.
+
+#### Decision 9. Supplementary Controls against Enterprise Controls (public information, notices, cryptography, certification)
+
+- **Merges.** CMMC L1 #6, CMMC L2 #6, DEF #3.
+- **Options.** (a) Keep one Supplementary Control per Framework (`CMMC-SUP-01`, `CMMC-L2-SUP-01` to `-06`, `DEFSTAN-SUP-01` to `-05`). (b) Promote the shared ones to Enterprise Controls mapped by every Framework that needs them. (c) Let a Supplementary Control belong to two Frameworks (a change to the import rule). (d) Extend `CTL-SC-005` (rejected by both CMMC crosswalks: its owner and test are technical).
+- **Recommendation.** For public information (MP-10), which three Frameworks need and none can share today: (b) with the IDs of decision 27. For `CMMC-L2-SUP-03` (FIPS-validated cryptography), (b) as CMMC L2 #6 says. For the CUI-specific notices and the UK certification and warning-notice Controls, (a), as CMMC L2 #6 and DEF #3 say, since no other Framework needs them. The CMMC Level 1 recommendation ((a), revisit later) is the one that no longer holds once a third Framework needs the same Control.
+
+#### Decision 10. Physical access devices that are Operational Technology
+
+- **Merges.** CMMC L1 #8, CMMC L2 #11.
+- **Options.** (a) Require the device inventory of MP-14 for all physical access devices, readers and locks included. (b) Limit it to keys and badges, treating OT as Specialized Assets described in the security plan.
+- **Recommendation.** (a), the stricter reading, as both crosswalks.
+
+#### Decision 11. Annex A mapping of the new Controls
+
+- **Merges.** CE #6, CE #7.
+- **Options.** (a) Map a new Control to an Annex A item beside the existing one, since Control Mappings are many-to-many (for example the firewall Control of MP-8 to A.8.20 beside `CTL-SC-003`, and MP-2 to A.5.17). (b) Leave it without an Annex A mapping, as `CTL-PM-001`. (c) Take the extension alternative and add no Control.
+- **Recommendation.** (a) for MP-2 (it closes the A.5.17 gap, which maps only to workload secrets today) and MP-8 (the only route that makes CE-FW-01 Full), as CE #6 and #7 say. This departs from the A.5-A.8 convention of one Control per item; the convention was set for the first mapping of the Annex, not as a rule against several Controls testing one item.
+
+#### Decision 12. Illustrative parameter values
+
+- **Merges.** CMMC L1 #5, CMMC L2 #12, CE #12.
+- **Options.** (a) Accept the illustrative values of section 3 as defaults, marked illustrative as in Document F. (b) The product owner sets them. Values with no number in any crosswalk (`physical_access_review_period`, `public_content_review_period`, `ir_exercise_interval`, `authority_reporting_severity`, `sanitisation_standard`, the leaver and mover values of MP-23) need a value either way.
+- **Recommendation.** (a) for values that a source requires or that follow from it (14 days, 12 characters, the Cyber Essentials unlock values); (b) for the rest, which CMMC L2 #12 asks for. Note that NIST SP 800-63B departs from composition rules while the CMMC practice asks for complexity (decision 24).
+
+#### Decision 13. UK-specific values and terms
+
+- **Merges.** DEF #5.
+- **Options.** (a) Set the 10-attempt, 15-minute lockout, the Baseline Personnel Security Standard, National Security Vetting and OFFICIAL as global reference values. (b) Scope them to the Framework, and keep the global reference values.
+- **Recommendation.** (b), as DEF STAN. The merged lockout of MP-3 (5 attempts, 30 minutes) already satisfies the UK values.
+
+### 4.3 Proposed Control changes
+
+#### Decision 14. Where the Document F feedback goes
+
+- **Merges.** CMMC L1 #10, CE #9, DEF #9.
+- **Options.** (a) Apply each Document F extension locally and add it to the Document F feedback list at once. (b) Hold them until this summary merges overlapping proposals, then send one change per Control; mark them suggested, not agreed. (c) Apply locally only.
+- **Recommendation.** (b), now possible: MP-11, MP-12, MP-13, MP-16, MP-18, MP-19, MP-20 and MP-23 are the Document F extensions, one wording each. CE #9 adds that the PIM cells of MP-16 change.
+
+#### Decision 15. Where user authentication hygiene lives
+
+- **Merges.** DEF #4.
+- **Options.** (a) Extend `CTL-IA-001` (the three sources' common owner and evidence). (b) A new Control, `CTL-IA-004` in MP-2. (c) A new `CTL-IA-003` (DEF STAN's alternative).
+- **Recommendation.** (b), this summary's merge of CMMC L2 (which rejects extending `CTL-IA-001`: two tests in one) with Cyber Essentials and DEF STAN (which extend it). `CTL-IA-001` keeps the factor test and takes only the cell corrections. DEF STAN's recommendation, (a), is also workable if the product owner prefers one Control fewer.
+
+#### Decision 16. ISO 27001 clause Controls against a new risk assessment Control
+
+- **Merges.** DEF #1.
+- **Options.** (A) Keep the 14 ISO 27001 clause Controls (`ISMS-…`) beside the 68 and map risk assessment, assurance and management review to them; no new Control. (B) Add `CTL-RA-002` (MP-7) and absorb the rest in existing Controls.
+- **Recommendation.** Not agreed between the crosswalks: DEF STAN recommends (A) because the clause requirements are management-system rules the baseline did not mean to replace; CMMC Level 2 proposes (B). This summary recommends (A) for DEF STAN's 1200 to 1202 and (B) only if the product owner wants CMMC RA.L2-3.11.1 Full against an Enterprise Control. Confirm in the README either way.
+
+#### Decision 17. Paper and media disposal
+
+- **Merges.** CMMC L1 #7.
+- **Options.** (a) Extend `CTL-MP-001` with a cross-reference clause to `CTL-SI-003` (MP-15). (b) Leave both Partial. (c) Map MP.L1-b.1.vii Full to `CTL-SI-003` and extend it to digital media. (d) A third Control.
+- **Recommendation.** (a), as CMMC L1, because a Level 1 self-assessment cannot be MET with the paper objective open. It adds a second Control testing the same paper route.
+
+#### Decision 18. Owner of device unlocking
+
+- **Merges.** CE #8.
+- **Options.** (a) Extend `CTL-AC-007` and keep its owner (head of facilities). (b) Extend it and name end-user computing as test owner. (c) Put the settings in the baseline of `CTL-CM-001`.
+- **Recommendation.** (a) now, raising the owner question in the next review round; (c) would leave CE-CFG-06 Partial.
+
+#### Decision 19. Tightening the shared patch deadline
+
+- **Merges.** CE #5.
+- **Options.** (a) Set `remediation_sla` for high at 14 days for every Framework (MP-11). (b) Keep 30 days and keep `CE-SUP-01` as the Cyber Essentials threshold.
+- **Recommendation.** (a): the source calls any longer period a serious risk, and one stricter value is simpler to operate. All four Frameworks then rely on the same threshold.
+
+#### Decision 20. Retiring the Cyber Essentials Supplementary Controls
+
+- **Merges.** CE #4.
+- **Options.** (a) Keep all five (`CE-SUP-01` to `-05`). (b) Retire `CE-SUP-01` to `-04` once MP-11, MP-2 and CE-P6 are imported and keep `CE-SUP-05`. (c) Retire all five.
+- **Recommendation.** (c), with `CE-SUP-05` last, because the thresholds then live in one place and a Requirement has one Full Control. `CE-SUP-05` stays until the cells of MP-12 and MP-19 carry the signature and platform checks.
+
+### 4.4 Sources, import files and licensing
+
+#### Decision 21. Licensing of the Cyber Essentials and DEF STAN import files
+
+- **Merges.** CE #1, DEF #7.
+- **Options.** (a) Confirm a licence in writing (NCSC, DStan) and keep `QUOTABLE`. (b) Switch the Framework to `PARAPHRASE_ONLY` and reword the text.
+- **Recommendation.** (b) for both until a licence is confirmed. The Cyber Essentials PDF says only that all material is Crown copyright (p. 1) and grants no licence. The DEF STAN files set `QUOTABLE`, but the standard says "Copying Only as Agreed with DStan" (p. 37, and clause e, p. 3), so the two import-file settings contradict the source; the DEF STAN crosswalk already paraphrases.
+
+#### Decision 22. Sourcing the Cyber Essentials certification obligations
+
+- **Merges.** CE #11.
+- **Options.** (a) Authorise sourcing and pinning the NCSC question set and the Cyber Essentials Plus test specification before `CE-SUP-07` is imported. (b) Leave `CE-SUP-07` out.
+- **Recommendation.** (a). Obligations O6 to O8 cannot be verified from the pinned document.
+
+#### Decision 23. Cyber Essentials corporate VPN sentence and "should" statements
+
+- **Merges.** CE #2, CE #3.
+- **Options.** VPN sentence (p. 5): (a) a new Requirement CE-FW-08, (b) fold it into CE-SC-08, (c) leave it in the definitions. "Should": (a) include the MFA "should" sentence in CE-UAC-05, (b) drop the other "should" Requirements, (c) keep as is.
+- **Recommendation.** VPN (b), covered by MP-17; "should" (a), which changes no verdict beyond CE-UAC-05, already Full after MP-2.
+
+### 4.5 Decisions that arise only from merging
+
+These five come from the merge itself (conflicts between crosswalks, or limits of the merge) and are not in any crosswalk.
+
+#### Decision 24. Password composition against no composition rules
+
+- **Merges.** New. Arises from CMMC L2 #12's note on NIST SP 800-63B and the conflict in MP-2.
+- **Options.** (a) Require complexity (CMMC Level 2, 3.5.7). (b) Require no composition rules (Cyber Essentials CE-P5, in line with NIST SP 800-63B), length and a blocklist only. (c) Both: length and a blocklist for every Framework, plus complexity only where the Framework's source asks for it.
+- **Recommendation.** (c), so that CMMC Level 2 is met where it applies without lowering Cyber Essentials, which asks for no composition rules but allows them. Needs a way to scope a parameter to a Framework, which the app does not have; until then (a), the stricter, is safe for every source.
+
+#### Decision 25. Staging the 27 merged proposals
+
+- **Merges.** New.
+- **Options.** (a) Adopt all at once. (b) By number of Frameworks closed: the two that close all four (MP-11, MP-12) first, then those that close three (MP-2, MP-3, MP-10, MP-13 to MP-19), then two (MP-1, MP-4 to MP-7, MP-9, MP-20 to MP-27), then one (MP-8). (c) By Framework in the order the product owner needs to certify.
+- **Recommendation.** (b). Nine new Controls (MP-1 to MP-9, with the email Control of section 3.3 a tenth, and MP-10 optional) take the library from 68 to 77 or more.
+
+#### Decision 26. Re-verification after the merged wording is fixed
+
+- **Merges.** New.
+- **Options.** (a) Accept each crosswalk's expected coverage as it stands. (b) Re-test every Full verdict that depends on a merged proposal against the final wording before import, as the guide's reconciliation requires.
+- **Recommendation.** (b). Two merged proposals (MP-21 and MP-25) are lists of changes, not one agreed sentence, and the others are the union of the crosswalks' clauses; the final wording must be checked clause by clause against every crosswalk's Requirements.
+
+#### Decision 27. IDs of the new Controls
+
+- **Merges.** New.
+- **Options.** (a) Use the IDs of this summary. (b) Use the first crosswalk's IDs and renumber the later ones. (c) Let the product owner assign them at import.
+- **Recommendation.** (a): `CTL-IA-003` identification of users, processes and devices; `CTL-IA-004` authenticator management; `CTL-AC-008` external systems; `CTL-AC-009` logon and session controls; `CTL-AC-010` warning notice (DEF STAN's alternative, which used `CTL-AC-008`); `CTL-AU-003` audit review; `CTL-IR-004` incident reporting under contract; `CTL-RA-002` risk assessment; `CTL-SC-008` firewall protection of devices; `CTL-SC-009` mobile code and voice over IP; `CTL-SC-010` email security; `CTL-SC-011` public information. The crosswalks used `CTL-SC-008` for four different Controls, `CTL-AC-008` for two and `CTL-IA-003` for two.
+
+#### Decision 28. Placement of clauses that two crosswalks put on different Controls
+
+- **Merges.** New.
+- **Options and recommendation, per clause.**
+  - **a. Audit logging (MP-5).** DEF STAN puts every element on `CTL-AU-001`; CMMC Level 2 splits into `CTL-AU-001` and a new `CTL-AU-003`. Recommend the split (one Control with two owners is untestable); re-check DEF STAN 2203, 2216 and 3103.
+  - **b. Lockout and end of session (MP-3).** DEF STAN puts lockout on `CTL-IA-001` and session end in the baseline of `CTL-CM-001`; CMMC Level 2 puts both on a new `CTL-AC-009`. Recommend the new Control; remove 2303 from the baseline list of MP-18.
+  - **c. Accounts of systems and processes (MP-1).** DEF STAN extends `CTL-IA-002` (platform engineering); both CMMC crosswalks add a register under identity and access. Recommend `CTL-IA-003` for the register and `CTL-IA-002` for secrets only; DEF STAN 2200, 2208, 2209, 2217, 2218 and 2424 then map to `CTL-IA-003`.
+  - **d. Mobile code and VoIP (MP-9).** DEF STAN puts them on `CTL-CM-004` and `CTL-SC-006`; CMMC Level 2 on a new `CTL-SC-009`. Recommend the new Control, one test for both.
+  - **e. Firewall rule lifecycle (MP-8, MP-13).** DEF STAN on `CTL-SC-002`; Cyber Essentials on a new `CTL-SC-008`. Recommend writing it once on `CTL-SC-002` (boundary rules) and having `CTL-SC-008` refer to it for the devices' own rules.
+  - **f. Incident reporting (MP-6).** DEF STAN on `CTL-IR-001`; CMMC Level 2 on a new `CTL-IR-004`. Recommend the separate Control, with the DEF STAN deadlines recorded in its register once DEFCON 658 is obtained (decision 4).
+
+### 4.6 Coverage of the crosswalk decisions
+
+| Crosswalk | Decisions | Merged into |
+| --- | ---: | --- |
+| CMMC Level 1 | 10 | #1 to 1, #2 and #3 to 3, #4 to 6, #5 to 12, #6 to 9, #7 to 17, #8 to 10, #9 to 2, #10 to 14 |
+| CMMC Level 2 | 12 | #1 to 3, #2 and #3 to 7, #4 and #5 to 8, #6 to 9, #7 to 2, #8 to 1, #9 and #10 to 4, #11 to 10, #12 to 12 |
+| Cyber Essentials | 12 | #1 to 21, #2 and #3 to 23, #4 to 20, #5 to 19, #6 and #7 to 11, #8 to 18, #9 to 14, #10 to 5, #11 to 22, #12 to 12 |
+| DEF STAN | 9 | #1 to 16, #2 to 7, #3 to 9, #4 to 15, #5 to 13, #6 to 8, #7 to 21, #8 to 4, #9 to 14 |
+| Total | 43 | 23 merged decisions, plus 5 new (24 to 28) = 28 |
+
+
+## 5. Source and import-file findings
+
+One line per finding the crosswalks made in `prisma/seed-data/frameworks/` import files or in the pinned source. "Open" means a decision in section 4 is attached; "cosmetic" means no change is needed. The import files stay unchanged until the proposals are reviewed.
+
+| Crosswalk | Finding | Effect | Decision | Where |
+| --- | --- | --- | --- | --- |
+| CMMC Level 1 | Version label "2.0" names the CMMC model; the guides are version 2.13 and never use "2.0" | Keep the label, name the guide edition in the description | 1 | [section 2.4](cmmc-level-1.md#24-what-the-20-label-means) |
+| CMMC Level 1 | SC.L1-b.1.xi text adds "Not applicable if the organization has no publicly accessible systems", which is not in FAR; the guide gives it as an example | Minor: a rule stated where the guide gives an example | 6 | [section 2.3](cmmc-level-1.md#23-import-file-reconciliation) |
+| CMMC Level 1 | No assessment objectives in the import file, but the guide scores each objective; one NOT MET fails the Requirement | A Full verdict cannot be judged from the text alone | 6 | [section 2.3](cmmc-level-1.md#23-import-file-reconciliation) |
+| CMMC Level 1 | All 34 mappings are to Annex A base Controls or `CMMC-SUP-01`; none to an Enterprise Control; the file marks 8 Requirements Full, of which 2 drop to Partial and others change under strict review | Every mapping redone against the 68 Controls in the crosswalk | none | [section 2.3](cmmc-level-1.md#23-import-file-reconciliation) |
+| CMMC Level 1 | Scope sentence omits that paper FCI is in scope and Specialized Assets are not assessed | Two scope rules that change verdicts | 3 | [section 2.3](cmmc-level-1.md#23-import-file-reconciliation) |
+| CMMC Level 2 | 110 IDs, 14 sections and the Requirement wording match the guide; typos in the guide's titles are not copied; one apparent wording difference is a PDF extraction artifact | Cosmetic | none | [section 2.3](cmmc-level-2.md#23-import-file-reconciliation) |
+| CMMC Level 2 | Mappings are to Annex A items and the six Supplementary Controls, never to Enterprise Controls (43 Requirements have a FULL mapping, 67 none) | Not comparable with the crosswalk's own table | none | [section 2.3](cmmc-level-2.md#23-import-file-reconciliation) |
+| CMMC Level 2 | `CMMC-L2-SUP-01` repeats `CMMC-SUP-01` word for word, and a Supplementary Control belongs to one Framework | Duplicate Controls for one System in two scopes | 9 | [section 2.5](cmmc-level-2.md#25-supplementary-controls-disposition) |
+| CMMC Level 2 | Version label "2.0" and the name "Advanced" are not used by the guide | Keep the label | 1 | [section 2.4](cmmc-level-2.md#24-what-the-20-label-means) |
+| Cyber Essentials | `licensing` is `QUOTABLE` and the description says the material "is quoted"; the PDF grants no licence | Unverified; use `PARAPHRASE_ONLY` until confirmed | 21 | [section 2.2, D10](cyber-essentials-3.3.md#22-differences-between-the-import-file-and-the-pdf) |
+| Cyber Essentials | The corporate VPN sentence (p. 5) is phrased as a requirement and has no code | Covered in substance by CE-SC-08 | 23 | [section 2.2, D4](cyber-essentials-3.3.md#22-differences-between-the-import-file-and-the-pdf) |
+| Cyber Essentials | The "should always use MFA for administrative and internet-accessible accounts" sentence is not imported while four other "should" statements are | Inconsistent treatment of "should" | 23 | [section 2.2, D7](cyber-essentials-3.3.md#22-differences-between-the-import-file-and-the-pdf) |
+| Cyber Essentials | `CE-SUP-05` does not say the anti-malware option applies only to Windows and macOS | A Linux server or mobile device cannot meet it with anti-malware alone | 20 | [section 2.2, D9](cyber-essentials-3.3.md#22-differences-between-the-import-file-and-the-pdf) |
+| Cyber Essentials | Per-theme "Applies to" lists, Table 1 values and scope definitions (cloud service, sub-set, devices, software) are not carried into the import; CE-UAC-09 and CE-CFG-09 carry curatorial cross-references the source lacks | No loss of Requirements; scope definitions must be applied by the reader | 5 | [section 2.2, D2 to D8](cyber-essentials-3.3.md#22-differences-between-the-import-file-and-the-pdf) |
+| DEF STAN | `licensing` is `QUOTABLE` but the standard says "Copying Only as Agreed with DStan" (p. 37, and clause e, p. 3) | Contradiction between the import setting and the source | 21 | [section 2, D6](def-stan-05-138-issue-4.md#2-source-inventory-and-reconciliation-against-the-import-files) |
+| DEF STAN | Mappings go to Annex A, to 14 ISO 27001 clause Controls (`ISMS-…`, not among the 68) and to five Supplementary Controls; the import files give 82 Requirements a Full mapping and 66 Partial only | The Enterprise Controls give fewer Full results; clause Controls affected by decision 16 | 16 | [section 2, D5](def-stan-05-138-issue-4.md#2-source-inventory-and-reconciliation-against-the-import-files) |
+| DEF STAN | Source quirks copied: 2210's text is garbled, 2412 says "should" where the rest say "shall", 2604 items vii and viii repeat a topic, 2314 says "UK GDPR" in the title and "General Data Protection Regulation" in the text | Cosmetic | none | [section 2, D3, D4](def-stan-05-138-issue-4.md#2-source-inventory-and-reconciliation-against-the-import-files) |
+| DEF STAN | Section labels ("Certification" for 0001 and 0002) and section counts differ from the standard's headings | Cosmetic | none | [section 2, D1, D2](def-stan-05-138-issue-4.md#2-source-inventory-and-reconciliation-against-the-import-files) |
+| DEF STAN | The standard's scope is the Supplier's whole environment; the import files are per level and per System | A Boundary question, not a Control one | 4 | [section 2, D7](def-stan-05-138-issue-4.md#2-source-inventory-and-reconciliation-against-the-import-files) |
+| DEF STAN | Issue 4 drops Issue 3's incident reporting clause (now DEFCON 658) and the MOD identifiable information annex | Reporting to the MOD sits in the contract, outside the pinned source | 4 | [section 2, D8](def-stan-05-138-issue-4.md#2-source-inventory-and-reconciliation-against-the-import-files) |
+| All four | Summary of the counts: every ID, level membership and Requirement total matched the import files; the only count differences are the reading differences in section 2.3 | None | none | [section 2.3 above](#23-discrepancies) |
