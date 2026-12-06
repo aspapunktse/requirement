@@ -18,7 +18,6 @@ export type UserResolution =
 
 type Tx = Prisma.TransactionClient;
 
-/** Exported for the race regression test only. */
 /** A User already linked to this identity: refuse if deactivated, else refresh name and (unless another User holds it) email. */
 async function resolveMatched(tx: Tx, identity: EntraIdentity, byIdentity: User): Promise<UserResolution> {
   const { email, name } = identity;
@@ -37,6 +36,7 @@ async function resolveMatched(tx: Tx, identity: EntraIdentity, byIdentity: User)
   return { ok: true, user, how: "matched" };
 }
 
+/** Exported for the race regression test only. */
 export async function resolveInTransaction(tx: Tx, identity: EntraIdentity): Promise<UserResolution> {
   const { tenantId, objectId, email, name } = identity;
 
