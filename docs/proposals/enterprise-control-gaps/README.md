@@ -19,6 +19,7 @@ Use the [Framework mapping guide](framework-mapping-guide.md) to review this Ent
 Framework crosswalks against this baseline (#525):
 
 - [CMMC Level 1](crosswalks/cmmc-level-1.md) (#529)
+- [CMMC Level 2](crosswalks/cmmc-level-2.md) (#530)
 - [DEF STAN 05-138 Issue 4, Levels 0–3](crosswalks/def-stan-05-138-issue-4.md) (#532)
 - [Cyber Essentials 3.3](crosswalks/cyber-essentials-3.3.md) (#531)
 
