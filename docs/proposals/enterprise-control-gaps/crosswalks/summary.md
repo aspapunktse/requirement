@@ -4,7 +4,7 @@ Part of #525. Follows the [Framework mapping guide](../framework-mapping-guide.m
 
 ## 1. Header
 
-- **Baseline commit:** `a25423c` (the Enterprise Control baseline: 68 Controls, 26 from Document F and 42 new). All four crosswalks reconcile against the same 68 Controls. Updated for the CTL-SR-001 supplier agreement clause (#538, #543); other mappings are still against baseline a25423c. The clause changed no verdict, so no count in this file changed.
+- **Baseline commit:** `a25423c` (the Enterprise Control baseline: 68 Controls, 26 from Document F and 42 new). All four crosswalks reconcile against the same 68 Controls. Updated for the CTL-SR-001 supplier agreement clause (#538, #543); other mappings are still against baseline a25423c. The clause changed no Requirement verdict, so no Requirement count changed; it adds CTL-SR-001 as a Partial for AC.L2-3.1.20 [d] (as at Level 1), which moves the Control counts.
 - **Crosswalks merged:**
 
 | Crosswalk | Issue | Framework, edition and levels | Pinned source edition |
@@ -93,7 +93,7 @@ No other count in the four crosswalks disagrees with its own section 3 table: Re
 | CTL-CP-002 Recovery testing | - | - | - | Partial | 1 |
 | CTL-IR-001 Incident response handling | - | Partial | Partial | Partial | 3 |
 | CTL-IR-002 Significant incident reporting | - | - | - | Partial | 1 |
-| CTL-SR-001 Provider and supplier security assurance (also tests supplier agreements since #538; no verdict changed) | Partial | - | Partial | Partial | 3 |
+| CTL-SR-001 Provider and supplier security assurance (also tests supplier agreements since #538; no Requirement verdict changed) | Partial | Partial | Partial | Partial | 4 |
 | CTL-PT-001 Personal data inventory | - | - | - | Partial | 1 |
 | CTL-PM-001 AI system inventory | - | - | - | - | 0 |
 | CTL-PM-002 Information security policy framework | - | Partial | - | Full | 2 |
@@ -139,9 +139,9 @@ No other count in the four crosswalks disagrees with its own section 3 table: Re
 | CTL-SC-007 Web filtering | Partial | - | - | Partial | 2 |
 | CTL-CA-002 Protection of systems during audit testing | - | - | - | - | 0 |
 
-Distribution: 12 Controls map to all four Frameworks (CTL-AC-001, CTL-IA-001, CTL-AC-004, CTL-CM-001, CTL-CM-002, CTL-VR-001, CTL-SI-001, CTL-SC-002, CTL-SC-003, CTL-AC-005, CTL-SR-002, CTL-AC-006), 16 to three, 15 to two, 15 to one, and 10 to none.
+Distribution: 13 Controls map to all four Frameworks (CTL-AC-001, CTL-IA-001, CTL-AC-004, CTL-CM-001, CTL-CM-002, CTL-VR-001, CTL-SI-001, CTL-SC-002, CTL-SC-003, CTL-AC-005, CTL-SR-002, CTL-AC-006, CTL-SR-001), 15 to three, 15 to two, 15 to one, and 10 to none.
 
-**Controls with no match in any of the four Frameworks (10):** CTL-PM-001 AI system inventory, CTL-SA-001 Security requirements in projects and acquisitions, CTL-PS-002 Confidentiality and non-disclosure agreements, CTL-PE-005 Cabling security, CTL-PE-006 Working in secure areas, CTL-SA-002 Secure development lifecycle, CTL-SR-003 Outsourced development oversight, CTL-SA-004 Test information, CTL-PT-002 Data masking, CTL-CA-002 Protection of systems during audit testing. Each crosswalk records "No match" for them without treating it as a defect: none of the four Frameworks asks for what they test. Per Framework, 41 Controls have no match for CMMC Level 1, 31 for Level 2, 46 for Cyber Essentials by verdict (43 if supporting references count, as its section 7 does) and 13 for DEF STAN.
+**Controls with no match in any of the four Frameworks (10):** CTL-PM-001 AI system inventory, CTL-SA-001 Security requirements in projects and acquisitions, CTL-PS-002 Confidentiality and non-disclosure agreements, CTL-PE-005 Cabling security, CTL-PE-006 Working in secure areas, CTL-SA-002 Secure development lifecycle, CTL-SR-003 Outsourced development oversight, CTL-SA-004 Test information, CTL-PT-002 Data masking, CTL-CA-002 Protection of systems during audit testing. Each crosswalk records "No match" for them without treating it as a defect: none of the four Frameworks asks for what they test. Per Framework, 41 Controls have no match for CMMC Level 1, 30 for Level 2, 46 for Cyber Essentials by verdict (43 if supporting references count, as its section 7 does) and 13 for DEF STAN.
 
 
 ## 3. Merged proposed changes

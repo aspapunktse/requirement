@@ -126,7 +126,7 @@ Locators give the Assessment Guide page of the practice, PDF page first, printed
 | AC.L2-3.1.17 Wireless Access Protection; AG p. 60-61 (52-53) | none; open: a, b (2 objectives) | Gap (no Control) | No Control requires authentication and encryption of wireless access; CTL-SC-006 names VPN tunnels and site-to-site links only. | Proposal 15 (extend CTL-SC-006) gives Full |
 | AC.L2-3.1.18 Mobile Device Connection; AG p. 62-63 (54-55) | CTL-PE-004: a, b; open: c (3 objectives) | Partial only | CTL-PE-004 enrols issued and personal devices in device management (identified, authorized by compliance). Monitoring and logging of their connections is not required. | Proposal 14 (extend CTL-AC-006) gives Full |
 | AC.L2-3.1.19 Encrypt CUI on Mobile; AG p. 64-65 (56-57) | CTL-PE-004: a, b (all 2) | Full | Full by CTL-PE-004: portable devices are enrolled and encrypted in full, and personal devices reach data only when enrolled and compliant. Condition: the FIPS-validated encryption the guide ties to this practice is assessed under SC.L2-3.13.11 (CMMC-L2-SUP-03). | None |
-| AC.L2-3.1.20 External Connections [CUI Data]; AG p. 66-68 (58-60) | CTL-SC-002: e; CTL-SR-002: d; open: a, b, c, f (6 objectives) | Partial only | Inter-zone rules limit connections (e) and the cloud security review verifies cloud use (d). No register of connections to and use of external systems, and nothing for personal, partner or contractor devices and services. The guide counts the company's own networks outside the assessment scope as external (AG p. 61). CTL-SR-001 (since #538 it tests supplier agreements, the guide's "terms and conditions for external systems") is related but covers no objective here. | Proposal 3 (new CTL-AC-008) gives Full |
+| AC.L2-3.1.20 External Connections [CUI Data]; AG p. 66-68 (58-60) | CTL-SC-002: e; CTL-SR-002: d; CTL-SR-001: d; open: a, b, c, f (6 objectives) | Partial only | Inter-zone rules limit connections (e) and the cloud security review verifies cloud use (d). CTL-SR-001 also covers [d] for providers: since #538 it tests that each supplier has a current agreement whose security terms cover "the security requirements and controls the supplier must meet", and the guide lists "terms and conditions for external systems" among the objects to examine; this matches Level 1's AC.L1-b.1.iii. No register of connections to and use of external systems, and nothing for personal, partner or contractor devices and services. The guide counts the company's own networks outside the assessment scope as external (AG p. 61). | Proposal 3 (new CTL-AC-008) gives Full |
 | AC.L2-3.1.21 Portable Storage Use; AG p. 69-70 (61-62) | none; open: a, b, c (3 objectives) | Gap (no Control) | No Control identifies or limits use of portable storage containing CUI on external systems. CTL-MP-001 governs media on managed devices only. | Proposal 3 (new CTL-AC-008) gives Full |
 | AC.L2-3.1.22 Control Public Information [CUI Data]; AG p. 71-72 (63-64) | CMMC-L2-SUP-01: a, b, c, d, e (all 5) | Full | Full by CMMC-L2-SUP-01 (same text as CMMC-SUP-01): who may post, procedures, review before and after posting, and removal. CTL-SC-005 stays a technical support. | Proposal 5 (CMMC-SUP-01 and CMMC-L2-SUP-01) |
 | AT.L2-3.2.1 Role-Based Risk Awareness; AG p. 73-75 (65-67) | CTL-AT-001: a, b, c, d (all 4) | Full | Full by CTL-AT-001, with conditions: the training content must cover the CUI risks of the person's activities and the policies of CTL-PM-002 that apply (a, b), for managers, administrators and users alike. | None |
@@ -247,7 +247,7 @@ All 68 Controls, in the order of the inventory. "Full for" lists practices the C
 | CTL-CP-002 | Recovery testing | No match | No match | none |
 | CTL-IR-001 | Incident response handling | none | IR.L2-3.6.1, IR.L2-3.6.2, IR.L2-3.6.3 | none |
 | CTL-IR-002 | Significant incident reporting | No match | No match | IR.L2-3.6.2 |
-| CTL-SR-001 | Provider and supplier security assurance | No match | No match | AC.L2-3.1.20 (since #538 it tests supplier agreements, which the guide names as "terms and conditions for external systems", but gives no objective; see Level 1, where the same Requirement is a Partial for [d]) |
+| CTL-SR-001 | Provider and supplier security assurance | none | AC.L2-3.1.20 (objective d, for providers) | none |
 | CTL-PT-001 | Personal data inventory | No match | No match | none |
 | CTL-PM-001 | AI system inventory | No match | No match | none |
 | CTL-PM-002 | Information security policy framework | none | SI.L2-3.14.7 | AT.L2-3.2.1 |
@@ -646,8 +646,8 @@ Only the objectives in Full practices count toward a MET practice; covered objec
 | Enterprise Controls | Count |
 | --- | --- |
 | Full for at least one practice | 12 |
-| Partial for at least one practice, Full for none | 25 |
-| No match | 31 |
+| Partial for at least one practice, Full for none | 26 |
+| No match | 30 |
 | **Total** | **68** |
 
 The six Supplementary Controls are each Full for one practice (section 4); they are not in the 68.
