@@ -14,6 +14,8 @@ Result: 68 Enterprise Controls (26 from Document F, 42 new) cover all 93 Annex A
 
 Review history: [reviews/](reviews/). Feedback for Document F's authors: [document-f-feedback.md](document-f-feedback.md).
 
+Use the [Framework mapping guide](framework-mapping-guide.md) to review this Enterprise Control baseline against another Framework.
+
 ## Conventions
 
 - **Same shape as Document F.** Each proposal has an ID, name, a one-sentence testable statement with `{parameters}`, control behaviour (PREVENTIVE, DETECTIVE, CORRECTIVE, PROACTIVE), domain group, owner role and ISO 27001 / NIST SP 800-53 / NIS2 Art. 21(2) mappings.
