@@ -252,3 +252,144 @@ The pinned source states the technical requirements and the scope rules. It desc
 
 The import sets `strictComplianceRequired`, so these obligations only count when Fulfilled. The Library currently has no way to carry O6 to O8 as evidence with a validity period; that is why CE-P13 proposes a dated certification Supplementary Control rather than an Enterprise Control.
 
+## 6. Proposed changes
+
+Proposal IDs (CE-P1 to CE-P13) are local to this file. Control IDs for new Controls are provisional; #525 assigns final IDs and merges duplicates with the other crosswalks. Where another crosswalk may propose the same change (for example CMMC Level 1 flaw correction or identification and authentication), the proposals here are self-contained: each stands if the other is not taken. Parameter values are illustrative, as in Document F, except where marked as the value the source requires. Extensions follow the README's rule: same owner, trigger and evidence, decided in the same test.
+
+### CE-P1 Extend CTL-VR-001: the 14-day deadline
+
+- **Gap and Requirements:** CE-SUM-04 (Partial). Looser parameter (30 days for high), unrated vendor fixes not covered, no bundled-update rule, clock start unstated.
+- **Control and owner:** CTL-VR-001 Vulnerability remediation, Head of security operations.
+- **Current:** "In-scope assets are scanned at least every {scan_interval} and vulnerabilities rated critical or high are remediated within {remediation_sla}." remediation_sla = 14 days (critical), 30 days (high).
+- **Proposed statement:** "In-scope assets are scanned at least every {scan_interval}; every vendor fix for a vulnerability rated critical or high, and every vendor fix that states no severity, is installed (or the software removed) within {remediation_sla} of the fix's release, and a fix that bundles several issues is rated by the most severe of them."
+- **Proposed parameters:** remediation_sla = 14 days for critical, high and unrated (the value Cyber Essentials requires, p. 18); high = vendor rating high or CVSS v3 base score 7.0 or above; software = operating systems, applications, extensions, interpreters, scripts, libraries, network software and firewall and router firmware (p. 6).
+- **Test and evidence:** PASS when no in-scope software has a critical, high or unrated fix older than 14 days from its release date; evidence is the patch report with release and install dates and the score or rating used, as in the import's CE-SUP-01 examples. The legacy cell's "approved plan" does not make a cell PASS for this Framework.
+- **Expected coverage:** CE-SUM-04 Full. CE-SUP-01 becomes redundant.
+- **Effect on other mappings:** Annex A A.8.8 unchanged. NIST SI-2 (already mapped). Tightens the baseline for every Framework: the 30-day value for high no longer holds (open decision 5).
+- **Rationale and alternative:** the deadline is the one hard number in the theme. Alternative: keep 30 days in CTL-VR-001 and keep CE-SUP-01 as the Cyber Essentials-only threshold.
+
+### CE-P2 Extend CTL-CM-004: supported software and unsupported software
+
+- **Gap and Requirements:** CE-SUM-01 (Partial, licensed only) and CE-SUM-02 (Partial, compensation by isolation accepted).
+- **Control and owner:** CTL-CM-004 Approved software and images, Head of platform engineering.
+- **Proposed addition to the statement:** "...; every entry in {approved_catalog} records the vendor's commitment to provide regular vulnerability fixes and the date it will stop (and its licence entitlement as kept under CTL-CM-006), software without such a commitment is not approved, and software that reaches its end-of-support date is removed from in-scope devices by that date or its device is moved to a segment with no traffic to or from the internet, verified under CTL-SC-002."
+- **Proposed parameters:** unsupported_software_deadline = the vendor's end-of-support date; an isolated segment blocks all inbound and outbound internet traffic, update channels and remote support included.
+- **Test and evidence:** PASS when the software inventory shows no item past its end-of-support date on a device with an internet path; evidence is the catalog with support dates, the software inventory and the segment's firewall export.
+- **Expected coverage:** CE-SUM-01 and CE-SUM-02 Full.
+- **Effect on other mappings:** A.8.19 and A.8.18 unchanged. NIST SA-22 and CM-8 (to verify). Document F's legacy cells must record whether the isolated segment has any internet path.
+- **Rationale and alternative:** the catalog is already the register of what may run. Alternatives: a new Control for end-of-support management (the CMMC flaw-correction proposal may add one), or extend CTL-CM-006 with a support-date field.
+
+### CE-P3 Extend CTL-CM-001: minimum content of the configuration baseline
+
+- **Gap and Requirements:** CE-CFG-01 (Partial), CE-CFG-02 (Gap), CE-CFG-03 (Partial), CE-CFG-04 (Gap), CE-SUM-03 (Gap).
+- **Control and owner:** CTL-CM-001 Secure configuration baseline, Head of platform engineering.
+- **Proposed statement:** "In-scope resources conform to the approved configuration baseline {baseline_version}, which sets at least {baseline_minimum_settings}, and deviations are detected within {drift_detection_period}."
+- **Proposed parameter:** baseline_minimum_settings = (a) no vendor-default or guessable password in use on any account, changed before the device or service is put into use; (b) guest accounts, default accounts and administrative accounts that will not be used are disabled or removed; (c) applications, system utilities and network services not needed for the device's role are removed or disabled; (d) any auto-run feature that executes files without user authorisation, including on download, is disabled; (e) automatic updates are enabled wherever the vendor offers them. drift_detection_period stays 24 hours.
+- **Test and evidence:** PASS when the compliance scan shows every in-scope host and tenant with settings (a) to (e); evidence is the configuration-management compliance report, Group Policy results and the tenant baseline export. Guessable passwords are caught by the deny list of CE-P5.
+- **Expected coverage:** the five Requirements Full.
+- **Effect on other mappings:** A.8.9 unchanged. NIST CM-6 and CM-7 (to verify). No other Annex A item moves.
+- **Rationale and alternative:** all five are baseline settings checked by the same drift test. Alternative: a separate hardening Control; rejected as it shares owner, trigger and evidence with CTL-CM-001.
+
+### CE-P4 New Control CTL-SC-008 (provisional): firewall protection of devices
+
+- **Gap and Requirements:** CE-FW-01 (Partial), CE-FW-02 (Gap), CE-FW-03 (Gap), CE-FW-04 (Partial), CE-FW-05 to CE-FW-07 (Partial).
+- **Why a new Control:** CTL-SC-002 and CTL-SC-003 test zone rules and the exposure register. A host firewall on every device has different evidence (endpoint compliance, not the network rule base), so the extension rule does not hold and CE-FW-01 could never be Full by extension.
+- **ID, name, behaviour, owner, group:** CTL-SC-008 Firewall protection of devices, PREVENTIVE, Head of network engineering, domain group Protection. Mappings: ISO A.8.20 (see open decision 6), NIST SC-7 and CM-7 (to verify), NIS2 to verify.
+- **Statement:** "Every in-scope device is protected by a boundary firewall, a cloud data flow policy or a software firewall that blocks unauthenticated inbound connections by default, and a software firewall is enabled on every device used on a network the organization does not control; every inbound rule is recorded with its business need and approved by {rule_approver} before it takes effect, and the rule base is reviewed at least every {rule_review_period} and rules no longer needed are removed or disabled within {rule_removal_sla}; the administrative interface of every firewall is not reachable from the internet unless the exposure register of CTL-SC-003 records a business need for it and it is protected by multi-factor authentication or by an IP allow list of a small range of trusted addresses with passwords managed under CTL-IA-001; and the default administrative password of every firewall is changed to a strong unique one, or remote administration is disabled."
+- **Parameters (illustrative):** rule_approver = the System owner for System rules and the head of network engineering for boundary rules; rule_review_period = 12 months; rule_removal_sla = 30 days (the source sets no interval, p. 15). Applies to desktops, laptops, servers, routers and cloud services; tablets and mobile phones are not listed for this theme (p. 14), so a System may record them as not applicable.
+- **Test and evidence:** PASS when sampled firewalls and hosts show default-deny inbound, every inbound rule has a business need and approver, no rule is past its removal date, firewall administration is not internet-reachable outside the register, and no firewall uses a default password. Evidence: firewall and host-firewall exports, rule register, external scan, compliance report.
+- **Expected coverage:** CE-FW-01 to CE-FW-07 Full. On a SaaS System the Requirement is evidenced by the provider commitment (CE-P11).
+- **Effect on other mappings:** CTL-SC-002 and CTL-SC-003 unchanged. A.8.20 would have two Controls if mapped (README convention is one per item; open decision 6). The Controls total becomes 69.
+- **Alternative:** extend CTL-SC-002 (boundary rules) and CTL-SC-003 (interface) and CTL-CM-001 (host firewall). Result: CE-FW-02 to CE-FW-07 Full, CE-FW-01 stays Partial.
+
+### CE-P5 Extend CTL-IA-001: passwords and the password element of MFA
+
+- **Gap and Requirements:** CE-UAC-03, CE-UAC-08, CE-UAC-09, CE-UAC-10, CE-UAC-11 and CE-UAC-12 (Partial), CE-CFG-09 in part, CE-CFG-02 in part (deny list).
+- **Control and owner:** CTL-IA-001 Multi-factor authentication, Head of identity and access management. Name would become "Multi-factor and password authentication".
+- **Current:** two factors on every interactive sign-in, phishing-resistant for administrators. Document F's on-premises and legacy cells accept password-only internal or jump-server logon with compensating controls.
+- **Proposed addition to the statement:** "...; every user signs in with credentials of their own; the password element of a multi-factor sign-in has at least {mfa_password_min_length} characters and a password accepted without a second factor has at least {password_only_min_length} characters, or at least {password_deny_min_length} characters with automatic blocking of common passwords, with no maximum length; password guessing is limited to at most {max_guesses} attempts in {guess_window}, with the wait growing after each failure, or by lockout after at most {lockout_threshold} failures; passwords do not expire on a schedule and no composition rules are enforced; users are given guidance on choosing unique passwords and a usable secure store; and a password is changed within {compromise_reset_sla} of a known or suspected compromise of it or of its account."
+- **Parameters:** mfa_password_min_length = 8; password_only_min_length = 12; password_deny_min_length = 8; max_guesses = 10; guess_window = 5 minutes; lockout_threshold = 10 (these are the values the source requires, pp. 22 to 23); compromise_reset_sla = 24 hours (the source says "promptly" and sets no value).
+- **Test and evidence:** PASS when the identity provider and directory policy exports show the length, deny-list and throttling or lockout settings for every password-accepting sign-in, no shared interactive accounts, no expiry policy, and each recorded compromise reset within the period. Evidence: policy export, sign-in logs, incident records from CTL-IR-001.
+- **Expected coverage:** the six Requirements Full; CE-CFG-09 Full together with CE-P6.
+- **Effect on other mappings:** A.8.5 unchanged. A.5.17 (authentication information) is mapped only to CTL-IA-002, which covers workload secrets; user authentication information has no Control. Mapping A.5.17 to CTL-IA-001 as well breaks the one-Control-per-item convention (open decision 7). NIST IA-5 (to verify). CTL-AT-001 supplies the education and stays as a supporting Control.
+- **Rationale and alternative:** same owner, trigger (sign-in) and evidence (identity provider policy). Alternative: a new Control for user authentication information, which also closes the A.5.17 gap; the CMMC identification and authentication proposal may overlap and #525 can merge them.
+
+### CE-P6 Extend CTL-AC-007: unlocking a device
+
+- **Gap and Requirements:** CE-CFG-06 and CE-CFG-07 (Partial), CE-CFG-08 and CE-CFG-09 (Gap).
+- **Control and owner:** CTL-AC-007 Clear desk and clear screen, Head of facilities (see the owner note below).
+- **Proposed addition to the statement:** "...; every device that a person unlocks in person requires a credential (biometric, password or PIN) to unlock; a password or PIN used only to unlock has at least {unlock_min_length} characters; the unlock method is protected against brute force by waiting times that grow with each failure and allow at most {unlock_max_guesses} guesses in {unlock_window}, or by locking the device after at most {unlock_lockout_threshold} failed attempts, or by the vendor's default where neither can be configured; and a credential that also authenticates to an organizational service meets the password rules of CTL-IA-001."
+- **Parameters:** unlock_min_length = 6; unlock_max_guesses = 10; unlock_window = 5 minutes; unlock_lockout_threshold = 10 (the values the source requires, p. 17). screen_lock_timeout stays 10 minutes; the source sets none.
+- **Test and evidence:** PASS when the baseline and Intune compliance policy require a passcode of the minimum length and the throttling or lockout setting on every laptop, tablet and phone in scope. Evidence: device compliance report, baseline export.
+- **Expected coverage:** the four Requirements Full. CE-SUP-02 becomes redundant.
+- **Effect on other mappings:** A.7.7 unchanged; supports A.8.1. NIST AC-11 and IA-5 (to verify). **Owner:** facilities do not run device configuration; the test is the same as the Control's existing "through the configuration baseline" clause. Alternative: put the settings in CTL-CM-001's baseline (CE-P3) and leave CTL-AC-007 untouched (open decision 8).
+
+### CE-P7 Extend CTL-AC-001: dedicated administrative accounts
+
+- **Gap and Requirements:** CE-UAC-06 (Partial).
+- **Control and owner:** CTL-AC-001 Privileged access protection, Head of identity and access management.
+- **Proposed addition to the statement:** "...; privileged roles are held only by dedicated administrative accounts that are used for administration only, have no mailbox and are not used for email, web browsing or other standard user activity, as {admin_account_rules} sets."
+- **Proposed parameter:** admin_account_rules = a separate account per administrator with no mail licence, sign-in only from privileged workstations or the jump server, and web access blocked under CTL-SC-007.
+- **Test and evidence:** PASS when every holder of a privileged role does so through an account with no mailbox, no mail or web sign-in from a standard workstation, and a separate identity from the person's ordinary account. Evidence: Graph role assignments and mailbox licences, sign-in logs, group membership.
+- **Expected coverage:** CE-UAC-06 Full.
+- **Effect on other mappings:** A.8.2 unchanged. Document F's Microsoft 365 and platform cells assign eligible PIM roles to ordinary accounts; they would need to move to dedicated cloud-only administrator accounts. This is another change to a Document F Control, beside agreed feedback item 5 (open decision 9).
+
+### CE-P8 Extend CTL-AC-004: joiner step and removal of privileges at role change
+
+- **Gap and Requirements:** CE-UAC-02 (Partial) and CE-UAC-07 (Partial).
+- **Control and owner:** CTL-AC-004 Joiner, mover and leaver deprovisioning, Head of identity and access management. Builds on agreed feedback item 4 (no joiner step).
+- **Proposed statement:** "A joiner's accounts are created only after an access request approved by {account_approver} and not before the start date; access of a leaver is disabled within {leaver_sla} of the HR termination date; and on a role change the mover's special access privileges the new role does not need are removed on the date of the change and other access that is not re-approved is removed within {mover_sla}."
+- **Parameters:** account_approver = the line manager for standard access and the System owner for privileged access (an authorised person); leaver_sla = 24 hours; mover_sla = 30 days (unchanged); special privileges removed on the role change date (the source says "when no longer required", p. 21).
+- **Test and evidence:** PASS when each sampled new account has an approval dated before it was enabled, and each sampled mover holds no privilege the new role does not need. Evidence: ITSM request and approval, identity provider audit logs, HR feed.
+- **Expected coverage:** CE-UAC-02 and CE-UAC-07 Full.
+- **Effect on other mappings:** A.5.16, A.5.18, A.6.5 unchanged. CTL-PS-001's joiner gate and CTL-AC-005 stay. The wording is a suggestion in document-f-feedback.md item 4 as well.
+
+### CE-P9 Extend CTL-AC-003: third-party accounts and authentication method
+
+- **Gap and Requirements:** CE-UAC-01 (Partial).
+- **Control and owner:** CTL-AC-003 User access review, Head of identity and access management.
+- **Proposed addition:** "...; the reviewed accounts include those that suppliers, contractors and managed service providers use to support in-scope systems, and the review records for each account how it authenticates (password, multi-factor or passwordless)."
+- **Test and evidence:** PASS when the review record lists third-party accounts and each account's authentication method. Evidence: access review record, identity provider export. Parameters unchanged.
+- **Expected coverage:** CE-UAC-01 Full.
+- **Effect on other mappings:** A.5.18 unchanged.
+
+### CE-P10 Extend CTL-SI-001 (and CTL-CM-004): malware protection as the source configures it
+
+- **Gap and Requirements:** CE-MP-01 (Partial).
+- **Controls and owner:** CTL-SI-001 Endpoint protection, Head of security operations, with the allow-listing wording added to CTL-CM-004.
+- **Proposed statement (CTL-SI-001):** "Every in-scope endpoint and server runs the approved endpoint protection agent with signatures or detections updated within {agent_update_age}, configured to {agent_configuration}; a device on which no such agent can run, such as a Linux server, mobile phone or tablet, is instead restricted to approved, code-signed applications under CTL-CM-004."
+- **Proposed parameters:** agent_update_age = the shorter of the vendor's own update recommendation and 3 days (the source requires updates in line with the vendor, p. 24); agent_configuration = real-time protection on, malware prevented from running, malicious code prevented from executing and connections to malicious websites blocked, by the agent or by CTL-SC-007 on the device wherever it is.
+- **CTL-CM-004 addition:** "...; where this is the device's malware protection, only applications with a valid signature run, approvals are given before deployment, the approved list is kept current and users cannot install unsigned applications or applications with an invalid signature."
+- **Test and evidence:** PASS when each in-scope device shows the active agent with the three settings or the allow-listing policy; evidence: EDR console, device policy export, software inventory.
+- **Expected coverage:** CE-MP-01 Full. CE-SUP-05 becomes redundant.
+- **Effect on other mappings:** A.8.7, A.8.1 (CTL-SI-001) and A.8.19, A.8.18 (CTL-CM-004) unchanged. The anti-malware option is only for Windows and macOS (p. 25).
+
+### CE-P11 Extend CTL-SR-002 and CTL-SR-001: cloud commitments and externally managed services
+
+- **Gap and Requirements:** CE-SC-10 and CE-SC-11 (Partial).
+- **CTL-SR-002 addition:** "...for each responsibility the recorded split gives the provider, the agreement, or a document the agreement references (such as a security or privacy statement), commits the provider to implementing it, and the customer remains responsible for the rest, as the provider type determines."
+- **CTL-SR-001 addition:** "...; for a provider that administers in-scope systems on the organization's behalf, or uses accounts the organization owns, the assurance record shows that the controls the provider operates meet the tests of the Enterprise Controls it supports, and those accounts are listed for CTL-AC-002 and CTL-AC-003."
+- **Test and evidence:** PASS when every provider-implemented control in the split has a clause or referenced statement and every provider-used account is in the review lists. Evidence: agreement, referenced documents, assurance record, account list. Parameters unchanged.
+- **Expected coverage:** CE-SC-10 Full (CTL-SR-002) and CE-SC-11 Full (CTL-SR-001). Both are paired with CE-P13 for the scope statement.
+- **Effect on other mappings:** A.5.23 and A.5.19 to A.5.22 unchanged.
+
+### CE-P12 Extend CTL-AC-006: compliance policy that proves the Cyber Essentials settings
+
+- **Gap and Requirements:** CE-SC-07, CE-SC-08, CE-SC-12 and CE-SC-13 (Partial).
+- **Control and owner:** CTL-AC-006 Remote working and remote access, Head of end-user computing (role to define).
+- **Proposed statement addition:** "...; a router the organization supplies to a remote worker is an in-scope device under CTL-CM-001 and CTL-SC-008; and any device that reaches in-scope systems meets {device_compliance_policy}, whoever owns it."
+- **Proposed parameter addition to device_compliance_policy:** host firewall enabled; unlock credential set per CTL-AC-007; no unsupported operating system and critical and high updates installed within the CTL-VR-001 period; malware protection active per CTL-SI-001.
+- **Test and evidence:** PASS when the compliance report shows every managed device (organisation-owned, loaned to third parties, or enrolled personal) compliant with the extended policy and each supplied router recorded in the inventory. Evidence: Intune compliance report, Conditional Access, VPN posture check.
+- **Expected coverage:** CE-SC-07, CE-SC-08, CE-SC-12 and CE-SC-13 Full. The role-by-ownership scope decisions of Table 2 stay in the scope statement (CE-P13).
+- **Effect on other mappings:** A.6.7 unchanged. CTL-AC-007 and CTL-PE-004 refer to the same policy.
+
+### CE-P13 New Cyber Essentials Supplementary Controls for scope and certification
+
+- **Gap and Requirements:** CE-SC-01 to CE-SC-06, CE-SC-09 and CE-SC-14 (Gap or Partial scope rules), plus obligations O1 to O3, O6 to O9.
+- **Why not an Enterprise Control:** scope and certification belong to one scheme and are not safeguards. The Control Library keeps Enterprise Controls scheme-neutral; a Supplementary Control with origin Framework Cyber Essentials is the model the glossary describes.
+- **CE-SUP-06 Scope boundary defined and agreed (Per-System question):** "Is the scope of this Cyber Essentials assessment recorded with the business unit that manages it, the network boundary and the physical location; does it include end-user devices and every cloud service holding organisational data; are internet-facing criteria, wireless devices, devices of third parties (Table 2) and web applications decided as the source says; is a partial scope justified; and was the scope agreed with the Certification Body before assessment?"
+- **CE-SUP-07 Certification obtained and kept (Organizational question):** "Is there a current Cyber Essentials certificate for the agreed scope, with the dated questionnaire approval, the Cyber Essentials Plus report where held, and renewal before expiry?" The content is pending until O6 to O8 are verified.
+- **Evidence:** scope statement, the Certification Body's acceptance, the certificate.
+- **Expected coverage:** CE-SC-01 to CE-SC-06, CE-SC-09 and CE-SC-14 Full by CE-SUP-06.
+- **Effect on other mappings:** none on Annex A. The import file adds two Supplementary Controls and their mappings after review. D2 and D3 of section 2.2 are applied to the Requirement texts in the same change.
+
