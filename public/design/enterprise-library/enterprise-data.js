@@ -12,7 +12,7 @@
    docs/proposals/enterprise-control-gaps (A.5 #221, A.6 #222, A.7 #223 and A.8 #224: A.5 to A.8 are all in, so every Annex A item is covered). Local proposals have no per-environment cells: `cells` and
    `overview` are empty and the page says so. `scope` marks organization-wide controls ("ORGANIZATION", one Organization cell)
    or those with an organization-wide part ("ORGANIZATION_AND_ENVIRONMENT"); absent means per environment.
-   `extension` marks a Document F control extended locally (#222, #224): { source, text, statementToday,
+   `extension` marks a Document F control extended locally (#222, #224, #538): { source, text, statementToday,
    addedParameters, annexA (the added items), nist (added), nis2 }. Its `statement`, `parameters`, `iso`, `nist` and
    `annexA` already include the extension; the page tags the extension's parts as local.
    `environmentsNote` is the proposal's own Environments text. `firstM` is null where the proposal gives none. */
@@ -4534,14 +4534,14 @@ window.ENTERPRISE = {
   {
    "id": "CTL-SR-001",
    "name": "Provider and supplier security assurance",
-   "statement": "Every in-scope provider has a current assurance record (security report, certificate or attestation) mapped to the responsibilities it supports, reviewed at least every {provider_review_period}.",
+   "statement": "Every in-scope provider has a current assurance record (security report, certificate or attestation) mapped to the responsibilities it supports, reviewed at least every {provider_review_period}; and every in-scope supplier has a current agreement whose security terms cover {supplier_agreement_terms}, checked when the agreement is signed or renewed, with any term missing from an existing agreement added within {agreement_gap_period} of being found missing, or by its next renewal if that is earlier.",
    "behavior": "DETECTIVE",
    "owner": "Head of procurement and vendor risk",
    "firstM": "M4",
    "domainGroup": "Supplier and provider assurance",
-   "parameters": "provider_review_period = 12 months.",
+   "parameters": "provider_review_period = 12 months; supplier_agreement_terms = the information to be protected and its classification; the security requirements and controls the supplier must meet; notification of security incidents, with a time limit; the right to audit the supplier or to receive independent assurance; conditions for subcontracting, with the same security terms passed on to subcontractors; return or deletion of the organization's information at the end of the agreement; and confidentiality; agreement_gap_period = 12 months",
    "iso": "A.5.19; A.5.20; A.5.21; A.5.22",
-   "nist": "SR-2; SR-3; SA-9 (to verify)",
+   "nist": "SR-2; SR-3; SA-9 (to verify); SA-4; SR-5",
    "nis2": "(d)",
    "annexA": [
     {
@@ -4726,6 +4726,18 @@ window.ENTERPRISE = {
      "stageNow": 1,
      "stageTarget": 2
     }
+   },
+   "extension": {
+    "source": "Local extension (#538)",
+    "text": "Document F already maps A.5.20 here, but its statement tests only the assurance record. The agreement is the other half of the same relationship: it belongs to the same supplier, has the same owner and sits in the same contract register, so one sample of in-scope suppliers tests both the assurance record and the agreement. \"In-scope supplier\" is the population Document F calls \"in-scope provider\".",
+    "statementToday": "Every in-scope provider has a current assurance record (security report, certificate or attestation) mapped to the responsibilities it supports, reviewed at least every {provider_review_period}.",
+    "addedParameters": "supplier_agreement_terms = the information to be protected and its classification; the security requirements and controls the supplier must meet; notification of security incidents, with a time limit; the right to audit the supplier or to receive independent assurance; conditions for subcontracting, with the same security terms passed on to subcontractors; return or deletion of the organization's information at the end of the agreement; and confidentiality; agreement_gap_period = 12 months",
+    "annexA": [],
+    "nist": [
+     "SA-4 (security requirements in the agreement)",
+     "SR-5 (contract terms against supply chain risk)"
+    ],
+    "nis2": "unchanged ((d))"
    },
    "source": "Document F"
   },

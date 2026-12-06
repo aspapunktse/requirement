@@ -8,7 +8,7 @@ This is a proposal for review by the product owner, not a change to the app, the
 
 - 23 uncovered items in A.5.
 - 16 new Enterprise Controls proposed here: CTL-PM-002, CTL-PM-003, CTL-AC-005, CTL-SI-002, CTL-SA-001, CTL-PS-004, CTL-RA-001, CTL-SC-005, CTL-SR-002, CTL-IR-003, CTL-CP-003, CTL-PM-004, CTL-CM-006, CTL-SI-003, CTL-CA-001, CTL-CA-003.
-- 0 Document F controls extended here.
+- 1 Document F control extended here: CTL-SR-001.
 
 ## Mapping decisions
 
@@ -221,7 +221,7 @@ Why each Annex A item maps here:
 - **A.5.14 Information transfer.** Rules and agreements for transfer define the allowed channels, recipients and external flows; the transfer rules and the transfer register with linked agreements are the evidence. Document F's CTL-SC-001 covers only encryption in transit. Physical media in transit is enforced through CTL-MP-001 (A.7.10).
 - **A.8.12 Data leakage prevention.** Data leakage prevention is the technical enforcement of the same rules, by label and by content inspection, on the channels that remain open. Blocking removable media is CTL-MP-001. Listed by reference in the A.8 issue.
 
-**Rationale.** A.5.14 without enforcement is a policy, and A.8.12 without the rules has nothing to enforce. One control with one test covers both: check that the transfer rules are current, sample the transfer register and the terms of linked agreements, send test transfers on each DLP channel, and check alert triage times. It depends on CTL-RA-001 for its labels and supplies the content inspection that CTL-RA-001 relies on. Information owners approve register entries for their information. Whether a supplier agreement or non-disclosure agreement exists is tested in CTL-SR-001 and CTL-PS-002. Rules for flows between network zones are tested in CTL-SC-002 and server egress in CTL-SC-007; this control tests content-aware enforcement on the transfer channels.
+**Rationale.** A.5.14 without enforcement is a policy, and A.8.12 without the rules has nothing to enforce. One control with one test covers both: check that the transfer rules are current, sample the transfer register and the terms of linked agreements, send test transfers on each DLP channel, and check alert triage times. It depends on CTL-RA-001 for its labels and supplies the content inspection that CTL-RA-001 relies on. Information owners approve register entries for their information. Whether a supplier agreement with security terms exists is tested in CTL-SR-001, and whether a non-disclosure agreement exists in CTL-PS-002; this control tests the transfer terms of the agreement that a register entry links to. Rules for flows between network zones are tested in CTL-SC-002 and server egress in CTL-SC-007; this control tests content-aware enforcement on the transfer channels.
 
 ### CTL-SR-002
 
@@ -401,6 +401,36 @@ Why each Annex A item maps here:
 - **A.5.36 Compliance with policies, rules and standards.** Compliance with policies, rules and standards: the recorded checks and the register of deviations and exceptions are the evidence.
 
 **Rationale.** Split from CTL-CA-001 after Codex review on #225: first-line checks have different owners and evidence from an independent review, and their results feed that review. A.5.4 joins it because a manager's responsibility for policy compliance is shown by doing these checks for their own people. NIST's ISO 27001 crosswalk also lists PL-4 for management responsibilities; it is mapped on CTL-PM-002, where rules are issued and acknowledged, not here. In this app, the System's owner's answers to Self-Assessment Questions and the Control Owners' Organization Control Implementations are the recorded checks for Systems and Enterprise Controls; a "No" answer opens a Risk, whose Remediation Milestones are the CA-5 plan of action, and an exception is a Waived Control Assessment with its justification and an accepted Risk. Check-ups belong to an Internal Audit under CTL-CA-001. People managers' checks of their own personnel are kept outside the app.
+
+## Proposed extensions of Document F controls
+
+### CTL-SR-001
+
+**Provider and supplier security assurance** (Document F; today maps A.5.19; A.5.20; A.5.21; A.5.22)
+
+| Field | Value |
+| --- | --- |
+| Statement today | Every in-scope provider has a current assurance record (security report, certificate or attestation) mapped to the responsibilities it supports, reviewed at least every {provider_review_period}. |
+| Proposed statement | Every in-scope provider has a current assurance record (security report, certificate or attestation) mapped to the responsibilities it supports, reviewed at least every {provider_review_period}; and every in-scope supplier has a current agreement whose security terms cover {supplier_agreement_terms}, checked when the agreement is signed or renewed, with any term missing from an existing agreement added within {agreement_gap_period} of being found missing, or by its next renewal if that is earlier. |
+| Added parameters (illustrative) | supplier_agreement_terms = the information to be protected and its classification; the security requirements and controls the supplier must meet; notification of security incidents, with a time limit; the right to audit the supplier or to receive independent assurance; conditions for subcontracting, with the same security terms passed on to subcontractors; return or deletion of the organization's information at the end of the agreement; and confidentiality; agreement_gap_period = 12 months |
+| Added Annex A | none: A.5.20 is already mapped, and the extension adds the test it lacked |
+| NIST SP 800-53 Rev. 5 | adds SA-4 (security requirements in the agreement); SR-5 (contract terms against supply chain risk); SA-9 (a) and SR-3 are already mapped |
+| NIS2 Art. 21(2) point (other articles named) | unchanged ((d)) |
+| Environments (illustrative) | SaaS, Azure platform and AWS: the provider's customer agreement and its data processing agreement, with the terms read from the contract and the provider's security addendum; Azure workload: the same for each additional PaaS or marketplace service. On-premises and Legacy: vendor, support and managed-service contracts in the contract register. |
+
+Why A.5.20 maps here:
+
+- **A.5.20 Addressing information security within supplier agreements.** Document F already maps A.5.20 here, but its statement tests only the assurance record. The agreement is the other half of the same relationship: it belongs to the same supplier, has the same owner (procurement and vendor risk) and sits in the same contract register, so one sample of in-scope suppliers tests both the assurance record and the agreement. "In-scope supplier" is the population Document F calls "in-scope provider": the providers and suppliers recorded in the assurance register and the contract register, including cloud platforms and SaaS vendors. A.5.20's word is "supplier", Document F's is "provider", and both are meant for the same population.
+
+**Rationale.** Without the clause, A.5.20 is mapped here but nothing tests it, and two other proposals pointed to a test that was not there. It is a clause of this control, not a new control, because the evidence is the same register and the same owner. The agreement terms follow what ISO/IEC 27002:2022 control 5.20 asks an agreement to cover, shortened to what a sample can check: the information to be protected and its classification, the security requirements and controls, incident notification with a time limit, the right to audit or to receive assurance, subcontracting, return and deletion at the end, and confidentiality. "Checked when the agreement is signed or renewed" is tested on a sample: each sampled agreement has a record, dated on or before its signature or renewal, that its security terms cover {supplier_agreement_terms}; an agreement that was signed before the control applied is tested for the same terms, and a missing term is fixed within {agreement_gap_period} or at the next renewal. A supplier with no agreement at all, or an expired one, fails. The boundaries to the controls around it:
+
+- **CTL-SC-005** tests the transfer terms of the agreement linked from each transfer register entry ({transfer_terms}), per flow. This control tests that the supplier has an agreement with security terms at all. Where one agreement serves both, it is read once for each.
+- **CTL-SR-003** tests the development-specific terms of an outsourced development contract (secure development, the right to audit the development process, code ownership, escrow). General supplier-agreement terms stay here.
+- **CTL-SR-002** tests the customer side of cloud use: the acquisition review, the responsibility split, the data location and change-notification terms of the cloud agreement, and the exit. This control tests the same cloud agreement for the general terms every supplier agreement should have. The cloud agreement is one document, read once for each.
+- **CTL-PS-002** tests non-disclosure agreements with individuals and with external parties. The confidentiality term here only confirms that the supplier's agreement has one; a person's own agreement is tested there.
+- **CTL-PM-004** keeps the register of contractual requirements the organization has to meet. This control tests the terms the organization asks of its suppliers, not the obligations placed on the organization.
+
+A DPA or other legal terms for personal data are not listed in {supplier_agreement_terms}: they come from the obligations in the CTL-PM-004 register and are tested there. NIST SA-9 (a) was already mapped, since it requires external providers to meet the organization's security requirements in the agreement; SA-4 and SR-5 are added because they ask for the same terms in the acquisition contract. NIS2 Art. 21(2)(d) names security in the relationships with direct suppliers and is unchanged.
 
 ## Out of scope
 

@@ -18,7 +18,7 @@ Each item uses the same fields:
 - **Why:** the reason for the change.
 - **See:** a section of an attachment (listed below) with the full analysis.
 
-**Please reply per item** with one of: *accepted*, *accepted with changes* (give the wording), or *not accepted* (give the reason). Items 1 to 3 already apply in the library as local extensions, and item 4 is being added as one. If an answer differs from what the library applies, the library is changed to follow it.
+**Please reply per item** with one of: *accepted*, *accepted with changes* (give the wording), or *not accepted* (give the reason). Items 1 to 4 already apply in the library as local extensions. If an answer differs from what the library applies, the library is changed to follow it.
 
 ## Attachments
 
@@ -103,10 +103,17 @@ These controls are the library's own proposals; Document F doesn't define them. 
 
 ### 4. CTL-SR-001 Provider and supplier security assurance: no test that a supplier agreement exists (A.5.20)
 
-- **Ask:** gap, closed by an extension. The library is extending this control locally; the proposed wording will follow.
+- **Ask:** extension. The library applies it locally.
 - **Document F today:** "Every in-scope provider has a current assurance record (security report, certificate or attestation) mapped to the responsibilities it supports, reviewed at least every {provider_review_period}." The control maps A.5.19 to A.5.22.
 - **The gap:** A.5.20 *Addressing information security within supplier agreements* is mapped here, but the statement tests only assurance records. Nothing in Document F tests that an agreement with security terms exists. Two library controls, CTL-SC-005 and CTL-SR-003, rely on CTL-SR-001 for exactly that test.
-- **Proposed (suggested starting point):** add a clause that every in-scope supplier has a current agreement whose security terms cover {supplier_agreement_terms}, checked when the agreement is signed or renewed.
+- **Proposed statement:** "Every in-scope provider has a current assurance record (security report, certificate or attestation) mapped to the responsibilities it supports, reviewed at least every {provider_review_period}; and every in-scope supplier has a current agreement whose security terms cover {supplier_agreement_terms}, checked when the agreement is signed or renewed, with any term missing from an existing agreement added within {agreement_gap_period} of being found missing, or by its next renewal if that is earlier."
+- **Added parameters (illustrative):**
+  - supplier_agreement_terms = the information to be protected and its classification; the security requirements and controls the supplier must meet; notification of security incidents, with a time limit; the right to audit the supplier or to receive independent assurance; conditions for subcontracting, with the same security terms passed on to subcontractors; return or deletion of the organization's information at the end of the agreement; and confidentiality.
+  - agreement_gap_period = 12 months.
+- **Mapping:**
+  - Annex A: no change, because A.5.20 is already mapped.
+  - NIST SP 800-53 Rev. 5: adds SA-4 (security requirements in the agreement) and SR-5 (contract terms against supply chain risk). SA-9 (a) and SR-3 are already mapped.
+  - NIS2 Art. 21(2): unchanged, (d).
 - **Why:** without the clause, A.5.20 is mapped but not tested.
 - **See:** A5, section CTL-SC-005 (Rationale); A8, section CTL-SR-003 (Rationale).
 
@@ -201,6 +208,6 @@ The review rounds suggested these points as well. The product owner decided on 2
 This section is for the library's own repository; the authors can ignore it.
 
 - Decisions: product-owner decision 3 in this folder's [README](README.md#product-owner-decisions) (2026-12-05), and the decision sheet on issue #528 (2026-12-06).
-- Item 4 is being extended locally in #538. Once it merges, its proposed statement replaces the starting point above and is sent as a follow-up.
+- Item 4's wording was added by #538 after the first delivery, so send it to the GERA review project as a follow-up.
 - Earlier item numbers, as used in the review files and in #528: 1→1, 2→2, 3→3, 4→5, 5→6, 6→7, 7→9, 11→8, 12→10, 15→4, 16→11. Earlier items 8, 9 and 10 (cell pass criteria) are merged into items 1, 2 and 3, and the scope part of earlier item 9 into item 10. Earlier items 13, 14 and part of 16 are under "Not sent".
 - Proposals from the Framework crosswalks (`crosswalks/`) that would change further Document F controls are not part of this feedback. They are open decisions collected in #525.

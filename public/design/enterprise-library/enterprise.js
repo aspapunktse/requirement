@@ -315,7 +315,7 @@
     if (!x) return '';
     return `<section class="extension"><span class="label">${esc(x.source)}</span>
       <p class="muted">This is a Document F control. The statement above and the items below were extended locally; they are not in Document F (the extension is also proposed to its authors).</p>
-      <dl class="maprows"><dt>Added Annex A</dt><dd>${x.annexA.map((code) => annexChip({ code, verify: false }, c)).join('')}</dd>
+      <dl class="maprows"><dt>Added Annex A</dt><dd>${x.annexA.length ? x.annexA.map((code) => annexChip({ code, verify: false }, c)).join('') : 'none (already mapped)'}</dd>
         ${x.nist && x.nist.length ? `<dt>Added NIST</dt><dd>${esc(x.nist.join('; '))}</dd>` : ''}
         <dt>NIS2 Art. 21(2)</dt><dd>${esc(x.nis2 || 'unchanged')}</dd>
         ${x.addedParameters ? `<dt>Added parameters</dt><dd>${esc(x.addedParameters)}</dd>` : ''}
