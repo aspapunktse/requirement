@@ -219,9 +219,144 @@ None of these is an assessment objective, so no Control mapping can satisfy them
 
 ### 5.4 Scope definition and External Service Providers
 
-- **Obligation.** Before assessing, state which assets are in scope (SG p. 2 (2)). External Service Providers (cloud, managed service, security providers) may satisfy requirements, if evidence shows they implement the objectives (AG p. 12-13 (8-9)).
+- **Obligation.** Before assessing, state which assets are in scope (SG p. 4 (2)). External Service Providers (cloud, managed service, security providers) may satisfy requirements, if evidence shows they implement the objectives (AG p. 12-13 (8-9)).
 - **Evidence needed.** Asset list by type for the FCI boundary, including paper FCI and any Specialized Assets treated as out of the assessment (with the reason); a list of ESPs and, for each requirement they carry, their evidence (a service description, a shared-responsibility record or an assurance report). In the app this is a Compliance Boundary and Control Inheritance from a Provider (CONTEXT.md); CTL-SR-002 records the responsibility split for cloud services.
 
 ### 5.5 Contract-specific obligations (outside the pinned sources)
 
 - The contract states whether Level 1 Final (Self) status is a condition of award, and may add other clauses (for example reporting rules). The pinned guides do not cover this. Record each contract that carries FCI, its CMMC level condition and any extra clause in the obligations register of CTL-PM-004, with the contract owner.
+
+## 6. Proposed changes
+
+Eight proposals. Each prefers a mapping correction or an extension of an existing Control (same owner, trigger and evidence, decidable in one test) before a new Control; two new Controls are proposed where no existing owner and test fit. IDs of new Controls are provisional: the sibling crosswalks (#530-#532) may propose the same Control, and #525 merges duplicates into one proposal per Control. Parameter values are illustrative, as in the A.5-A.8 proposals. Extensions of Document F Controls (proposals 2, 6 and 7) follow product-owner decision 3: applied locally and fed back to Document F's authors in [document-f-feedback.md](../document-f-feedback.md).
+
+### Proposal 1. New Control: identification and authentication of users, processes and devices
+
+- **Gap and Requirements.** No Control requires unique identification or authentication of processes and devices, or says that access is limited to identified, authorized processes and devices. AC.L1-b.1.i [b], [c], [e], [f]; IA.L1-b.1.v [a]-[c]; IA.L1-b.1.vi [b], [c].
+- **Affected Controls.** New `CTL-IA-003` (provisional ID, family IA after CTL-IA-002). Related and unchanged: CTL-IA-001, CTL-IA-002, CTL-AC-005, CTL-AC-006, CTL-CM-002.
+- **Proposed content.**
+  - Name: Identification and authentication of users, processes and devices.
+  - Statement: Every user, every process that acts on behalf of a user (service accounts, scheduled tasks, scripts, automatic updates) and every device that can reach in-scope systems has a unique identifier recorded in {identity_register} against the person or owner who authorized it; access is refused to any user, process or device without that authorization; shared or anonymous accounts exist only as entries in the access exception register of CTL-AC-005; each user, process and device is authenticated, by a credential or certificate that is not a vendor default, before access is granted; and {identity_register} is reconciled with the directory, the service account list and the asset inventory of CTL-CM-002 at least every {identity_reconciliation_period}.
+  - Parameters: identity_register = the user directory, the service account inventory and the device inventory of CTL-CM-002, each entry with an owner and an approver; identity_reconciliation_period = 3 months; device authentication = certificate, 802.1X or a device compliance check, chosen per network.
+  - Behaviour PREVENTIVE; domain group Identity and access; owner Head of identity and access management; NIST SP 800-53 Rev. 5 IA-2; IA-3; IA-4; IA-5; NIS2 Art. 21(2) points (i) and (j) (to verify); ISO 27001 Annex A: none (see impact).
+  - Evidence: directory and service account export, device list with identifiers, authentication configuration, a sample of connections by each kind of identity, and the reconciliation record.
+- **Expected coverage after.** AC.L1-b.1.i Full, IA.L1-b.1.v Full, IA.L1-b.1.vi Full.
+- **Impact on mappings.** No Annex A item moves: A.5.16 stays on CTL-AC-004 and A.8.5 on CTL-IA-001, because each item maps whole to one Control. Other Frameworks may map to it (user accounts and device identification are common requirements).
+- **Rationale and alternatives.** Extending CTL-IA-001 was considered and rejected: it tests multi-factor sign-in of interactive users, and device and process identity need different evidence and a different sample. CTL-AC-005 tests the role rule set, CTL-CM-002 only the inventory, CTL-IA-002 only workloads' stored credentials and is owned by platform engineering. Remaining gap: none. Needs decision 5 (parameter wording).
+
+### Proposal 2. Extend CTL-SC-002: boundaries and publicly accessible subnetworks
+
+- **Gap and Requirements.** SC.L1-b.1.x [a]-[h]: no definition of the external boundary, no required monitoring or protection at boundaries. SC.L1-b.1.xi [a], [b]: no register of public-facing components and no required separation.
+- **Affected Controls.** `CTL-SC-002` (Document F). References, unchanged: CTL-SC-003, CTL-AU-001, CTL-AU-002, CTL-SC-001, CTL-SC-006.
+- **Current and proposed statement.**
+  - Current: In-scope networks are segmented by zone and traffic between zones is permitted only by rules recorded in the approved rule base.
+  - Proposed: Add: the external boundary of the in-scope networks and each key internal boundary (at least the boundary around any enclave that holds regulated information, such as FCI, and between development, test and production) are recorded in {boundary_register} with the devices that enforce them; every boundary denies traffic by default; connections and denied traffic at each boundary are logged to CTL-AU-001 and alerts on them are triaged under CTL-AU-002; traffic that crosses a boundary over an untrusted network is encrypted under CTL-SC-001 or CTL-SC-006; and every component reachable from the public (internet-facing web servers, VPN gateways, publicly accessible cloud services), including those on the exposure register of CTL-SC-003, is recorded in {boundary_register} and placed in a subnetwork that is physically or logically separated from the internal zones, with no traffic from it to the internal zones except under the rule base.
+  - Parameters added: boundary_register = the boundary list and diagram of the network security standard; boundary_review_period = 12 months and after a network change.
+  - Owner, behaviour and NIST (SC-7) unchanged.
+- **Expected coverage after.** SC.L1-b.1.x Full and SC.L1-b.1.xi Full. SC.L1-b.1.xi is N/A when there are no public-facing components; then the added clause is vacuous (decision 4).
+- **Impact on mappings.** A.8.22 stays on CTL-SC-002; no Annex A item moves. NIS2 and ISO fields unchanged. Other Frameworks that map to CTL-SC-002 are checked at merge, since the statement is longer.
+- **Rationale and alternatives.** Same owner (Head of network engineering), same evidence (diagram, rule base, firewall configuration, boundary logs) and one test (sample each boundary and each public component). Monitoring and protection are tested here by reference to the Controls that own them, so the owner of CTL-AU-002 keeps owning alert triage. Alternative: a new `CTL-SC-008` Boundary protection, if the product owner does not want to extend a Document F Control. Depends on decision 3 for [g], [h].
+
+### Proposal 3. New Control: external systems
+
+- **Gap and Requirements.** No Control identifies and verifies all connections to and use of external systems. AC.L1-b.1.iii [a]-[f].
+- **Affected Controls.** New `CTL-AC-008` (provisional ID, family AC after CTL-AC-007; NIST AC-20 first). Related and unchanged: CTL-SR-001, CTL-SR-002, CTL-AC-006, CTL-SC-002, CTL-SC-005, CTL-SC-007.
+- **Proposed content.**
+  - Name: External systems.
+  - Statement: Every connection from in-scope systems to an external system, and every external system that may use or connect to in-scope systems, is recorded in {external_systems_register} with its owner, purpose and approver; "external" includes personally owned, partner and contractor devices, third-party and cloud services, networks of the organization that are outside the scope of the in-scope systems, and the internet; before it is enabled and at least every {external_review_period}, each connection and each use is verified by an agreement, an assurance record under CTL-SR-001 or a technical check of the other side (a certificate, an allowed address or a device compliance check under CTL-AC-006); and connections and use not in the register are blocked or, where they cannot be blocked technically, limited by a rule that personnel acknowledged under CTL-PM-002, with compliance sampled.
+  - Parameters: external_systems_register = the register kept with the network security standard and the cloud services policy; external_review_period = 12 months.
+  - Behaviour PREVENTIVE; domain group Protection (with CTL-SC-002); owner Head of network engineering; NIST AC-20; CA-3; SC-7; NIS2 Art. 21(2) point (i) (to verify); ISO 27001 Annex A: none (see impact).
+  - Evidence: external systems register, firewall allow and deny rules, agreements or assurance records, device compliance reports, policy acknowledgements.
+- **Expected coverage after.** AC.L1-b.1.iii Full.
+- **Impact on mappings.** No Annex A item moves (A.8.20 is on CTL-SC-003, A.5.23 on CTL-SR-002). The guide counts a company's own networks outside the assessment scope as "external" (AG p. 22 (18)); the register must list them.
+- **Rationale and alternatives.** Extending CTL-SC-002 covers connections only, CTL-AC-006 remote access only and CTL-SR-002 cloud services only, and each has a different owner; the requirement needs one register and one test. Remaining gap: none.
+
+### Proposal 4. Extend CTL-PE-001: visitor monitoring and physical access devices
+
+- **Gap and Requirements.** PE.L1-b.1.ix [b] visitor activity monitored outside secure areas; [d]-[f] physical access devices identified, controlled and managed as a whole.
+- **Affected Controls.** `CTL-PE-001` (local proposal #223). References, unchanged: CTL-PE-002, CTL-PS-004.
+- **Current and proposed statement.** Current text is in `enterprise-data.js` (visitors identified and escorted beyond reception; entries recorded; badges and keys issued on approval and recorded against the holder). Add: visitors are distinguishable from personnel (a visitor badge) and their activity in zones that hold in-scope systems is monitored by their escort, by cameras or by review of the visitor record when they leave; the physical access devices of every zone (keys, locks, combinations and door codes, badges and readers) are listed in {access_device_inventory} with the zone each opens; a device lost, not returned or compromised is deactivated, or its lock or code changed, within {access_device_sla}; and the inventory is checked against the zones' access lists at least every {physical_access_review_period}. Parameter added: access_device_sla = 1 working day for badges, 5 working days for locks and combinations.
+- **Expected coverage after.** PE.L1-b.1.ix Full.
+- **Impact on mappings.** A.7.1-A.7.3 stay on CTL-PE-001; no Annex A item moves. CTL-PS-004 keeps return of issued assets; the two reference each other.
+- **Rationale and alternatives.** Same owner (Head of facilities), trigger (entry to a zone) and evidence (access system, key and badge register, visitor log). Alternative: extend CTL-PE-002 for the monitoring part; rejected because the device inventory belongs with the entry control. Condition: decision 8 (whether readers and locks, which are Operational Technology, are in scope of [d]-[f]).
+
+### Proposal 5. Keep CMMC-SUP-01 as the Control for public information
+
+- **Gap and Requirements.** No Enterprise Control states who may post, a review before posting, a review of published content or a removal procedure. AC.L1-b.1.iv [a]-[e].
+- **Affected Controls.** Supplementary Control `CMMC-SUP-01` (import file; PER_SYSTEM, mandatory). No Enterprise Control changes. CTL-SC-005 (Partial) stays as a technical support.
+- **Proposed change.** A mapping decision, not a text change: map AC.L1-b.1.iv to `CMMC-SUP-01` Full, as the import file does, and confirm it is carried into the Enterprise Control Library as a Supplementary Control. Checked against AG p. 24-25 (20-21): its description covers who may post or process ([a]), procedures that keep FCI off public systems ([b]), review before posting ([c]), review of content already posted ([d]) and removal and handling of an improper posting ([e]). Its `intent` states the same reading of CTL-SC-005 and access control as this crosswalk. No wording change is needed.
+- **Expected coverage after.** AC.L1-b.1.iv Full.
+- **Impact on mappings.** None on Annex A. A Supplementary Control is an ordinary Control once created (CONTEXT.md), so CMMC Level 2 (3.1.22, the same practice) can map to it too; #530 should reuse it, not propose another.
+- **Rationale and alternatives.** Only FCI and CUI frameworks require this, so a Framework-origin Control fits. Alternatives: promote it to an Enterprise Control (for example `CTL-SC-008` Public information control) so the library stays one list; or extend CTL-SC-005 (rejected: its owner is security operations and its test is technical, while the posting rule is a content owner's process). Needs decision 6.
+
+### Proposal 6. Extend CTL-VR-001: report flaws and correct all severities
+
+- **Gap and Requirements.** SI.L1-b.1.xii [c], [d] no time to report flaws and no test; [e], [f] no correction time for medium and low flaws or for flaws other than scanned vulnerabilities.
+- **Affected Controls.** `CTL-VR-001` (Document F). References: CTL-CM-001 (drift), CTL-SI-002 (vendor advisories).
+- **Current and proposed statement.**
+  - Current: In-scope assets are scanned at least every {scan_interval} and vulnerabilities rated critical or high are remediated within {remediation_sla}.
+  - Proposed: In-scope assets are scanned at least every {scan_interval}; every flaw identified, from scans, vendor advisories, configuration drift reports and security tests, is reported to the System owner and the head of security operations within {flaw_report_sla}; and flaws are corrected within {remediation_sla}, or an accepted risk is recorded.
+  - Parameters: scan_interval = 7 days (unchanged); flaw_report_sla = 2 working days; remediation_sla = 14 days (critical), 30 days (high), 90 days (medium), 180 days (low) (the last two added, illustrative). A flaw means a security-relevant defect: patches, service packs, hot fixes and signature updates (AG p. 44 (40)).
+- **Expected coverage after.** SI.L1-b.1.xii Full.
+- **Impact on mappings.** A.8.8 stays on CTL-VR-001. Other Frameworks that map to CTL-VR-001 get longer deadlines for lower severities; check at merge. Feed back to Document F's authors with the other extensions.
+- **Rationale and alternatives.** Same owner, trigger and evidence (scan reports, patch records) and one test. Alternative: a new "Flaw reporting" Control, rejected as the same people and records.
+
+### Proposal 7. Extend CTL-SI-001: scheduled scans and real-time scanning of external files
+
+- **Gap and Requirements.** SI.L1-b.1.xv [a]-[c]: no scan frequency and no real-time scanning of files from external sources.
+- **Affected Controls.** `CTL-SI-001` (Document F). Reference: CTL-MP-001 (removable media).
+- **Current and proposed statement.** Current: Every in-scope endpoint and server runs the approved endpoint protection agent with signatures or detections updated within {agent_update_age}. Proposed: add "performs a full scan at least every {full_scan_interval}, and scans in real time every file from an external source (a download, an email attachment, a removable medium, a cloud sync) as it is downloaded, opened or executed". Parameter added: full_scan_interval = 7 days.
+- **Expected coverage after.** SI.L1-b.1.xv Full. SI.L1-b.1.xiii and SI.L1-b.1.xiv stay Full.
+- **Impact on mappings.** A.8.7 and A.8.1 stay on CTL-SI-001. Feed back to Document F's authors.
+- **Rationale and alternatives.** Same owner, trigger and evidence (agent console, scan results). Alternative: a separate scanning Control; rejected as the same agent configuration.
+
+### Proposal 8. Extend CTL-MP-001 to non-digital media (needs decision 7)
+
+- **Gap and Requirements.** MP.L1-b.1.vii [a]: the Requirement covers paper and other non-digital media (AG p. 31 (27)); CTL-MP-001 does not, and CTL-SI-003 covers paper but not storage media. No single Control covers the whole Requirement.
+- **Affected Controls.** `CTL-MP-001`; reference `CTL-SI-003`.
+- **Proposed change.** Add to CTL-MP-001: "and paper and other non-digital media holding in-scope information are destroyed or redacted before disposal to the {paper_destruction_standard} of CTL-SI-003, with the destruction certificates or record kept". CTL-SI-003 keeps ownership of the route, the containers and the certificates; the clause makes CTL-MP-001's test sample both, so one test decides the Requirement.
+- **Expected coverage after.** MP.L1-b.1.vii Full.
+- **Impact on mappings.** A.7.10 and A.7.14 stay on CTL-MP-001, A.5.33 and A.8.10 on CTL-SI-003. It sits beside the product-owner decision of 2026-12-05 that paper disposal is CTL-SI-003's (a7-physical.md, a5-organizational.md); it adds a cross-reference and does not move that ownership, but it means two Controls test the same paper route.
+- **Rationale and alternatives.** (a) The extension above; (b) keep both Partial and record the paper part as a gap (the Level 1 self-assessment then cannot be MET, since one NOT MET objective fails the requirement); (c) map MP.L1-b.1.vii Full to CTL-SI-003 and extend it to sanitise digital media (rejected: it reverses the A.7.10/A.7.14 decision); (d) a third Control for media disposal (rejected: duplicates both).
+
+## 7. Counts
+
+Level 1 has one level and no profiles. All counts reconcile to 15 Requirements, 63 assessment objectives and 68 Controls.
+
+### 7.1 Requirements
+
+| State | Requirements | IDs |
+| --- | ---: | --- |
+| Full, against the 68 Controls as they stand | 4 | AC.L1-b.1.ii, PE.L1-b.1.viii, SI.L1-b.1.xiii, SI.L1-b.1.xiv |
+| Partial-only (coverage gap) | 11 | AC.L1-b.1.i, AC.L1-b.1.iii, AC.L1-b.1.iv, IA.L1-b.1.v, IA.L1-b.1.vi, MP.L1-b.1.vii, PE.L1-b.1.ix, SC.L1-b.1.x, SC.L1-b.1.xi, SI.L1-b.1.xii, SI.L1-b.1.xv |
+| Unmapped (no Full and no Partial) | 0 | |
+| Pending (unresolved source or scope question) | 0 | Conditions on the Full verdicts and PE.L1-b.1.ix scope are in section 3 and decision 8, not pending |
+| **Total** | **15** | Reconciles to section 2.2 |
+
+- If `CMMC-SUP-01` is counted (import file Supplementary Control): Full 5 (AC.L1-b.1.iv added), Partial-only 10.
+- After all eight proposals and with `CMMC-SUP-01` kept: **Full 15, Partial-only 0**. The Full verdicts come from: CTL-AC-005 (1: ii), CTL-PE-001 (2: viii, ix), CTL-SI-001 (3: xiii, xiv, xv), CTL-IA-003 (3: i, v, vi), CTL-SC-002 (2: x, xi), CTL-AC-008 (1: iii), CTL-VR-001 (1: xii), CTL-MP-001 (1: vii), CMMC-SUP-01 (1: iv). Total 15.
+- Without proposal 8 (paper), MP.L1-b.1.vii stays Partial-only (14 Full, 1 Partial-only). Without proposal 5, AC.L1-b.1.iv stays Partial-only.
+- Compare with the import file against Annex A base Controls: 8 Full, 7 Partial-only (section 2.3).
+
+### 7.2 Controls
+
+| State | Controls |
+| --- | ---: |
+| Matched to at least one Requirement (section 4) | 27 |
+| No match | 41 |
+| **Total (26 Document F plus 42 local proposals)** | **68** |
+
+Of the 27 matched, 3 give Full coverage today (CTL-AC-005, CTL-PE-001, CTL-SI-001). The other 24 give only Partial coverage. After the proposals the library would have 70 Controls (68 plus CTL-IA-003 and CTL-AC-008) and five extensions: CTL-SC-002, CTL-VR-001 and CTL-SI-001 (Document F, three more extensions to feed back) and CTL-PE-001 and CTL-MP-001 (local).
+
+## 8. Open product-owner decisions
+
+1. **The "2.0" label of the import file.** Options: (a) keep `version: "2.0"` and note the guide edition (2.13, September 2024) in the description; (b) rename the Framework version to "2.13". Recommendation: (a). "2.0" names the CMMC model and is part of the Framework's key; "2.13" is the guide's revision and the guides never use "2.0". A later guide revision that changes a Requirement then becomes a new Framework version.
+2. **Paper FCI is in scope but is not a System.** The Scoping Guide counts paper as FCI at rest (SG p. 4 (2)). Enterprise Controls apply to Systems in a Compliance Boundary, and paper has none. Options: (a) represent FCI on paper as an Information Type with a Sensitivity Level on the System that handles the contract, and rely on the Organization Control Implementation of CTL-SI-003 and CTL-MP-001; (b) add a "paper and physical FCI" record to the Boundary. Recommendation: (a) for now. It needs no new model and is enough for the MP.L1-b.1.vii test.
+3. **Encryption scope and FCI classification.** CTL-SC-001 sets `encryption_scope = confidential and above`, but the Sensitivity Level scale in CTL-RA-001 is Public, Internal, Sensitive, Highly Sensitive, Critical Sensitivity, so "confidential" is not a level name. SC.L1-b.1.x [g], [h] and the guide's encryption example depend on it. Options: (a) fix the parameter to a named level and set FCI to that level or above; (b) leave it and treat SC-001 as not covering FCI. Recommendation: (a), and state the FCI Sensitivity Level in the Boundary description.
+4. **Objective-level evidence and Not Applicable.** The guide scores per objective, and N/A at requirement or objective level counts as MET (AG p. 12 (8)); the import file holds no objective list. Options: (a) put the objective letters in the Requirement `text` or in each mapping rationale; (b) leave as is. And for SC.L1-b.1.xi with no public systems, whether to use the app's Not Applicable status per System. Recommendation: (a) for the letters; use per-System Not Applicable for the public-access requirement.
+5. **Parameters and test wording.** Illustrative values proposed in section 6 (3 months, 7 days, 2 working days, 90 and 180 days, the CTL-SI-001 update age of 3 days against the guide's "daily" example) need the product owner's approval or other values. Also whether CTL-AC-005's test must check function-level permissions (AC.L1-b.1.ii). Recommendation: accept the values as illustrative; add the function-level wording to CTL-AC-005's test notes.
+6. **Supplementary Controls in the replaced library (proposal 5).** Options: (a) keep CMMC-SUP-01 as a Supplementary Control beside the 68; (b) promote it to an Enterprise Control; (c) extend CTL-SC-005. Recommendation: (a); revisit if the product owner wants one flat list.
+7. **Paper and media disposal (proposal 8).** Options: (a) extend CTL-MP-001 with a cross-reference clause; (b) leave Partial and accept the gap; (c) the other alternatives listed in proposal 8. Recommendation: (a), because a Level 1 self-assessment cannot be MET with the paper objective open.
+8. **Physical access devices that are Operational Technology.** Badge readers and electronic locks are Operational Technology, which is a Specialized Asset and not assessed (SG p. 5 (3)), yet PE.L1-b.1.ix [d]-[f] ask about keys, locks, combinations and card readers (AG p. 36 (32)). Options: (a) keep the guide's wording and require the device inventory for all; (b) limit it to keys and badges. Recommendation: (a), because it is the stricter reading and matches the guide's own examples.
+9. **Where the annual self-assessment and affirmation live (section 5.1, 5.2).** Options: (a) a Recurring Internal Audit per Compliance Boundary, yearly, plus a Document Requirement for the SPRS record and the affirmation; (b) CTL-CA-001 (independent review) as the carrier; (c) CTL-PM-004's obligations register only. Recommendation: (a), because it gives a due date and a stored record; CTL-PM-004 lists the obligation. A Control for it is not proposed, because an attestation is not a safeguard. Also confirm the affirming official rule in 32 CFR 170.22 against the regulation.
+10. **Where Document F feedback goes.** Proposals 2, 6 and 7 extend three more Document F Controls (CTL-SC-002, CTL-VR-001, CTL-SI-001). Options: (a) apply locally and add to document-f-feedback.md, as decision 3 of the README did for the first three; (b) hold them until #525 merges overlapping proposals. Recommendation: (b), so the feedback is one list.
