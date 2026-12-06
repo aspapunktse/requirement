@@ -61,7 +61,7 @@ The Assessment Guide has **15 Requirements** in six domains (AG p. 3-4 contents;
 | SI.L1-b.1.xiv | Update Malicious Code Protection | System and Information Integrity | 1 ([a]) | AG p. 49-50 (45-46) |
 | SI.L1-b.1.xv | System & File Scanning | System and Information Integrity | 3 ([a]-[c]) | AG p. 51-52 (47-48) |
 
-Total: 15 Requirements, 63 assessment objectives. Level 1 has no further level or profile, so each Requirement appears once.
+Total: 15 Requirements, 59 assessment objectives. Level 1 has no further level or profile, so each Requirement appears once.
 
 ### 2.3 Import file reconciliation
 
@@ -295,7 +295,7 @@ Eight proposals. Each prefers a mapping correction or an extension of an existin
 - **Affected Controls.** `CTL-VR-001` (Document F). References: CTL-CM-001 (drift), CTL-SI-002 (vendor advisories).
 - **Current and proposed statement.**
   - Current: In-scope assets are scanned at least every {scan_interval} and vulnerabilities rated critical or high are remediated within {remediation_sla}.
-  - Proposed: In-scope assets are scanned at least every {scan_interval}; every flaw identified, from scans, vendor advisories, configuration drift reports and security tests, is reported to the System owner and the head of security operations within {flaw_report_sla}; and flaws are corrected within {remediation_sla}, or an accepted risk is recorded.
+  - Proposed: In-scope assets are scanned at least every {scan_interval}; every flaw identified, from scans, vendor advisories, configuration drift reports and security tests, is reported to the System owner and the head of security operations within {flaw_report_sla}; and flaws are corrected within {remediation_sla}. A flaw that cannot be corrected in time is allowed only as an enduring exception with documented mitigations, or as a temporary deficiency with a plan of action that shows corrective progress (AG p. 12 (8)); a bare risk acceptance does not meet the Control.
   - Parameters: scan_interval = 7 days (unchanged); flaw_report_sla = 2 working days; remediation_sla = 14 days (critical), 30 days (high), 90 days (medium), 180 days (low) (the last two added, illustrative). A flaw means a security-relevant defect: patches, service packs, hot fixes and signature updates (AG p. 44 (40)).
 - **Expected coverage after.** SI.L1-b.1.xii Full.
 - **Impact on mappings.** A.8.8 stays on CTL-VR-001. Other Frameworks that map to CTL-VR-001 get longer deadlines for lower severities; check at merge. Feed back to Document F's authors with the other extensions.
@@ -321,7 +321,7 @@ Eight proposals. Each prefers a mapping correction or an extension of an existin
 
 ## 7. Counts
 
-Level 1 has one level and no profiles. All counts reconcile to 15 Requirements, 63 assessment objectives and 68 Controls.
+Level 1 has one level and no profiles. All counts reconcile to 15 Requirements, 59 assessment objectives and 68 Controls.
 
 ### 7.1 Requirements
 
