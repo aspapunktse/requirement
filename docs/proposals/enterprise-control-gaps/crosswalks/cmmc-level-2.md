@@ -143,12 +143,12 @@ Locators give the Assessment Guide page of the practice, PDF page first, printed
 | AU.L2-3.3.9 Audit Management; AG p. 97-98 (89-90) | none; open: a, b (2 objectives) | Gap (no Control) | No Control limits management of audit logging to a defined subset of privileged users. | Proposal 13 (extend CTL-AU-001, new CTL-AU-003) gives Full |
 | CM.L2-3.4.1 System Baselining; AG p. 99-101 (91-93) | CTL-CM-001: a, c; CTL-CM-002: d, f; open: b, e (6 objectives) | Partial only | The baseline is CTL-CM-001 and the inventory CTL-CM-002; no single Control covers both halves. Neither says the baseline and inventory include firmware and documentation. | Stays Partial only: the practice is split between Controls (decision 2) |
 | CM.L2-3.4.2 Security Configuration Enforcement; AG p. 102-103 (94-95) | CTL-CM-001: a; open: b (2 objectives) | Partial only | CTL-CM-001 holds the approved baseline and detects deviations within 24 hours (a). Enforcement (b) is not tested in every environment: the SaaS, on-premises and Legacy cells only check or sign off compliance (a weekly scan, a signed checklist), and detection alone is not enforcement. | Proposal 18 (extend CTL-CM-001, CTL-CM-003, CTL-CM-004) gives Full |
-| CM.L2-3.4.3 System Change Management; AG p. 104-105 (96-97) | CTL-CM-003: a, b, c, d (all 4) | Full | Full by CTL-CM-003: every production change is recorded, approved by risk class and linked to the artifact. | None |
+| CM.L2-3.4.3 System Change Management; AG p. 104-105 (96-97) | CTL-CM-003: b, c; open: a, d (4 objectives) | Partial only | CTL-CM-003 requires every production change to be approved by risk class and linked to the artifact (b, c). The Azure platform and workload cells test only that deployments through the pipeline link a merged pull request, so a change made outside the pipeline (in the portal or on a host) is neither tracked nor logged by the test (a, d); only the AWS and SaaS cells compare the audit log with approved changes. | Proposal 18 (extend CTL-CM-001, CTL-CM-003, CTL-CM-004) gives Full |
 | CM.L2-3.4.4 Security Impact Analysis; AG p. 106-107 (98-99) | none; open: a (1 objectives) | Gap (no Control) | CTL-CM-003 approves changes by risk class; it does not require an analysis of the security impact before implementation. | Proposal 18 (extend CTL-CM-001, CTL-CM-003, CTL-CM-004) gives Full |
 | CM.L2-3.4.5 Access Restrictions for Change; AG p. 108-110 (100-102) | CTL-SA-003: e, g, h; open: a, b, c, d, f (8 objectives) | Partial only | CTL-SA-003 restricts, approves and enforces logical access to repositories and pipelines. Physical access restrictions for changes, and documenting the logical restrictions as such, are not covered. | Proposal 18 (extend CTL-CM-001, CTL-CM-003, CTL-CM-004) gives Full |
 | CM.L2-3.4.6 Least Functionality; AG p. 111-112 (103-104) | CTL-CM-001: b; open: a (2 objectives) | Partial only | The baseline configures resources, but no Control defines essential capabilities on the principle of least functionality. | Proposal 18 (extend CTL-CM-001, CTL-CM-003, CTL-CM-004) gives Full |
 | CM.L2-3.4.7 Nonessential Functionality; AG p. 113-115 (105-107) | CTL-CM-004: a, b, c; CTL-SC-002: g, h, i, j, k, l; open: d, e, f, m, n, o (15 objectives) | Partial only | Programs by CTL-CM-004, ports and protocols by the rule base of CTL-SC-002. Essential functions and services are not defined or restricted, and no Control owns all 15 objectives. | Proposal 18 (extend CTL-CM-001, CTL-CM-003, CTL-CM-004) gives Full |
-| CM.L2-3.4.8 Application Execution Policy; AG p. 116-117 (108-109) | CTL-CM-004: a, b, c (all 3) | Full | Full by CTL-CM-004: only software from the approved catalog runs (deny-all, permit-by-exception) and the catalog specifies what is allowed. | None |
+| CM.L2-3.4.8 Application Execution Policy; AG p. 116-117 (108-109) | CTL-CM-004: a, b; open: c (3 objectives) | Partial only | CTL-CM-004 requires that only software from the approved catalog runs and the catalog specifies what is allowed (a, b). Its Azure and AWS cells only test approved images, AMIs or an approved container registry at deployment. A VM can pass and still run software installed after deployment, so execution of authorized software only (c, AG p. 108) is not enforced at runtime in those environments. | Proposal 18 (extend CTL-CM-001, CTL-CM-003, CTL-CM-004) gives Full |
 | CM.L2-3.4.9 User-Installed Software; AG p. 118-119 (110-111) | CTL-CM-004: a, b; open: c (3 objectives) | Partial only | CTL-CM-004 sets the rule and controls installs. Monitoring of installations by users is not required; only privileged utility use is logged. | Proposal 18 (extend CTL-CM-001, CTL-CM-003, CTL-CM-004) gives Full |
 | IA.L2-3.5.1 Identification [CUI Data]; AG p. 120-121 (112-113) | CTL-IA-001: a; CTL-CM-002: c; open: b (3 objectives) | Partial only | Users are identified (CTL-IA-001), devices inventoried (CTL-CM-002). Processes acting for users are not identified. | Proposal 1 (new CTL-IA-003) gives Full |
 | IA.L2-3.5.2 Authentication [CUI Data]; AG p. 122-124 (114-116) | CTL-IA-001: a; open: b, c (3 objectives) | Partial only | Users are authenticated by multi-factor sign-in. Processes and devices are not required to authenticate before access. | Proposal 1 (new CTL-IA-003) gives Full |
@@ -232,8 +232,8 @@ All 68 Controls, in the order of the inventory. "Full for" lists practices the C
 | CTL-IA-002 | Secrets management | No match | No match | IA.L2-3.5.10 |
 | CTL-CM-001 | Secure configuration baseline | none | CM.L2-3.4.1, CM.L2-3.4.2, CM.L2-3.4.6 | CA.L2-3.12.3 |
 | CTL-CM-002 | System and asset inventory | none | AC.L2-3.1.1, CM.L2-3.4.1, IA.L2-3.5.1 | none |
-| CTL-CM-003 | Change management | CM.L2-3.4.3 | none | CM.L2-3.4.4 |
-| CTL-CM-004 | Approved software and images | CM.L2-3.4.8 | CM.L2-3.4.7, CM.L2-3.4.9 | AC.L2-3.1.7 |
+| CTL-CM-003 | Change management | none | CM.L2-3.4.3 | CM.L2-3.4.4 |
+| CTL-CM-004 | Approved software and images | none | CM.L2-3.4.7, CM.L2-3.4.8, CM.L2-3.4.9 | AC.L2-3.1.7 |
 | CTL-VR-001 | Vulnerability remediation | none | RA.L2-3.11.2, RA.L2-3.11.3, SI.L2-3.14.1 | CA.L2-3.12.2 |
 | CTL-VR-002 | Security testing | No match | No match | none |
 | CTL-AU-001 | Centralized security logging | none | AU.L2-3.3.1, AU.L2-3.3.7, AU.L2-3.3.8 | none |
@@ -539,9 +539,9 @@ Twenty-two proposals. Proposals 1 to 8 are the Level 1 proposals ([cmmc-level-1.
 
 - **Gap and Requirements.** CM.L2-3.4.4 [a] security impact analysis before a change; CM.L2-3.4.5 [a]-[d], [f] physical and logical access restrictions for changes defined, documented, approved and enforced (CTL-SA-003 covers part of the logical side); CM.L2-3.4.6 [a] essential capabilities defined; CM.L2-3.4.7 [d]-[f], [m]-[o] essential functions and services defined and the rest restricted; CM.L2-3.4.9 [c] installation of software by users monitored.
 - **Affected Controls.** `CTL-CM-001`, `CTL-CM-003`, `CTL-CM-004` (Document F). References: CTL-SA-003, CTL-PE-001, CTL-SC-002.
-- **Proposed statement.** CTL-CM-001 adds: "the baseline defines the essential programs, functions, ports, protocols and services of each resource, and nonessential ones are disabled or blocked". CTL-CM-003 adds: "the security impact of every change is analysed before approval, and the physical and logical access restrictions for making changes are defined, documented, approved and enforced `{change_access_rules}`". CTL-CM-004 adds: "software installation by users is controlled by `{user_install_policy}`, and every attempt is logged and reviewed". For CM.L2-3.4.2 (Partial only today): CTL-CM-001 adds "deviations from the baseline are corrected or blocked, not only detected"; the SaaS, on-premises and Legacy cells' tests show enforcement (policy deny, automatic reapplication or a blocking control) instead of a scan or a signed checklist, and where the Legacy platform cannot enforce, the deviation is an enduring exception with mitigations in the security plan. Parameters: change_access_rules = who may make a change to what, from where and in which window; user_install_policy = administrators only, or a catalog of approved applications users can install themselves.
+- **Proposed statement.** CTL-CM-001 adds: "the baseline defines the essential programs, functions, ports, protocols and services of each resource, and nonessential ones are disabled or blocked". CTL-CM-003 adds: "the security impact of every change is analysed before approval, and the physical and logical access restrictions for making changes are defined, documented, approved and enforced `{change_access_rules}`". CTL-CM-004 adds: "software installation by users is controlled by `{user_install_policy}`, and every attempt is logged and reviewed". For CM.L2-3.4.2 (Partial only today): CTL-CM-001 adds "deviations from the baseline are corrected or blocked, not only detected"; the SaaS, on-premises and Legacy cells' tests show enforcement (policy deny, automatic reapplication or a blocking control) instead of a scan or a signed checklist, and where the Legacy platform cannot enforce, the deviation is an enduring exception with mitigations in the security plan. For CM.L2-3.4.8 and CM.L2-3.4.3 (Partial only today): the Azure and AWS cells of CTL-CM-004 enforce an application execution policy at runtime, not only a deployment-time image or registry check (Defender for Cloud adaptive application controls, Azure Policy guest configuration or an application-control policy such as App Control or AppLocker on VMs, an SSM-distributed allow-list or equivalent on EC2, and an admission or runtime policy on containers), and their tests sample running processes against the approved catalog; the cells of CTL-CM-003 add detection of changes made outside the pipeline (Azure Activity Log and Resource Graph compared with pipeline runs, as the AWS cell already does with CloudTrail), tested on a sample of resources. The same runtime tests carry CM.L2-3.4.7 and CM.L2-3.4.9 [c] (installs monitored). Parameters: change_access_rules = who may make a change to what, from where and in which window; user_install_policy = administrators only, or a catalog of approved applications users can install themselves.
 - **Test and evidence.** Baseline exports showing disabled services; a change record with its impact analysis; the change access rules; the install policy and the install attempt log.
-- **Expected coverage after.** CM.L2-3.4.4, 3.4.5, 3.4.6, 3.4.7 and 3.4.9 Full, and CM.L2-3.4.2 Full. CM.L2-3.4.1 stays Partial only (baseline in CTL-CM-001, inventory in CTL-CM-002; decision 2).
+- **Expected coverage after.** CM.L2-3.4.4, 3.4.5, 3.4.6, 3.4.7 and 3.4.9 Full, and CM.L2-3.4.2, CM.L2-3.4.3 and CM.L2-3.4.8 Full. CM.L2-3.4.1 stays Partial only (baseline in CTL-CM-001, inventory in CTL-CM-002; decision 2).
 - **Impact on mappings.** A.8.9, A.8.32 stay on CTL-CM-001 and CTL-CM-003; feed back to Document F's authors.
 - **Rationale and alternatives.** Each addition is in the owner's existing scope and the same evidence file. A single "least functionality" Control was considered and rejected: it would duplicate the baseline.
 
@@ -600,8 +600,8 @@ Twenty-two proposals. Proposals 1 to 8 are the Level 1 proposals ([cmmc-level-1.
 
 | Verdict | Practices |
 | --- | --- |
-| Full | 27 (21 by an Enterprise Control, 6 by a Supplementary Control) |
-| Partial only | 56 |
+| Full | 25 (19 by an Enterprise Control, 6 by a Supplementary Control) |
+| Partial only | 58 |
 | Gap (no Control) | 25 |
 | Pending | 2 |
 | **Total** | **110** |
@@ -615,7 +615,7 @@ By family:
 | AC Access Control | 22 | 7 | 9 | 6 | 0 | 70 |
 | AT Awareness and Training | 3 | 3 | 0 | 0 | 0 | 9 |
 | AU Audit and Accountability | 9 | 0 | 4 | 5 | 0 | 29 |
-| CM Configuration Management | 9 | 2 | 6 | 1 | 0 | 44 |
+| CM Configuration Management | 9 | 0 | 8 | 1 | 0 | 44 |
 | IA Identification and Authentication | 11 | 1 | 5 | 5 | 0 | 25 |
 | IR Incident Response | 3 | 0 | 3 | 0 | 0 | 14 |
 | MA Maintenance | 6 | 2 | 3 | 1 | 0 | 10 |
@@ -626,15 +626,15 @@ By family:
 | CA Security Assessment | 4 | 1 | 2 | 0 | 1 | 14 |
 | SC System and Communications Protection | 16 | 2 | 7 | 6 | 1 | 41 |
 | SI System and Information Integrity | 7 | 1 | 6 | 0 | 0 | 20 |
-| **Total** | **110** | **27** | **56** | **25** | **2** | **320** |
+| **Total** | **110** | **25** | **58** | **25** | **2** | **320** |
 
 ### 7.2 Assessment objectives
 
 | Objectives | Count |
 | --- | --- |
-| In Full practices | 68 |
-| Covered, in Partial-only practices | 90 |
-| Open, in Partial-only practices | 104 |
+| In Full practices | 61 |
+| Covered, in Partial-only practices | 94 |
+| Open, in Partial-only practices | 107 |
 | In Gap practices | 51 |
 | In Pending practices | 7 |
 | **Total** | **320** |
@@ -645,8 +645,8 @@ Only the objectives in Full practices count toward a MET practice; covered objec
 
 | Enterprise Controls | Count |
 | --- | --- |
-| Full for at least one practice | 14 |
-| Partial for at least one practice, Full for none | 23 |
+| Full for at least one practice | 12 |
+| Partial for at least one practice, Full for none | 25 |
 | No match | 31 |
 | **Total** | **68** |
 
