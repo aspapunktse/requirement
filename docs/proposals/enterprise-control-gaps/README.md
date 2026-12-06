@@ -4,11 +4,11 @@ Follow-up to #219. Document F ([Hybrid Control Matrix](https://www.aspa.se/grc/f
 
 | Theme | Issue | Uncovered items | New controls | Document F controls extended |
 | --- | --- | --- | --- | --- |
-| [A.5 Organizational controls](a5-organizational.md) | #221 | 23 | 16 | 0 |
+| [A.5 Organizational controls](a5-organizational.md) | #221 | 23 | 16 | 1 |
 | [A.6 People controls](a6-people.md) | #222 | 7 | 5 | 1 |
 | [A.7 Physical controls](a7-physical.md) | #223 | 14 | 10 | 0 |
 | [A.8 Technological controls](a8-technological.md) | #224 | 18 | 11 | 2 |
-| **Total** | | **62** | **42** | **3** |
+| **Total** | | **62** | **42** | **4** |
 
 Result: 68 Enterprise Controls (26 from Document F, 42 new) cover all 93 Annex A items, against 93 base Controls today. No Annex A item stays an Annex A Control.
 
@@ -47,7 +47,7 @@ The product owner decided the six questions below on 2026-12-05. The design prot
    **Decision (2026-12-05):** Full replacement. All 93 Annex A items are covered by 68 Enterprise Controls (26 from Document F, 42 new). The crosswalk's assumption that uncovered items stay as Annex A Controls goes.
 3. **Changing Document F's controls.** Are the 3 extensions of Document F controls (CTL-IR-001, CTL-AU-001, CTL-CM-004) local changes, or fed back to Document F's authors (GERA-006)?
 
-   **Decision (2026-12-05):** Both. The extensions apply locally now and are fed back to Document F's authors, together with three items agreed earlier: CTL-AC-004 ("Joiner, mover and leaver deprovisioning") tests no joiner step, and CTL-PS-001 tests the joiner gate meanwhile; CTL-AC-001 could grant privileged roles only after the role training is recorded (CTL-AT-001 keeps a deadline instead); CTL-CM-003 has no class for emergency changes, which CTL-CM-005 relies on. The list is in [document-f-feedback.md](document-f-feedback.md). On 2026-12-06 (#528) the product owner settled the points the review rounds had suggested as well, and the document is sent to the GERA review project.
+   **Decision (2026-12-05):** Both. The extensions apply locally now and are fed back to Document F's authors, together with three items agreed earlier: CTL-AC-004 ("Joiner, mover and leaver deprovisioning") tests no joiner step, and CTL-PS-001 tests the joiner gate meanwhile; CTL-AC-001 could grant privileged roles only after the role training is recorded (CTL-AT-001 keeps a deadline instead); CTL-CM-003 has no class for emergency changes, which CTL-CM-005 relies on. The list is in [document-f-feedback.md](document-f-feedback.md). On 2026-12-06 (#528) the product owner settled the points the review rounds had suggested as well, and the document is sent to the GERA review project. On 2026-12-06 (#528, #538) a fourth extension, CTL-SR-001 for A.5.20, was added on the same terms.
 4. **New domain groups.** Document F has nine domain groups; may these proposals add four?
 
    **Decision (2026-12-05):** Yes. Governance and assurance, People, Physical and media, and Secure development are added, 13 groups in all.
