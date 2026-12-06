@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { GET as signIn } from "@/app/api/auth/sign-in/route";
 import { GET as callback } from "@/app/api/auth/callback/route";
 import { POST as signOut } from "@/app/api/auth/sign-out/route";
-import { resolveEntraUser } from "@/lib/entra-user";
+import { resolveEntraUser, resolveInTransaction } from "@/lib/entra-user";
 import { sanitizeReturnTo } from "@/lib/entra-auth";
 import { openSession, openFlow, sealFlow, sealSession } from "@/lib/entra-session";
 import {
@@ -300,6 +300,40 @@ describe("callback: which User signs in", () => {
     expect(results.every((result) => result.ok)).toBe(true);
     expect(new Set(results.map((result) => (result.ok ? result.user.id : ""))).size).toBe(1);
     expect(await prisma.user.count({ where: { entraObjectId: OID } })).toBe(1);
+  });
+});
+
+describe("first sign-in race, interleaved deterministically", () => {
+  afterEach(async () => {
+    await prisma.user.deleteMany({ where: { name: { startsWith: PREFIX } } });
+  });
+
+  it("treats a User linked to this very identity, seen only by the email lookup, as a match", async () => {
+    await prisma.user.deleteMany({ where: { name: { startsWith: PREFIX } } });
+    // The other call committed its create after our identity lookup (which saw nothing) and before our email lookup.
+    const existing = await prisma.user.create({
+      data: { name: `${PREFIX}Interleaved`, email: email("interleaved"), entraTenantId: TENANT, entraObjectId: OID },
+    });
+    const identity = { tenantId: TENANT, objectId: OID, email: email("interleaved"), name: `${PREFIX}Interleaved` };
+    const result = await prisma.$transaction(async (tx) => {
+      const blind = new Proxy(tx, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver);
+          if (prop !== "user") return value;
+          return new Proxy(value, {
+            get(model, method, r) {
+              if (method === "findUnique") return async () => null;
+              const fn = Reflect.get(model, method, r);
+              return typeof fn === "function" ? fn.bind(model) : fn;
+            },
+          });
+        },
+      });
+      return resolveInTransaction(blind, identity);
+    });
+    expect(result).toMatchObject({ ok: true, how: "matched" });
+    if (result.ok) expect(result.user.id).toBe(existing.id);
+    expect(await userCount()).toBe(1);
   });
 });
 

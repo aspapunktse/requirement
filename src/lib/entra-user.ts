@@ -18,31 +18,39 @@ export type UserResolution =
 
 type Tx = Prisma.TransactionClient;
 
-async function resolveInTransaction(tx: Tx, identity: EntraIdentity): Promise<UserResolution> {
+/** Exported for the race regression test only. */
+/** A User already linked to this identity: refuse if deactivated, else refresh name and (unless another User holds it) email. */
+async function resolveMatched(tx: Tx, identity: EntraIdentity, byIdentity: User): Promise<UserResolution> {
+  const { email, name } = identity;
+  if (byIdentity.deactivatedAt) return { ok: false, reason: "deactivated", userId: byIdentity.id };
+  const holder = await tx.user.findFirst({
+    where: { email: { equals: email, mode: "insensitive" }, id: { not: byIdentity.id } },
+    select: { id: true },
+  });
+  const emailChanged = !holder && byIdentity.email.toLowerCase() !== email;
+  if (name === byIdentity.name && !emailChanged) return { ok: true, user: byIdentity, how: "matched" };
+  // The same User id throughout: history stays attached when the Entra account's email or name changes.
+  const user = await tx.user.update({
+    where: { id: byIdentity.id },
+    data: { name, ...(emailChanged ? { email } : {}) },
+  });
+  return { ok: true, user, how: "matched" };
+}
+
+export async function resolveInTransaction(tx: Tx, identity: EntraIdentity): Promise<UserResolution> {
   const { tenantId, objectId, email, name } = identity;
 
   const byIdentity = await tx.user.findUnique({
     where: { entraTenantId_entraObjectId: { entraTenantId: tenantId, entraObjectId: objectId } },
   });
-  if (byIdentity) {
-    if (byIdentity.deactivatedAt) return { ok: false, reason: "deactivated", userId: byIdentity.id };
-    const holder = await tx.user.findFirst({
-      where: { email: { equals: email, mode: "insensitive" }, id: { not: byIdentity.id } },
-      select: { id: true },
-    });
-    const emailChanged = !holder && byIdentity.email.toLowerCase() !== email;
-    if (name === byIdentity.name && !emailChanged) return { ok: true, user: byIdentity, how: "matched" };
-    // The same User id throughout: history stays attached when the Entra account's email or name changes.
-    const user = await tx.user.update({
-      where: { id: byIdentity.id },
-      data: { name, ...(emailChanged ? { email } : {}) },
-    });
-    return { ok: true, user, how: "matched" };
-  }
+  if (byIdentity) return resolveMatched(tx, identity, byIdentity);
 
   const byEmail = await tx.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
   if (byEmail) {
-    // Linked to an Entra account already (necessarily another one: the identity lookup above found nothing).
+    // Linked to this very identity: a concurrent first sign-in of the same account committed between the identity lookup above and
+    // this one (READ COMMITTED: each statement has its own snapshot). It is the identity match, not a clash.
+    if (byEmail.entraTenantId === tenantId && byEmail.entraObjectId === objectId) return resolveMatched(tx, identity, byEmail);
+    // Linked to a different Entra account: refused, never merged.
     if (byEmail.entraObjectId !== null || byEmail.entraTenantId !== null) {
       return { ok: false, reason: "email-clash", userId: byEmail.id };
     }
