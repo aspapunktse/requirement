@@ -447,8 +447,8 @@ Every proposal of the two CMMC crosswalks is merged above. The table lists the C
 
 | Control | Crosswalk | Proposal | Change in one line |
 | --- | --- | --- | --- |
-| `CTL-AC-007` (local) | Cyber Essentials | CE-P6 | Device unlock: lock credential, failed-attempt limit and no vendor default on devices (CE-CFG-06 to CE-CFG-09); owner question in decision 18 |
-| `CTL-AC-003` (local) | Cyber Essentials | CE-P9 | Third-party accounts and the authentication method are recorded and approved (CE-UAC-01) |
+| `CTL-AC-007` (local) | Cyber Essentials | CE-P6 | Device unlock: a credential of at least 6 characters, and at most 10 guesses in 5 minutes or lockout after 10 failures (values the source requires; CE-CFG-06 to CE-CFG-09); owner question in decision 18 |
+| `CTL-AC-003` (local) | Cyber Essentials | CE-P9 | The account review includes accounts that suppliers, contractors and managed service providers use, and records how each authenticates (CE-UAC-01) |
 | Cyber Essentials Supplementary Controls | Cyber Essentials | CE-P13 | Add `CE-SUP-06` (scope and certification) and `CE-SUP-07` (obligations O6 to O8) for the scope rules CE-SC-01 to CE-SC-06, CE-SC-09, CE-SC-14; `CE-SUP-07` needs sourcing first (decisions 5, 22) |
 | `CTL-CP-003` | DEF STAN | PR-02 | Business continuity risk assessment covers security during disruption (4201) |
 | DEF STAN Supplementary Controls | DEF STAN | PR-04 | Reuse `DEFSTAN-SUP-01` and `DEFSTAN-SUP-02` for Cyber Essentials and Cyber Essentials Plus certification (0001, 0002) |
