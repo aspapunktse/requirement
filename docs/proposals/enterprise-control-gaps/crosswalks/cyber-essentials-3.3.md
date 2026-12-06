@@ -393,3 +393,37 @@ Proposal IDs (CE-P1 to CE-P13) are local to this file. Control IDs for new Contr
 - **Expected coverage:** CE-SC-01 to CE-SC-06, CE-SC-09 and CE-SC-14 Full by CE-SUP-06.
 - **Effect on other mappings:** none on Annex A. The import file adds two Supplementary Controls and their mappings after review. D2 and D3 of section 2.2 are applied to the Requirement texts in the same change.
 
+## 7. Counts
+
+Cyber Essentials 3.3 has one profile, so there is one set of counts. They reconcile to the source inventory (section 2.1: 14 + 7 + 9 + 4 + 12 + 1 = 47 Requirement rows in section 3) and to the 68 Controls (section 4: 68 rows).
+
+| Measure | Full | Partial-only | Unmapped (Gap) | Pending | Total |
+| --- | --- | --- | --- | --- | --- |
+| Current baseline, Enterprise Controls only | 3 | 30 | 14 | 0 | 47 |
+| Of the Gaps: scope rules (CE-SC-01 to 05, 09, 14) | | | 7 | | 7 |
+| Of the Gaps: safeguards with no Control (CE-FW-02, FW-03, CFG-02, CFG-04, CFG-08, CFG-09, SUM-03) | | | 7 | | 7 |
+| Current baseline plus the five existing Supplementary Controls kept | 10 | 25 | 12 | 0 | 47 |
+| After CE-P1 to CE-P12 (Enterprise Controls) | 39 | 1 (CE-SC-06) | 7 (scope rules) | 0 | 47 |
+| After CE-P1 to CE-P13 | 47 | 0 | 0 | 0 | 47 |
+
+- Full today: CE-CFG-05, CE-UAC-04, CE-UAC-05.
+- Partial-only today (30): CE-SC-06, 07, 08, 10, 11, 12, 13; CE-FW-01, 04, 05, 06, 07; CE-CFG-01, 03, 06, 07; CE-SUM-01, 02, 04; CE-UAC-01, 02, 03, 06, 07, 08, 09, 10, 11, 12; CE-MP-01.
+- Unmapped: no Requirement has a Partial mapping and no Full mapping together with a Gap; a Gap here means no Control matches at all.
+- Pending: none of the 47 verdicts is pending. The pending items are the certification obligations O6 to O8 in section 5, which are not Requirements of this source.
+- "After" counts are expected coverage if every proposal is approved and its Controls pass their tests; they are not an assessment of any System. The expected total after CE-P1 to CE-P12 counts CE-SC-06 as Partial because only a scope statement, not a Control, can say that no cloud service is excluded.
+- Controls: 68 reviewed, 25 matched at least once (as a verdict or as support), 43 with no match. CE-P4 would make 69 Controls; CE-P13 adds two Supplementary Controls to the Cyber Essentials Framework only.
+
+## 8. Open product-owner decisions
+
+1. **Licensing of the import.** The import sets `QUOTABLE` and quotes the source; the PDF grants no licence (all material is Crown copyright, p. 1). Options: (a) confirm a licence in writing or from the NCSC site and keep `QUOTABLE`; (b) switch the Framework to `PARAPHRASE_ONLY` and reword. **Recommendation:** (b) until a licence is confirmed, as the safer choice.
+2. **The corporate VPN sentence (p. 5).** The definition says the VPN must be administered so the firewall controls can apply. Options: (a) a new Requirement CE-FW-08; (b) fold it into CE-SC-08; (c) leave it in the definitions. **Recommendation:** (b), as CTL-AC-006 and CE-P12 already cover it.
+3. **Treatment of "should".** The import includes five "should" statements but not the "should always use MFA for administrative accounts and internet-accessible accounts" sentence (pp. 21 to 22). Options: (a) include it in CE-UAC-05; (b) drop the other "should" Requirements; (c) keep as is. **Recommendation:** (a). It changes no verdict, since CTL-IA-001 already requires MFA on every interactive sign-in and phishing-resistant methods for administrators.
+4. **Supplementary Controls after the proposals.** Options: (a) keep all five; (b) retire CE-SUP-01 to CE-SUP-04 when CE-P1, CE-P5 and CE-P6 are imported and keep CE-SUP-05; (c) retire all five. **Recommendation:** (c), with CE-SUP-05 last, so the thresholds live in one place and a Requirement has one Full Control.
+5. **Tighten the shared patch parameter.** CE-P1 changes CTL-VR-001's value for high from 30 to 14 days for every Framework. Options: (a) tighten the shared Control; (b) keep 30 days and keep CE-SUP-01. **Recommendation:** (a), because the source calls any longer period a serious risk and a single stricter value is simpler to operate.
+6. **Annex A mapping of the new firewall Control.** Options: (a) map CTL-SC-008 to A.8.20 beside CTL-SC-003, since Control Mappings are many-to-many; (b) leave it without an Annex A mapping like CTL-PM-001; (c) take the extension alternative in CE-P4 and add no Control. **Recommendation:** (a), and take the new Control: it is the only route that makes CE-FW-01 Full.
+7. **A.5.17 authentication information.** It maps only to CTL-IA-002 (workload secrets). Options: (a) extend CTL-IA-001 (CE-P5) and map A.5.17 to it as well; (b) add a separate user authentication information Control; (c) leave as is. **Recommendation:** (a), unless the CMMC identification and authentication proposal is taken, in which case merge under #525.
+8. **Owner of device unlocking.** CTL-AC-007 is owned by the head of facilities. Options: (a) extend CTL-AC-007 and keep the owner; (b) extend CTL-AC-007 and name end-user computing as test owner; (c) put the settings in CTL-CM-001's baseline. **Recommendation:** (a) for now with the owner question raised in the next review round; (c) would leave CE-CFG-06 Partial.
+9. **Changes to Document F Controls.** CE-P1, CE-P3, CE-P5 and CE-P7 change Document F Controls (CTL-VR-001, CTL-CM-001, CTL-IA-001, CTL-AC-001), and CE-P7 changes how its Microsoft 365 and platform cells use PIM. Options: (a) local only; (b) local and added to document-f-feedback.md as suggestions. **Recommendation:** (b), marked as suggested, not agreed.
+10. **Scope rules as Requirements.** Seven of the 47 Requirements are scope rules no Enterprise Control can meet. Options: (a) keep them mapped to the Supplementary Control CE-SUP-06; (b) move the scope rules into a Framework scope statement and keep only safeguards as Requirements. **Recommendation:** (a), because Requirements are the unit of the Statement of Applicability.
+11. **Source for the certification obligations.** O6 to O8 cannot be verified from this document. Options: (a) authorise sourcing and pinning the NCSC question set and the Cyber Essentials Plus test specification; (b) leave CE-SUP-07 out. **Recommendation:** (a), before CE-SUP-07 is imported.
+12. **Values the source does not give.** CE-P4 (rule_review_period 12 months, rule_removal_sla 30 days) and CE-P5 (compromise_reset_sla 24 hours) are illustrative because the source says only "when no longer needed" and "promptly". Options: (a) accept the illustrative values; (b) leave the parameters unset. **Recommendation:** (a), marked illustrative as in Document F.
