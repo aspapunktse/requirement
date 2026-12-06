@@ -157,3 +157,98 @@ Columns follow the guide's template. "Verdict" is the current one against the ba
 - **Third parties (pp. 12 to 13).** Accounts the organisation owns are in scope even when a supplier uses them; devices owned by an MSP administrator, contractor or customer are out of scope but the organisation must still confirm they are configured correctly.
 - **Strict Framework.** The import sets `strictComplianceRequired`, so only Fulfilled counts: a Not Applicable answer (for example "no passwords are used") does not count as met, as the import's own question for CE-SUP-04 states.
 
+## 4. Control to Requirement
+
+All 68 Controls of the baseline, in inventory order. Verdicts are current; "After" notes refer to section 6. "No match" is explicit for every Control that has none.
+
+| Enterprise Control ID | Matching Requirement IDs | No match or pending notes |
+| --- | --- | --- |
+| CTL-AC-001 Privileged access protection | CE-UAC-06 (Partial); CE-UAC-07 (Partial, supports CTL-AC-004) | Time-bound privileged access matches only part of the separate-account and privilege-removal Requirements. After CE-P7: CE-UAC-06 Full. |
+| CTL-IA-001 Multi-factor authentication | CE-CFG-05 (Full); CE-UAC-05 (Full); CE-UAC-03, CE-UAC-08, CE-UAC-09, CE-UAC-10 (Partial) | After CE-P5: CE-UAC-03, -08, -09, -10, -11, -12 Full. Also the supporting reference for CE-FW-04 and CE-FW-03 (MFA and password rules). |
+| CTL-AC-002 Inactive account management | CE-UAC-04 (Full); CE-CFG-01 (Partial) | Also supports CE-SC-11 (third-party accounts, once named in CE-P11). |
+| CTL-AC-003 User access review | CE-UAC-01 (Partial); supports CE-UAC-07 | After CE-P9: CE-UAC-01 Full. |
+| CTL-AC-004 Joiner, mover and leaver deprovisioning | CE-UAC-07 (Partial); supports CE-UAC-02 and CE-UAC-04 | Has no joiner step (agreed feedback item 4). After CE-P8: CE-UAC-02 and CE-UAC-07 Full. |
+| CTL-IA-002 Secrets management | No match | No match. It covers credentials of workloads, not user passwords or default passwords. No Cyber Essentials Requirement is about workload secrets. |
+| CTL-CM-001 Secure configuration baseline | CE-SUM-02 (Partial) | After CE-P3: CE-CFG-01, -02, -03, -04 and CE-SUM-03 Full. Supports CE-SC-10 (customer-side cloud configuration). |
+| CTL-CM-002 System and asset inventory | CE-SC-06 (Partial); supports CE-SC-01, CE-SC-05, CE-SC-07, CE-SC-08, CE-SC-12 | Inventory of systems and assets; no scope boundary statement. |
+| CTL-CM-003 Change management | CE-FW-06 (Partial, with CTL-SC-002) | Change approval covers firewall rule changes; no business-need field. |
+| CTL-CM-004 Approved software and images | CE-CFG-03 (Partial); CE-MP-01 (Partial, allow-listing option) | After CE-P2: CE-SUM-01 and CE-SUM-02 Full. After CE-P10: provides the allow-listing option of CE-MP-01. |
+| CTL-VR-001 Vulnerability remediation | CE-SUM-04 (Partial) | After CE-P1: CE-SUM-04 Full. |
+| CTL-VR-002 Security testing | No match | No match. Security testing is not a Cyber Essentials Requirement (CE-SC-14 only recommends development and testing). |
+| CTL-AU-001 Centralized security logging | No match | No match. The source has no logging or time-synchronisation requirement. |
+| CTL-AU-002 Security monitoring and alerting | No match | No match. The source has no monitoring requirement. |
+| CTL-SI-001 Endpoint protection | CE-MP-01 (Partial); supports CE-SC-05 | After CE-P10: CE-MP-01 Full. |
+| CTL-SC-001 Data encryption | No match | No match. The source has no encryption requirement. Device encryption in CTL-PE-004 and CTL-AC-006 exceeds it. |
+| CTL-SC-002 Network segmentation | CE-FW-01, CE-FW-05, CE-FW-06, CE-FW-07 (Partial); supports CE-SUM-02 | After CE-P4 the firewall Requirements move to the proposed CTL-SC-008; CTL-SC-002 stays as supporting evidence. |
+| CTL-SC-003 Public exposure restriction | CE-FW-04 (Partial); supports CE-FW-01 | The exposure register is what CE-P4 reuses for firewall administrative interfaces. |
+| CTL-SC-004 Cryptographic key management | No match | No match. No key management requirement in the source. |
+| CTL-CP-001 Backup | No match | No match. Backup is recommended, not required (section C, pp. 6 to 7). The Control exceeds the source. |
+| CTL-CP-002 Recovery testing | No match | No match. As CTL-CP-001. |
+| CTL-IR-001 Incident response handling | CE-UAC-12 (Partial) | After CE-P5: CE-UAC-12 moves to CTL-IA-001; CTL-IR-001 supports as the reporting route. |
+| CTL-IR-002 Significant incident reporting | No match | No match. Cyber Essentials has no incident-reporting requirement. |
+| CTL-SR-001 Provider and supplier security assurance | CE-SC-11 (Partial); supports CE-SC-10 | After CE-P11: CE-SC-11 Full. |
+| CTL-PT-001 Personal data inventory | No match | No match. No personal data requirement. |
+| CTL-PM-001 AI system inventory | No match | No match. AI systems are out of the source's scope. This is the Control with no Annex A mapping. |
+| CTL-PM-002 Information security policy framework | No match | No match. The source has no policy requirement. |
+| CTL-PM-003 Security roles and responsibilities | No match | No match. The source assigns responsibility to the applicant (p. 4) but sets no role requirement. |
+| CTL-AC-005 Role-based access and segregation of duties | CE-UAC-02 (Partial); supports CE-UAC-01 | Role model approves permissions; no per-account approval. |
+| CTL-SI-002 Threat intelligence | No match | No match. |
+| CTL-SA-001 Security requirements in projects and acquisitions | No match | No match. |
+| CTL-PS-004 Return of assets | Supports CE-SC-12 (no verdict of its own) | Records issued devices against the holder; the Requirement is about scope and configuration of loaned devices. |
+| CTL-RA-001 Information classification and labelling | No match | No match. Classification is not a Cyber Essentials requirement. |
+| CTL-SC-005 Information transfer and data leakage prevention | No match | No match. |
+| CTL-SR-002 Cloud service security | CE-SC-10 (Partial) | After CE-P11: CE-SC-10 Full. |
+| CTL-IR-003 Post-incident review and evidence handling | No match | No match. |
+| CTL-CP-003 Security during disruption | No match | No match. |
+| CTL-PM-004 Legal, regulatory and contractual obligations | No match | No match. |
+| CTL-CM-006 Intellectual property rights | CE-SUM-01 (Partial, licensed part only) | After CE-P2 the licence part is cited from CTL-CM-004. |
+| CTL-SI-003 Records retention and information deletion | No match | No match. |
+| CTL-CA-001 Independent review of information security | No match | No match. Independent review is not required by the source; the Cyber Essentials Plus audit is a certification obligation (section 5). |
+| CTL-CA-003 Compliance with policies | No match | No match. |
+| CTL-PS-001 Personnel screening and terms of employment | No match | No match. |
+| CTL-PS-002 Confidentiality and non-disclosure agreements | No match | No match. |
+| CTL-PS-003 Disciplinary process | No match | No match. |
+| CTL-AT-001 Security awareness and training | CE-UAC-11 (Partial) | After CE-P5 CE-UAC-11 moves to CTL-IA-001; CTL-AT-001 supplies the education part. |
+| CTL-AC-006 Remote working and remote access | CE-SC-08, CE-SC-12, CE-SC-13 (Partial); supports CE-SC-07 | After CE-P12: CE-SC-07, -08, -12, -13 Full. |
+| CTL-PE-001 Physical perimeter and entry control | No match | No match. Physical security is not in the source. |
+| CTL-PE-002 Physical security monitoring | No match | No match. |
+| CTL-PE-003 Environmental protection and supporting utilities | No match | No match. |
+| CTL-PE-006 Working in secure areas | No match | No match. |
+| CTL-PE-007 Equipment siting and protection | No match | No match. |
+| CTL-PE-004 Assets off-premises | CE-SC-07 (Partial) | Personal devices only when enrolled and compliant; portable devices encrypted. |
+| CTL-PE-005 Cabling security | No match | No match. |
+| CTL-MA-001 Equipment maintenance | No match | No match. |
+| CTL-AC-007 Clear desk and clear screen | CE-CFG-06, CE-CFG-07 (Partial) | After CE-P6: CE-CFG-06, -07, -08, -09 Full. |
+| CTL-MP-001 Storage media lifecycle and secure disposal | No match | No match. Removable media is not in the source; the allow-listing or anti-malware option governs what runs. |
+| CTL-SA-002 Secure development lifecycle | No match | No match. Exceeds CE-SC-14's recommendation. |
+| CTL-SR-003 Outsourced development oversight | No match | No match. |
+| CTL-SA-003 Source code and pipeline protection | No match | No match. |
+| CTL-CM-005 Separation of environments | No match | No match. |
+| CTL-SA-004 Test information | No match | No match. |
+| CTL-PT-002 Data masking | No match | No match. |
+| CTL-CP-004 Capacity management | No match | No match. |
+| CTL-CP-005 Redundancy of information processing facilities | No match | No match. |
+| CTL-SC-006 Network service security | Supports CE-FW-01 (no verdict of its own) | Covers the security features of firewall services as network services, not firewall rules or host firewalls. |
+| CTL-SC-007 Web filtering | Supports CE-MP-01 (malicious websites objective) | Blocks malicious and phishing domains on managed devices on and off the network. |
+| CTL-CA-002 Protection of systems during audit testing | No match | No match. |
+
+Of the 68 Controls, 25 match at least one Requirement (as a verdict or as support) and 43 have no match: Cyber Essentials is a narrow technical scheme (five themes plus scope), so governance, people, physical, logging, encryption, recovery and development Controls exceed it. After the proposals in section 6, CTL-SC-008 (proposed) is the 69th Control if CE-P4 is taken as a new Control.
+
+## 5. Obligations beyond technical coverage
+
+The pinned source states the technical requirements and the scope rules. It describes certification only in one place (p. 4): the applicant is responsible for meeting every requirement, and "might also be required to supply evidence" before the Certification Body awards certification at the level applied for. It does not describe the self-assessment questionnaire, who signs it, the Cyber Essentials Plus audit or renewal. Those obligations are **pending**: they are verified only against the NCSC question set and the Cyber Essentials Plus test specification, which are not part of this source. Until then the rows below say what the source states and what is unverified. These obligations are not Enterprise Control coverage and no Enterprise Control should carry them (CE-P13 proposes Supplementary Controls).
+
+| # | Obligation | Source | State | Evidence it needs |
+| --- | --- | --- | --- | --- |
+| O1 | The scope is agreed with the Certification Body before the assessment begins | p. 7 | Stated. No Control covers it. | The Certification Body's recorded acceptance of the scope statement, dated before the assessment. |
+| O2 | A partial scope is justified to the assessor | p. 7 | Stated. No Control covers it. | A written justification per excluded part (for example a sub-set segregated by a firewall or VLAN with no internet traffic). |
+| O3 | The applicant meets every requirement and supplies evidence on request | p. 4 | Stated. CE-SC and the technical rows give the evidence per Requirement. | An evidence pack per Requirement from section 3, kept current. |
+| O4 | Externally managed services: the organisation can confirm and demonstrate that the technical controls are met | p. 12 | Stated. CTL-SR-001 gives part (CE-SC-11). | Provider assurance records and confirmation that the controls they operate meet the tests. |
+| O5 | Cloud provider commitments are in the contract or documents it references | p. 12 | Stated. CTL-SR-002 gives part (CE-SC-10). | Agreement clauses or referenced security or privacy statements, per theme the provider implements (Table 1). |
+| O6 | Self-assessment questionnaire completed, with answers for the agreed scope and approval by a board-level person | not in the source | Pending. Assumed from the scheme's published assessment process; not verifiable here. | The completed questionnaire and a dated approval record. Resolve by reading the current NCSC question set. |
+| O7 | Cyber Essentials Plus: a technical audit of the same requirements by a Certification Body | not in the source | Pending. | The audit report and findings closed. Resolve with the Cyber Essentials Plus test specification. |
+| O8 | Annual renewal and re-assessment when the scope or infrastructure changes | not in the source | Pending. | Certificate dates and the renewal assessment. Resolve with the scheme's certification rules. |
+| O9 | Table 2 decisions: which third-party and personal devices are in scope by role | pp. 12 to 13 | Stated. No Control covers the decision (CTL-AC-006 and CTL-PE-004 cover the devices). | A recorded role-by-device-ownership decision list. |
+
+The import sets `strictComplianceRequired`, so these obligations only count when Fulfilled. The Library currently has no way to carry O6 to O8 as evidence with a validity period; that is why CE-P13 proposes a dated certification Supplementary Control rather than an Enterprise Control.
+
