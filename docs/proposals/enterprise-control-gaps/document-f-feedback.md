@@ -2,7 +2,7 @@
 
 Document F, the [Hybrid Control Matrix](https://www.aspa.se/grc/f-hybrid-control-matrix.html), is an external draft (GERA-006). It defines the 26 Enterprise Controls that the Enterprise Control Library proposal is built from. This file is the local list of feedback for its authors, agreed by the product owner on 2026-12-05 ([README decision 3](README.md#product-owner-decisions)).
 
-Each item says whether it is **agreed by the product owner** or only **suggested by the review rounds**. Only the six items in the first part are agreed. The extensions in items 1 to 3 already apply in this library; the other items do not change any proposed control.
+Each item says whether it is **agreed by the product owner** or only **suggested by the review rounds**. Only the seven items in the first part are agreed. The extensions in items 1 to 3 already apply in this library; the other items do not change any proposed control.
 
 ## Agreed by the product owner
 
@@ -81,11 +81,29 @@ Suggested fix: add an emergency change class, for example a change that may be d
 
 Recorded in: [reviews/2026-12-a8-review-round.md](reviews/2026-12-a8-review-round.md) (open question 7); [a8-technological.md, CTL-CM-005](a8-technological.md#ctl-cm-005).
 
+### 7. Five Annex A items mapped by more than one Enterprise Control
+
+Status: agreed by the product owner (2026-12-06).
+
+The library maps each Annex A item whole to exactly one Enterprise Control ([README conventions](README.md)), so the crosswalk stays one-to-many. The local proposals keep that rule, but Document F maps five items to two or three of its own controls:
+
+| Annex A item | Document F controls |
+|---|---|
+| A.5.18 Access rights | CTL-AC-002 Inactive account management; CTL-AC-003 User access review; CTL-AC-004 Joiner, mover and leaver deprovisioning |
+| A.5.24 Information security incident management planning and preparation | CTL-IR-001 Incident response handling; CTL-IR-002 Significant incident reporting |
+| A.5.26 Response to information security incidents | CTL-IR-001 Incident response handling; CTL-IR-002 Significant incident reporting |
+| A.8.13 Information backup | CTL-CP-001 Backup; CTL-CP-002 Recovery testing |
+| A.8.24 Use of cryptography | CTL-IA-002 Secrets management (marked "to verify"); CTL-SC-001 Data encryption; CTL-SC-004 Cryptographic key management |
+
+Ask the authors to name one primary control for each item, with the others citing it as supporting, or to state that a split mapping is intended and which part of the item each control covers. Until then the library prototype shows the five items as Document F maps them.
+
+Found in: the coverage check for #518 (PR #524).
+
 ## Suggested by the review rounds
 
 These points come from the "Follow-ups for other issues" sections of the review files. The product owner has not agreed them as feedback; they are kept here so they are not lost.
 
-### 7. CTL-IR-001: pass criteria for the ITSM-based cells
+### 8. CTL-IR-001: pass criteria for the ITSM-based cells
 
 Status: suggested by the review rounds.
 
@@ -93,7 +111,7 @@ The ITSM-based cells (TST-IR-002, TST-IR-005) need "sampled reports recorded, ac
 
 Recorded in: [reviews/2026-12-a6-review-round.md](reviews/2026-12-a6-review-round.md), "Follow-ups for other issues".
 
-### 8. CTL-AU-001: cell pass criteria, NIST field and scope
+### 9. CTL-AU-001: cell pass criteria, NIST field and scope
 
 Status: suggested by the review rounds.
 
@@ -106,7 +124,7 @@ Status: suggested by the review rounds.
 
 Recorded in: [reviews/2026-12-a8-review-round.md](reviews/2026-12-a8-review-round.md), "Follow-ups for other issues".
 
-### 9. CTL-CM-004: cell pass criteria and base NIS2 value
+### 10. CTL-CM-004: cell pass criteria and base NIS2 value
 
 Status: suggested by the review rounds.
 
@@ -114,7 +132,7 @@ Add cell pass criteria for the privileged utility clause (item 3). Settle the ba
 
 Recorded in: [reviews/2026-12-a8-review-round.md](reviews/2026-12-a8-review-round.md), "Follow-ups for other issues".
 
-### 10. CTL-IA-002 Secrets management: developer tokens in scope
+### 11. CTL-IA-002 Secrets management: developer tokens in scope
 
 Status: suggested by the review rounds.
 
@@ -122,7 +140,7 @@ The statement covers credentials "used by workloads". Say whether developer toke
 
 Recorded in: [reviews/2026-12-a8-review-round.md](reviews/2026-12-a8-review-round.md), "Follow-ups for other issues".
 
-### 11. CTL-CM-001 and CTL-VR-001: non-production environments in scope
+### 12. CTL-CM-001 and CTL-VR-001: non-production environments in scope
 
 Status: suggested by the review rounds.
 
@@ -130,7 +148,7 @@ Count non-production environments as in scope, because the proposed CTL-CM-005 l
 
 Recorded in: [reviews/2026-12-a8-review-round.md](reviews/2026-12-a8-review-round.md), "Follow-ups for other issues"; [a8-technological.md, CTL-CM-005](a8-technological.md#ctl-cm-005).
 
-### 12. CTL-VR-002 Security testing: tests run under an audit-testing plan
+### 13. CTL-VR-002 Security testing: tests run under an audit-testing plan
 
 Status: suggested by the review rounds.
 
@@ -138,7 +156,7 @@ Note that its tests also run under a plan of the proposed CTL-CA-002 (protection
 
 Recorded in: [reviews/2026-12-a8-review-round.md](reviews/2026-12-a8-review-round.md), "Follow-ups for other issues".
 
-### 13. CTL-CM-002: attributes in the asset inventory
+### 14. CTL-CM-002: attributes in the asset inventory
 
 Status: suggested by the review rounds.
 
@@ -146,7 +164,7 @@ The proposed controls rely on the CTL-CM-002 inventory for more than it records 
 
 Recorded in: [reviews/2026-12-a5-review-round.md](reviews/2026-12-a5-review-round.md) and [reviews/2026-12-a7-review-round.md](reviews/2026-12-a7-review-round.md), "Follow-ups for other issues".
 
-### 14. CTL-SR-001: whether a supplier agreement exists
+### 15. CTL-SR-001: whether a supplier agreement exists
 
 Status: suggested by the review rounds.
 
@@ -154,7 +172,7 @@ The proposed CTL-SC-005 leaves "whether a supplier agreement exists" to CTL-SR-0
 
 Recorded in: [reviews/2026-12-a6-review-round.md](reviews/2026-12-a6-review-round.md), "Follow-ups for other issues".
 
-### 15. CTL-SC-001 and CTL-SC-003: classification wording and A.8.3
+### 16. CTL-SC-001 and CTL-SC-003: classification wording and A.8.3
 
 Status: suggested by the review rounds.
 
