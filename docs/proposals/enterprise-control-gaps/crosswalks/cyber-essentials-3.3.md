@@ -344,7 +344,7 @@ Proposal IDs (CE-P1 to CE-P13) are local to this file. Control IDs for new Contr
 - **Test and evidence:** PASS when each sampled new account has an approval dated before it was enabled, and each sampled mover holds no privilege the new role does not need. Evidence: ITSM request and approval, identity provider audit logs, HR feed.
 - **Cell tests changed:** the CTL-AC-004 cells test leavers only today; each gets a joiner check (approval before enabling) and a mover check (no privilege the new role does not need), and the leaver check includes accounts ended by contract or project end.
 - **Expected coverage:** CE-UAC-02, CE-UAC-04 and CE-UAC-07 Full.
-- **Effect on other mappings:** A.5.16, A.5.18, A.6.5 unchanged. CTL-PS-001's joiner gate and CTL-AC-005 stay. The wording is a suggestion in document-f-feedback.md item 4 as well.
+- **Effect on other mappings:** A.5.16, A.5.18, A.6.5 unchanged. CTL-PS-001's joiner gate and CTL-AC-005 stay. The wording is a suggestion in document-f-feedback.md item 5 as well.
 
 ### CE-P9 Extend CTL-AC-003: third-party accounts and authentication method
 
