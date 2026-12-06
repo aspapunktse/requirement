@@ -16,6 +16,11 @@ Review history: [reviews/](reviews/). Feedback for Document F's authors: [docume
 
 Use the [Framework mapping guide](framework-mapping-guide.md) to review this Enterprise Control baseline against another Framework.
 
+Framework crosswalks against this baseline (#525):
+
+- [CMMC Level 1](crosswalks/cmmc-level-1.md) (#529)
+- [DEF STAN 05-138 Issue 4, Levels 0–3](crosswalks/def-stan-05-138-issue-4.md) (#532)
+
 ## Conventions
 
 - **Same shape as Document F.** Each proposal has an ID, name, a one-sentence testable statement with `{parameters}`, control behaviour (PREVENTIVE, DETECTIVE, CORRECTIVE, PROACTIVE), domain group, owner role and ISO 27001 / NIST SP 800-53 / NIS2 Art. 21(2) mappings.
