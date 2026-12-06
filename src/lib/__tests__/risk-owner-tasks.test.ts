@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { RiskStatus, UserRole } from "@prisma/client";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Prisma, RiskStatus, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { roleView } from "@/app/home/role-view";
 import { getRiskOwnerTasks } from "../risk-owner-tasks";
@@ -109,11 +109,32 @@ describe("Risk owner tasks (#360)", { timeout: 30_000 }, () => {
 
   it("gives the Risk Facilitator a Home view that counts Risks without an owner", async () => {
     const facilitator = await makeUser("RISK_FACILITATOR");
-    const view = await roleView({ id: facilitator.id, name: facilitator.name, role: "RISK_FACILITATOR" });
-    const before = Number(view.stats.find((s) => s.label === "Risks without an owner")!.value);
-    await makeRisk(onboardedSystemId, null);
-    const after = await roleView({ id: facilitator.id, name: facilitator.name, role: "RISK_FACILITATOR" });
-    expect(Number(after.stats.find((s) => s.label === "Risks without an owner")!.value)).toBe(before + 1);
-    expect(after.tiles.map((t) => t.href)).toEqual(expect.arrayContaining(["/risks", "/systems"]));
+    const owner = await makeUser("VIEWER");
+    const unowned = await makeRisk(onboardedSystemId, null);
+    const owned = await makeRisk(onboardedSystemId, owner.id);
+    const closedUnowned = await makeRisk(onboardedSystemId, null, "CLOSED");
+    const mine = [unowned.id, owned.id, closedUnowned.id];
+
+    // The database is shared with other test files, so assert on the stat's own query, not on a global count.
+    const spy = vi.spyOn(prisma.risk, "count");
+    let view: Awaited<ReturnType<typeof roleView>>;
+    let unownedCalls: { where: Prisma.RiskWhereInput; result: Promise<number> }[];
+    try {
+      view = await roleView({ id: facilitator.id, name: facilitator.name, role: "RISK_FACILITATOR" });
+      unownedCalls = spy.mock.calls
+        .map(([args], i) => ({ where: args?.where as Prisma.RiskWhereInput, result: spy.mock.results[i].value as Promise<number> }))
+        .filter((c) => c.where && c.where.ownerId === null);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(unownedCalls).toHaveLength(1);
+    const { where, result } = unownedCalls[0];
+
+    const stat = view.stats.find((s) => s.label === "Risks without an owner")!;
+    expect(stat.value).toBe(await result);
+
+    const counted = await prisma.risk.findMany({ where: { AND: [where, { id: { in: mine } }] }, select: { id: true } });
+    expect(counted.map((r) => r.id)).toEqual([unowned.id]);
+    expect(view.tiles.map((t) => t.href)).toEqual(expect.arrayContaining(["/risks", "/systems"]));
   });
 });
