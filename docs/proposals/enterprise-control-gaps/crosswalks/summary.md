@@ -4,7 +4,7 @@ Part of #525. Follows the [Framework mapping guide](../framework-mapping-guide.m
 
 ## 1. Header
 
-- **Baseline commit:** `a25423c` (the Enterprise Control baseline: 68 Controls, 26 from Document F and 42 new). All four crosswalks reconcile against the same 68 Controls.
+- **Baseline commit:** `a25423c` (the Enterprise Control baseline: 68 Controls, 26 from Document F and 42 new). All four crosswalks reconcile against the same 68 Controls. Updated for the CTL-SR-001 supplier agreement clause (#538, #543); other mappings are still against baseline a25423c. The clause changed no Requirement verdict, so no Requirement count changed; it adds CTL-SR-001 as a Partial for AC.L2-3.1.20 [d] (as at Level 1), which moves the Control counts.
 - **Crosswalks merged:**
 
 | Crosswalk | Issue | Framework, edition and levels | Pinned source edition |
@@ -93,7 +93,7 @@ No other count in the four crosswalks disagrees with its own section 3 table: Re
 | CTL-CP-002 Recovery testing | - | - | - | Partial | 1 |
 | CTL-IR-001 Incident response handling | - | Partial | Partial | Partial | 3 |
 | CTL-IR-002 Significant incident reporting | - | - | - | Partial | 1 |
-| CTL-SR-001 Provider and supplier security assurance | Partial | - | Partial | Partial | 3 |
+| CTL-SR-001 Provider and supplier security assurance (also tests supplier agreements since #538; no Requirement verdict changed) | Partial | Partial | Partial | Partial | 4 |
 | CTL-PT-001 Personal data inventory | - | - | - | Partial | 1 |
 | CTL-PM-001 AI system inventory | - | - | - | - | 0 |
 | CTL-PM-002 Information security policy framework | - | Partial | - | Full | 2 |
@@ -139,9 +139,9 @@ No other count in the four crosswalks disagrees with its own section 3 table: Re
 | CTL-SC-007 Web filtering | Partial | - | - | Partial | 2 |
 | CTL-CA-002 Protection of systems during audit testing | - | - | - | - | 0 |
 
-Distribution: 12 Controls map to all four Frameworks (CTL-AC-001, CTL-IA-001, CTL-AC-004, CTL-CM-001, CTL-CM-002, CTL-VR-001, CTL-SI-001, CTL-SC-002, CTL-SC-003, CTL-AC-005, CTL-SR-002, CTL-AC-006), 16 to three, 15 to two, 15 to one, and 10 to none.
+Distribution: 13 Controls map to all four Frameworks (CTL-AC-001, CTL-IA-001, CTL-AC-004, CTL-CM-001, CTL-CM-002, CTL-VR-001, CTL-SI-001, CTL-SC-002, CTL-SC-003, CTL-AC-005, CTL-SR-002, CTL-AC-006, CTL-SR-001), 15 to three, 15 to two, 15 to one, and 10 to none.
 
-**Controls with no match in any of the four Frameworks (10):** CTL-PM-001 AI system inventory, CTL-SA-001 Security requirements in projects and acquisitions, CTL-PS-002 Confidentiality and non-disclosure agreements, CTL-PE-005 Cabling security, CTL-PE-006 Working in secure areas, CTL-SA-002 Secure development lifecycle, CTL-SR-003 Outsourced development oversight, CTL-SA-004 Test information, CTL-PT-002 Data masking, CTL-CA-002 Protection of systems during audit testing. Each crosswalk records "No match" for them without treating it as a defect: none of the four Frameworks asks for what they test. Per Framework, 41 Controls have no match for CMMC Level 1, 31 for Level 2, 46 for Cyber Essentials by verdict (43 if supporting references count, as its section 7 does) and 13 for DEF STAN.
+**Controls with no match in any of the four Frameworks (10):** CTL-PM-001 AI system inventory, CTL-SA-001 Security requirements in projects and acquisitions, CTL-PS-002 Confidentiality and non-disclosure agreements, CTL-PE-005 Cabling security, CTL-PE-006 Working in secure areas, CTL-SA-002 Secure development lifecycle, CTL-SR-003 Outsourced development oversight, CTL-SA-004 Test information, CTL-PT-002 Data masking, CTL-CA-002 Protection of systems during audit testing. Each crosswalk records "No match" for them without treating it as a defect: none of the four Frameworks asks for what they test. Per Framework, 41 Controls have no match for CMMC Level 1, 30 for Level 2, 46 for Cyber Essentials by verdict (43 if supporting references count, as its section 7 does) and 13 for DEF STAN.
 
 
 ## 3. Merged proposed changes
@@ -434,8 +434,9 @@ The four crosswalks propose 8 + 22 + 13 + 35 = 78 changes. Many touch the same C
 #### MP-27. Extend `CTL-SR-002` and `CTL-SR-001`: cloud commitments, externally managed services and flow-down
 
 - **Source proposals.** Cyber Essentials CE-P11; DEF STAN PR-29 (`CTL-SR-001`). CMMC Level 2 decision 10 asks for fields on both Controls but proposes no change.
+- **Status.** Partly satisfied by #538, which extended `CTL-SR-001` to test that every in-scope supplier has a current agreement whose security terms cover {supplier_agreement_terms}: the security requirements and controls the supplier must meet, incident notification, the right to audit or to receive assurance, subcontracting with the same terms passed on, return or deletion, and confidentiality, checked at signature or renewal. That settles "the agreement states the security requirements the supplier must meet" (PR-29) and gives a generic agreement term for CE-SC-10, but no verdict changes: nothing in #538 touches `CTL-SR-002`, accounts a provider uses, provider-operated controls, dependency risk assessment, privacy terms, or the organization's own sub-contract flow-down.
 - **Closes.** Cyber Essentials: CE-SC-10 (`CTL-SR-002`) and CE-SC-11 (`CTL-SR-001`); on a SaaS System the provider commitment also evidences MP-8's firewall Requirement. DEF STAN: 1400, 1401 (Full). Level 1 and Level 2: none.
-- **Merged change.** `CTL-SR-002` adds: "for each responsibility the recorded split gives the provider, the agreement, or a document the agreement references (such as a security or privacy statement), commits the provider to implementing it, and the customer remains responsible for the rest, as the provider type determines." `CTL-SR-001` adds: "for a provider that administers in-scope systems on the organization's behalf, or uses accounts the organization owns, the assurance record shows that the controls the provider operates meet the tests of the Enterprise Controls it supports, and those accounts are listed for CTL-AC-002 and CTL-AC-003; the security risk of each dependency is assessed before use and when it changes; the agreement states the security and privacy requirements the supplier must meet and flows down the requirements that apply to the data it handles; and the trust relationship is documented and reviewed with the assurance record."
+- **Merged change (what is left after #538).** `CTL-SR-002` adds: "for each responsibility the recorded split gives the provider, the agreement, or a document the agreement references (such as a security or privacy statement), commits the provider to implementing it, and the customer remains responsible for the rest, as the provider type determines." `CTL-SR-001` adds: "for a provider that administers in-scope systems on the organization's behalf, or uses accounts the organization owns, the assurance record shows that the controls the provider operates meet the tests of the Enterprise Controls it supports, and those accounts are listed for CTL-AC-002 and CTL-AC-003; the security risk of each dependency is assessed before use and when it changes; the agreement also states the privacy requirements the supplier must meet, and the organization flows down, in its own sub-contracts, the requirements that apply to the data the supplier handles; and the trust relationship is documented and reviewed with the assurance record." The part of the original wording that required the agreement to state the security requirements the supplier must meet is satisfied by #538 and dropped.
 - **Parameters.** None.
 - **Expected coverage after.** As each crosswalk expects.
 - **Impact on the Annex A crosswalk.** None: A.5.19 to A.5.23 stay.
@@ -459,7 +460,7 @@ Every proposal of the two CMMC crosswalks is merged above. The table lists the C
 | new email Control | DEF STAN | PR-15 | New `CTL-SC-008` Email security, or extend `CTL-SC-007` to web and email filtering (2315, 2509); renamed in decision 27 |
 | `CTL-SC-007` | DEF STAN | PR-18 | Internet access controls, connections from user devices to external systems (2411, 2428, 4106) |
 | `CTL-IA-002` | DEF STAN | PR-20 | Accounts and identities of systems and processes (2200, 2208, 2209, 2217, 2218, 2424); decision 28c asks whether this belongs to MP-1 |
-| `CTL-SI-003` | DEF STAN | PR-21 | Data destruction at the end of a contract (2323) |
+| `CTL-SI-003` | DEF STAN | PR-21 | Data destruction at the end of a contract (2323); narrowed by #538, which added return or deletion at the end of the agreement to the supplier agreement terms of `CTL-SR-001` |
 | `CTL-AT-001` | DEF STAN | PR-22 | Awareness and training content (2601, 2602, 2603, 2605) |
 | `CTL-PM-002` | DEF STAN | PR-23 | Acceptable use content (2604) |
 | `CTL-PS-001` | DEF STAN | PR-24 (screening part) | Screening and vetting: UK Baseline Personnel Security Standard and National Security Vetting (2700 to 2702); decision 13 |
@@ -496,7 +497,7 @@ Decisions 1 to 6 are about scope and certification obligations, 7 to 13 about ma
 #### Decision 4. Obligations outside the pinned sources: flow-down, cloud, POA&M and contract terms
 
 - **Merges.** CMMC L2 #9, CMMC L2 #10, DEF #8.
-- **Options.** For POA&M (CMMC L2 #9): (a) keep the assessment POA&M outside the app and link the security plan and the operational plan of action of MP-26; (b) add a POA&M object. For cloud and flow-down (CMMC L2 #10): (a) add parameters to `CTL-SR-002` (FedRAMP authorization or equivalent for CUI) and a "CMMC status required and held" field to `CTL-SR-001` (MP-27); (b) new Controls; (c) leave to contracts. For DEF STAN contract terms (DEF #8): add DEFCON 658 and the Security Aspects Letter model text as sources for a later pass, or record them as obligations with evidence only.
+- **Options.** For POA&M (CMMC L2 #9): (a) keep the assessment POA&M outside the app and link the security plan and the operational plan of action of MP-26; (b) add a POA&M object. For cloud and flow-down (CMMC L2 #10): (a) add parameters to `CTL-SR-002` (FedRAMP authorization or equivalent for CUI) and a "CMMC status required and held" field to `CTL-SR-001` (MP-27); (b) new Controls; (c) leave to contracts. Narrowed by #538: `CTL-SR-001` now tests that each supplier agreement has security terms and a subcontracting term with the same terms passed on; the FedRAMP parameter, the CMMC status field and the organization's own sub-contract flow-down are still open. For DEF STAN contract terms (DEF #8): add DEFCON 658 and the Security Aspects Letter model text as sources for a later pass, or record them as obligations with evidence only.
 - **Recommendation.** CMMC L2 #9 (a) and #10 (a); for DEF STAN, obtain DEFCON 658 and check `CTL-IR-002`'s deadlines before adopting the reporting clauses of MP-6 and the flow-down of MP-27 (the 72-hour value in MP-6 comes from DFARS 252.204-7012, which is also not pinned). Verify the 32 CFR 170.21 rules and the minimum score before the first assessment.
 
 #### Decision 5. Cyber Essentials scope rules as Requirements
