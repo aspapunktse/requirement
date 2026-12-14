@@ -214,9 +214,13 @@ describe("My tasks: Vendor review rows (#568)", { timeout: 60_000 }, () => {
 
     const due = await rowsOf({ id: users.owner, role: "SYSTEM_OWNER" }, at("2027-03-05"));
     expect(due).toHaveLength(1);
-    expect(due[0]).toMatchObject({ status: "Due", href: `/vendors/${vendorId}` });
+    const review = await prisma.vendorReview.findFirstOrThrow({ where: { vendorId } });
+    expect(due[0]).toMatchObject({ status: "Due", href: `/vendors/${vendorId}/reviews/${review.id}` });
     expect(due[0].subtitle).toContain("31 Mar 2027");
     expect((await rowsOf({ id: users.owner, role: "SYSTEM_OWNER" }, at("2028-05-01")))[0]).toMatchObject({ status: "Overdue", tone: "danger" });
+    await prisma.vendorReview.update({ where: { id: review.id }, data: { returnedAt: new Date(), returnComment: "More evidence" } });
+    expect((await rowsOf({ id: users.owner, role: "SYSTEM_OWNER" }, at("2027-03-05")))[0]).toMatchObject({ status: "Returned for updates" });
+    await prisma.vendorReview.update({ where: { id: review.id }, data: { returnedAt: null, returnComment: null } });
     expect(await rowsOf({ id: users.viewer, role: "VIEWER" }, at("2027-03-05"))).toHaveLength(0);
     expect(await rowsOf({ id: users.cm1, role: "COMPLIANCE_MANAGER" }, at("2027-03-05"))).toHaveLength(0); // the reviewer's task is slice 4
     await prisma.vendorReview.updateMany({ where: { vendorId }, data: { state: "COMPLETED" } });

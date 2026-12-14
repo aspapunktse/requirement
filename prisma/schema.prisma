@@ -275,6 +275,8 @@ model System {
   // one with linked Systems can't be deleted at all.
   vendorId                    String?
   vendorRecord                Vendor?                        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  vendorReviewScopes          VendorReviewScope[]
+  vendorReviewEvidence        VendorReviewEvidenceSystem[]
   description                 String?
   // About the system (#357): where to find the vendor and the service, where the data lives and the
   // contract. All optional here; vendor and service URL are required for a System that declares a
@@ -498,7 +500,22 @@ model VendorReview {
   endedReason String?
   history     VendorReviewHistory[]
 
+  // The questionnaire version the review opened with (#569), fixed for life; null when no version was published yet, so the review has
+  // no questions. Answers, evidence, scope and revisions are children of the review.
+  templateVersionId String?
+  templateVersion   VendorReviewTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  // Set when the owner submits, cleared when the reviewer returns the review: while set, the owner can't edit and the reviewer can return it.
+  submittedAt       DateTime?
+  // Set when the reviewer returns the review for updates (with the comment), cleared when the owner submits again.
+  returnedAt        DateTime?
+  returnComment     String?
+  answers           VendorReviewAnswer[]
+  evidence          VendorReviewEvidence[]
+  scope             VendorReviewScope[]
+  revisions         VendorReviewRevision[]
+
   @@unique([vendorId, dueDate])
+  @@index([templateVersionId])
   @@index([ownerId])
   @@index([reviewerId])
 }
@@ -510,6 +527,10 @@ enum VendorReviewHistoryKind {
   REVIEW_OPENED
   REVIEW_ENDED
   REVIEW_COMPLETED
+  SCOPE_ADDED
+  SCOPE_REMOVED
+  REVIEW_SUBMITTED
+  REVIEW_RETURNED
 }
 
 // The history of a Vendor's review programme (#568): who set it, reassigned the owner or reviewer, stopped it, and when a review
@@ -527,9 +548,120 @@ model VendorReviewHistory {
   detail    String
   reason    String?
   actorId   String
+  // The System of a scope change (#569), a soft reference with no foreign key: a reader who can't read that System isn't shown the entry.
+  systemId  String?
   createdAt DateTime                @default(now())
 
   @@index([vendorId, createdAt])
+}
+
+enum VendorReviewAnswerType {
+  FREE_TEXT
+  YES_NO_NA
+}
+
+// A version of the Vendor review questionnaire (#569): an ordered list of questions. A draft (publishedAt null; at most one, by a
+// partial unique index written by hand in migration 20261214130100_vendor_review_submission) is edited by a Compliance Manager and
+// published, which freezes it: a published version and its questions are never changed. A review stores the version it opened with.
+model VendorReviewTemplateVersion {
+  id            String                 @id @default(cuid())
+  version       Int                    @unique
+  createdById   String?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  publishedAt   DateTime?
+  publishedById String?
+  questions     VendorReviewQuestion[]
+  reviews       VendorReview[]
+}
+
+model VendorReviewQuestion {
+  id         String                      @id @default(cuid())
+  versionId  String
+  version    VendorReviewTemplateVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  position   Int
+  text       String
+  helpText   String?
+  answerType VendorReviewAnswerType
+  answers    VendorReviewAnswer[]
+
+  @@unique([versionId, position])
+}
+
+enum VendorReviewChoice {
+  YES
+  NO
+  NOT_APPLICABLE
+}
+
+// The owner's answer to one question of the review's questionnaire version: the draft, edited until the owner submits. A revision
+// keeps its own copy of the answers (`VendorReviewRevision.snapshot`).
+model VendorReviewAnswer {
+  reviewId   String
+  review     VendorReview         @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  questionId String
+  question   VendorReviewQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  text       String?
+  choice     VendorReviewChoice?
+  comment    String?
+  updatedAt  DateTime             @updatedAt
+
+  @@id([reviewId, questionId])
+}
+
+// A Vendor review's scope: the Systems linked to the Vendor when the review opened, then added or removed by the reviewer while it is
+// open (each change in VendorReviewHistory). A System closed or unlinked later stays in the scope as captured. `addedById` is a soft
+// reference (the nightly job writes "system").
+model VendorReviewScope {
+  reviewId  String
+  review    VendorReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  systemId  String
+  system    System       @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  addedById String
+  addedAt   DateTime     @default(now())
+
+  @@id([reviewId, systemId])
+  @@index([systemId])
+}
+
+// An evidence reference of a review (#569): a title and a URL or a free-text reference, not an upload. With no rows in `systems` it is
+// relationship-wide; otherwise it covers exactly those Systems, and is shown only to someone who can read all of them.
+model VendorReviewEvidence {
+  id          String                       @id @default(cuid())
+  reviewId    String
+  review      VendorReview                 @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  title       String
+  url         String?
+  reference   String?
+  createdById String
+  createdAt   DateTime                     @default(now())
+  systems     VendorReviewEvidenceSystem[]
+
+  @@index([reviewId])
+}
+
+model VendorReviewEvidenceSystem {
+  evidenceId String
+  evidence   VendorReviewEvidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  systemId   String
+  system     System               @relation(fields: [systemId], references: [id], onDelete: Cascade)
+
+  @@id([evidenceId, systemId])
+  @@index([systemId])
+}
+
+// One submission of a review: an immutable snapshot (never updated) of the answers, evidence references, scope and gaps at the time.
+// Revision numbers count up from 1 per review. `snapshot` names Systems by id and name as they were, filtered per reader on read.
+model VendorReviewRevision {
+  id            String       @id @default(cuid())
+  reviewId      String
+  review        VendorReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  number        Int
+  submittedById String
+  submittedAt   DateTime     @default(now())
+  snapshot      Json
+
+  @@unique([reviewId, number])
 }
 
 // An admin-curated deployment classification (e.g. On-Premises Datacenter,

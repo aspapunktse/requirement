@@ -16,14 +16,14 @@ import { canManageVendorReviews, isOverdue, utcToday } from "@/lib/vendor-review
  *   owner is deactivated, or the reviewer is deactivated or no longer a Compliance Manager). Derived, so it goes when someone
  *   reassigns; nothing is stored or closed by hand.
  *
- * Both link to the Vendor page, where the review programme shows to exactly these people.
+ * "Vendor review due" links to the review page (#569) and shows "Returned for updates" once the reviewer has sent the review back; "Reassign Vendor review" links to the Vendor page, where the review programme shows to exactly these people.
  */
 export async function getVendorReviewTasks(user: { id: string; role: UserRole }, now = new Date()): Promise<TaskRow[]> {
   const today = utcToday(now);
   return prisma.$transaction(async (tx) => {
     const due = await tx.vendorReview.findMany({
       where: { ownerId: user.id, state: "OPEN", vendor: { critical: true } },
-      select: { id: true, dueDate: true, openedAt: true, vendor: { select: { id: true, name: true } } },
+      select: { id: true, dueDate: true, openedAt: true, returnedAt: true, vendor: { select: { id: true, name: true } } },
       orderBy: [{ dueDate: "asc" }, { id: "asc" }],
     });
     const rows: TaskRow[] = due.map((review) => {
@@ -34,9 +34,9 @@ export async function getVendorReviewTasks(user: { id: string; role: UserRole },
         title: review.vendor.name,
         subtitle: `You are the relationship owner · due ${formatDay(review.dueDate.toISOString())}`,
         tone: overdue ? "danger" : "warn",
-        status: overdue ? "Overdue" : "Due",
+        status: review.returnedAt ? "Returned for updates" : overdue ? "Overdue" : "Due",
         updatedAt: review.openedAt,
-        href: `/vendors/${review.vendor.id}`,
+        href: `/vendors/${review.vendor.id}/reviews/${review.id}`,
       };
     });
 

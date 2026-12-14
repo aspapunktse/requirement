@@ -3,6 +3,7 @@ import { SYSTEM_ACTOR } from "@/lib/change-events";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
+import { visibleSystemsWhere } from "@/lib/system-visibility";
 import {
   addDays,
   canManageVendorReviews,
@@ -38,17 +39,19 @@ export type VendorReviewResult<T = object> = ({ status: 200 } & T) | { status: 4
 const refuse = (status: 400 | 404 | 409, error: string): { status: 400 | 404 | 409; error: string } => ({ status, error });
 
 /** Locks the Vendor row; null when there is none. */
-async function lockVendor(tx: Db, vendorId: string) {
+export async function lockVendor(tx: Db, vendorId: string) {
   const rows = await tx.$queryRaw<{ id: string; name: string; critical: boolean; retiredAt: Date | null }[]>`
     SELECT "id", "name", "critical", "retiredAt" FROM "Vendor" WHERE "id" = ${vendorId} FOR UPDATE`;
   return rows[0] ?? null;
 }
 
-async function writeHistory(
+export async function writeHistory(
   tx: Db,
-  entry: { vendorId: string; reviewId?: string | null; kind: VendorReviewHistoryKind; detail: string; reason?: string | null; actorId: string },
+  entry: { vendorId: string; reviewId?: string | null; kind: VendorReviewHistoryKind; detail: string; reason?: string | null; actorId: string; systemId?: string | null },
 ) {
-  await tx.vendorReviewHistory.create({ data: { vendorId: entry.vendorId, reviewId: entry.reviewId ?? null, kind: entry.kind, detail: entry.detail, reason: entry.reason ?? null, actorId: entry.actorId } });
+  await tx.vendorReviewHistory.create({
+    data: { vendorId: entry.vendorId, reviewId: entry.reviewId ?? null, kind: entry.kind, detail: entry.detail, reason: entry.reason ?? null, actorId: entry.actorId, systemId: entry.systemId ?? null },
+  });
 }
 
 const nameOf = async (tx: Db, id: string) => (await tx.user.findUnique({ where: { id }, select: { name: true } }))?.name ?? "Unknown user";
@@ -141,8 +144,8 @@ export async function setReviewProgramme(actor: Actor, vendorId: string, input: 
 /**
  * Reassigns the relationship owner, the reviewer or both (Compliance Manager; the route checks), with a reason. The due date
  * stays; an open review is reassigned with the programme. The new owner must be an active User, the new reviewer an active
- * Compliance Manager, and the two different (400). Slice 3 adds one more rule here: the reviewer is also not whoever submitted
- * the open review.
+ * Compliance Manager, and the two different (400). A reviewer who submitted a revision of the open review is refused too (409): whoever
+ * submits can't be the reviewer (#569).
  */
 export async function reassignReview(actor: Actor, vendorId: string, input: { ownerId?: string; reviewerId?: string; reason: string }): Promise<VendorReviewResult> {
   return prisma.$transaction(async (tx) => {
@@ -156,9 +159,12 @@ export async function reassignReview(actor: Actor, vendorId: string, input: { ow
     if (!changed.owner && !changed.reviewer) return refuse(409, "Nothing to change: that is already the owner and reviewer");
     const problem = await checkPeople(tx, ownerId, reviewerId, changed);
     if (problem) return problem;
+    const open = await tx.vendorReview.findFirst({ where: { vendorId, state: "OPEN" }, select: { id: true } });
+    if (open && changed.reviewer && (await tx.vendorReviewRevision.count({ where: { reviewId: open.id, submittedById: reviewerId } })) > 0) {
+      return refuse(409, "That person submitted a revision of the open review, so they can't also be its reviewer");
+    }
 
     await tx.vendorReviewProgramme.update({ where: { vendorId }, data: { ownerId, reviewerId } });
-    const open = await tx.vendorReview.findFirst({ where: { vendorId, state: "OPEN" }, select: { id: true } });
     if (open) await tx.vendorReview.update({ where: { id: open.id }, data: { ownerId, reviewerId } });
     const parts: string[] = [];
     if (changed.owner) parts.push(`owner ${await nameOf(tx, programme.ownerId)} to ${await nameOf(tx, ownerId)}`);
@@ -193,15 +199,25 @@ export async function stopReviewSchedule(actor: Actor, vendorId: string, reason:
 // ---- Opening and completing reviews ----
 
 /**
- * Creates the review row for a programme's next due date: the one place a review is made. #569 hooks in here to capture the
- * Systems in scope and the questionnaire version when a review opens. The caller holds the Vendor's lock and has checked that no
+ * Creates the review row for a programme's next due date: the one place a review is made. It captures, in the same transaction, the
+ * questionnaire version the review opens with (the latest published one, or none: a review then has no questions) and the scope
+ * (every System linked to the Vendor at this moment, whatever its status). The caller holds the Vendor's lock and has checked that no
  * review is open; the unique keys in the database are the backstop.
  */
 export async function createVendorReview(tx: Db, programme: { vendorId: string; ownerId: string; reviewerId: string; nextDueDate: Date }, actorId: string) {
+  const template = await tx.vendorReviewTemplateVersion.findFirst({ where: { publishedAt: { not: null } }, orderBy: { version: "desc" }, select: { id: true } });
+  const systems = await tx.system.findMany({ where: { vendorId: programme.vendorId }, select: { id: true } });
   const review = await tx.vendorReview.create({
-    data: { vendorId: programme.vendorId, dueDate: programme.nextDueDate, ownerId: programme.ownerId, reviewerId: programme.reviewerId },
+    data: { vendorId: programme.vendorId, dueDate: programme.nextDueDate, ownerId: programme.ownerId, reviewerId: programme.reviewerId, templateVersionId: template?.id ?? null },
   });
-  await writeHistory(tx, { vendorId: programme.vendorId, reviewId: review.id, kind: "REVIEW_OPENED", detail: `Opened the review due ${formatDay((programme.nextDueDate).toISOString())}`, actorId });
+  if (systems.length > 0) await tx.vendorReviewScope.createMany({ data: systems.map((system) => ({ reviewId: review.id, systemId: system.id, addedById: actorId })) });
+  await writeHistory(tx, {
+    vendorId: programme.vendorId,
+    reviewId: review.id,
+    kind: "REVIEW_OPENED",
+    detail: `Opened the review due ${formatDay((programme.nextDueDate).toISOString())} with ${systems.length} ${systems.length === 1 ? "System" : "Systems"} in scope`,
+    actorId,
+  });
   return review;
 }
 
@@ -329,7 +345,7 @@ export type VendorReviewView = {
     /** Derived: the owner is deactivated, or the reviewer is deactivated or no longer a Compliance Manager. */
     unavailable: { owner: boolean; reviewer: boolean };
   };
-  currentReview: null | { id: string; dueDate: string; state: "OPEN" | "OVERDUE"; openedAt: string };
+  currentReview: null | { id: string; dueDate: string; state: "OPEN" | "OVERDUE"; openedAt: string; submitted: boolean; returned: boolean };
   history: { id: string; kind: VendorReviewHistoryKind; detail: string; reason: string | null; who: string; at: string }[];
   /** For a Compliance Manager's forms: active Users (owner) and active Compliance Managers (reviewer). Null for everyone else. */
   people: { id: string; name: string; role: UserRole }[] | null;
@@ -355,7 +371,13 @@ export async function getVendorReviewView(user: Actor, vendorId: string, now = n
 
     const open = await tx.vendorReview.findFirst({ where: { vendorId, state: "OPEN" } });
     const today = utcToday(now);
-    const history = await tx.vendorReviewHistory.findMany({ where: { vendorId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100 });
+    const allHistory = await tx.vendorReviewHistory.findMany({ where: { vendorId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100 });
+    // A scope change names a System: only a reader who can read that System is shown it.
+    const scopeSystemIds = [...new Set(allHistory.map((entry) => entry.systemId).filter((id): id is string => id !== null))];
+    const readable = new Set(
+      scopeSystemIds.length === 0 ? [] : (await tx.system.findMany({ where: { AND: [await visibleSystemsWhere(user, tx), { id: { in: scopeSystemIds } }] }, select: { id: true } })).map((system) => system.id),
+    );
+    const history = allHistory.filter((entry) => entry.systemId === null || readable.has(entry.systemId));
     const actorIds = [...new Set(history.map((entry) => entry.actorId).filter((id) => id !== SYSTEM_ACTOR))];
     const actors = await tx.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } });
     const names = new Map(actors.map((actor) => [actor.id, actor.name]));
@@ -379,7 +401,7 @@ export async function getVendorReviewView(user: Actor, vendorId: string, now = n
           stoppedReason: programme.stoppedReason,
           unavailable: unavailablePeople(programme.owner, programme.reviewer),
         },
-        currentReview: open && { id: open.id, dueDate: formatDate(open.dueDate), state: isOverdue(open.dueDate, today) ? "OVERDUE" : "OPEN", openedAt: open.openedAt.toISOString() },
+        currentReview: open && { id: open.id, dueDate: formatDate(open.dueDate), state: isOverdue(open.dueDate, today) ? "OVERDUE" : "OPEN", openedAt: open.openedAt.toISOString(), submitted: open.submittedAt !== null, returned: open.returnedAt !== null },
         history: history.map((entry) => ({
           id: entry.id,
           kind: entry.kind,
