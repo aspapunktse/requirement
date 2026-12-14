@@ -95,31 +95,34 @@ enum UserRole {
 }
 
 model User {
-  id                   String         @id @default(cuid())
-  email                String         @unique
+  id                   String                @id @default(cuid())
+  email                String                @unique
   name                 String
-  gateDecisions        GateDecision[] @relation("GateDecisionDecider")
-  changeReviewsDecided ChangeReview[] @relation("ChangeReviewDecider")
+  gateDecisions        GateDecision[]        @relation("GateDecisionDecider")
+  changeReviewsDecided ChangeReview[]        @relation("ChangeReviewDecider")
   controlRevisions     ControlRevision[]     @relation("ControlRevisionAuthor")
   requirementRevisions RequirementRevision[] @relation("RequirementRevisionAuthor")
-  role                 UserRole       @default(VIEWER)
-  createdAt            DateTime       @default(now())
+  role                 UserRole              @default(VIEWER)
+  createdAt            DateTime              @default(now())
   // Deactivation (#365): set by `deactivateUser`, which Admin -> Users calls and Entra provisioning will later (#494). A
   // deactivated User can't act (every request is refused) and is hidden from every picker; the row, role and history stay.
   deactivatedAt        DateTime?
   deactivatedById      String?
-  deactivatedBy        User?          @relation("UserDeactivatedBy", fields: [deactivatedById], references: [id], onDelete: SetNull)
-  deactivatedUsers     User[]         @relation("UserDeactivatedBy")
+  deactivatedBy        User?                 @relation("UserDeactivatedBy", fields: [deactivatedById], references: [id], onDelete: SetNull)
+  deactivatedUsers     User[]                @relation("UserDeactivatedBy")
   // Entra ID identity (#494): the tenant and object id (`tid` + `oid`) of the Entra account this User signs in with, set once, on
   // the first sign-in. Matching is on this pair only; the email is a contact field.
   entraTenantId        String?
   entraObjectId        String?
 
-  @@unique([entraTenantId, entraObjectId])
-
   // Vendors this User created or retired (#561); deleting the User keeps the Vendor and clears who did it.
-  vendorsCreated       Vendor[]       @relation("VendorCreatedBy")
-  vendorsRetired       Vendor[]       @relation("VendorRetiredBy")
+  vendorsCreated                 Vendor[]                @relation("VendorCreatedBy")
+  vendorsRetired                 Vendor[]                @relation("VendorRetiredBy")
+  // Vendor review programmes and reviews this User owns or reviews (#568). Not deletable while they hold one: reassign first.
+  vendorReviewProgrammesOwned    VendorReviewProgramme[] @relation("VendorReviewProgrammeOwner")
+  vendorReviewProgrammesReviewed VendorReviewProgramme[] @relation("VendorReviewProgrammeReviewer")
+  vendorReviewsOwned             VendorReview[]          @relation("VendorReviewOwner")
+  vendorReviewsReviewed          VendorReview[]          @relation("VendorReviewReviewer")
 
   statSnapshots                      StatSnapshot[]
   appSettingsChanged                 AppSetting[]                        @relation("AppSettingUpdatedBy")
@@ -182,6 +185,8 @@ model User {
   riskAnalysesRecorded               RiskAnalysis[]                      @relation("RiskAnalysisRecordedBy")
   riskAnalysesCompleted              RiskAnalysis[]                      @relation("RiskAnalysisCompletedBy")
   riskAnalysesAttended               RiskAnalysis[]                      @relation("RiskAnalysisParticipants")
+
+  @@unique([entraTenantId, entraObjectId])
 }
 
 // One of the five fixed, ordered Sensitivity Levels (ADR 0011): 1 Public,
@@ -384,7 +389,7 @@ model System {
 // Vendor drops out of selection and is refused for new links, and the Systems already linked keep the link. A Vendor is not a
 // Provider (ADR 0008): a Provider is a System that other Systems inherit Controls from.
 model Vendor {
-  id            String         @id @default(cuid())
+  id            String    @id @default(cuid())
   name          String
   websiteUrl    String?
   // The supplier's trust or security page.
@@ -393,15 +398,21 @@ model Vendor {
   // history in VendorChange keeps every reason.
   retiredAt     DateTime?
   retiredById   String?
-  retiredBy     User?          @relation("VendorRetiredBy", fields: [retiredById], references: [id], onDelete: SetNull)
+  retiredBy     User?     @relation("VendorRetiredBy", fields: [retiredById], references: [id], onDelete: SetNull)
   retiredReason String?
   createdById   String?
-  createdBy     User?          @relation("VendorCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  createdBy     User?     @relation("VendorCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  systems       System[]
-  changes       VendorChange[]
+  // Critical Vendors get recurring reviews (#568, #549). Set or cleared by an Admin or Compliance Manager, with the change in `changes`.
+  critical Boolean @default(false)
+
+  systems         System[]
+  changes         VendorChange[]
+  reviewProgramme VendorReviewProgramme?
+  reviews         VendorReview[]
+  reviewHistory   VendorReviewHistory[]
 
   @@index([name])
   @@index([retiredAt])
@@ -412,6 +423,8 @@ enum VendorChangeKind {
   EDITED
   RETIRED
   REACTIVATED
+  CRITICAL_SET
+  CRITICAL_CLEARED
 }
 
 // The history of a shared Vendor (#561): who created, edited, retired or reactivated it and when, with the old and new values or the
@@ -425,6 +438,96 @@ model VendorChange {
   detail    String
   actorId   String
   createdAt DateTime         @default(now())
+
+  @@index([vendorId, createdAt])
+}
+
+// The recurring review of a Critical Vendor (#568, slice 2 of #549): who owns the relationship, who reviews it, and the yearly
+// schedule. One per Vendor. `nextDueDate` is the due date of the review the schedule opens next (or, while one is open, the date
+// that review carries); it moves on only when a review is completed (`completeVendorReviewCycle`), to the next date of the
+// series `firstDueDate + k * 12 months` after today, never to a catch-up date. A stopped schedule (`stoppedAt`) opens nothing
+// more. "Unavailable" people are derived, never stored: the owner is deactivated, or the reviewer is deactivated or no longer a
+// Compliance Manager.
+model VendorReviewProgramme {
+  vendorId      String    @id
+  vendor        Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  ownerId       String
+  owner         User      @relation("VendorReviewProgrammeOwner", fields: [ownerId], references: [id])
+  reviewerId    String
+  reviewer      User      @relation("VendorReviewProgrammeReviewer", fields: [reviewerId], references: [id])
+  firstDueDate  DateTime  @db.Date
+  nextDueDate   DateTime  @db.Date
+  stoppedAt     DateTime?
+  stoppedById   String?
+  stoppedReason String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([ownerId])
+  @@index([reviewerId])
+  @@index([nextDueDate])
+}
+
+enum VendorReviewState {
+  OPEN
+  COMPLETED
+  ENDED
+}
+
+// One review of a Vendor (#568): the due date it was opened for, and the owner and reviewer it was opened with (reassigned in
+// place while it is open, the due date unchanged). Overdue is derived: Open with a due date before today.
+// At most one review is open per Vendor, enforced twice in the database: @@unique([vendorId, dueDate]) below, and a PARTIAL
+// unique index on "vendorId" WHERE state = 'OPEN' that Prisma's schema language can't express. That index,
+// "VendorReview_one_open_per_vendor", is written by hand in migration 20261214120100_vendor_review_programme and isn't declared
+// here; `prisma migrate diff` does not report it as drift (it ignores indexes the schema doesn't mention). Drop or change it only
+// in a new migration.
+model VendorReview {
+  id          String                @id @default(cuid())
+  vendorId    String
+  vendor      Vendor                @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  dueDate     DateTime              @db.Date
+  ownerId     String
+  owner       User                  @relation("VendorReviewOwner", fields: [ownerId], references: [id])
+  reviewerId  String
+  reviewer    User                  @relation("VendorReviewReviewer", fields: [reviewerId], references: [id])
+  state       VendorReviewState     @default(OPEN)
+  openedAt    DateTime              @default(now())
+  completedAt DateTime?
+  endedAt     DateTime?
+  endedById   String?
+  endedReason String?
+  history     VendorReviewHistory[]
+
+  @@unique([vendorId, dueDate])
+  @@index([ownerId])
+  @@index([reviewerId])
+}
+
+enum VendorReviewHistoryKind {
+  PROGRAMME_SET
+  REASSIGNED
+  SCHEDULE_STOPPED
+  REVIEW_OPENED
+  REVIEW_ENDED
+  REVIEW_COMPLETED
+}
+
+// The history of a Vendor's review programme (#568): who set it, reassigned the owner or reviewer, stopped it, and when a review
+// opened, ended or completed, with the reason. Append-only. Kept apart from VendorChange because that history is shown to
+// everyone who can open the Vendor page, and the programme is visible only to Admins, Compliance Managers and the named owner and
+// reviewer. `actorId` is a soft reference (no foreign key) as on VendorChange; the nightly job records "system". Never a Change
+// Event: a review programme does not touch System records.
+model VendorReviewHistory {
+  id        String                  @id @default(cuid())
+  vendorId  String
+  vendor    Vendor                  @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  reviewId  String?
+  review    VendorReview?           @relation(fields: [reviewId], references: [id], onDelete: SetNull)
+  kind      VendorReviewHistoryKind
+  detail    String
+  reason    String?
+  actorId   String
+  createdAt DateTime                @default(now())
 
   @@index([vendorId, createdAt])
 }

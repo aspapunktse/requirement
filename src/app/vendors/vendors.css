@@ -16,3 +16,6 @@
 .vd ul.vd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .vd .vd-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .vd .hc-btn[aria-pressed="true"] { border-color: var(--rg-accent); background: var(--rg-accent-soft); box-shadow: 0 0 0 2px var(--rg-accent-soft); }
+.vd .sc-about { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+.vd .sc-about dt { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--rg-muted); margin-bottom: 4px; }
+.vd .sc-about dd { margin: 0; overflow-wrap: anywhere; }

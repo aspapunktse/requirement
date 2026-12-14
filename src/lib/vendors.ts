@@ -1,4 +1,4 @@
-import type { OnboardingStatus, Prisma, UserRole } from "@prisma/client";
+import type { OnboardingStatus, Prisma, UserRole, VendorChangeKind } from "@prisma/client";
 import { logChangeEvent } from "@/lib/change-events";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
@@ -92,7 +92,7 @@ export async function listVendors(user: Actor, filter: VendorListFilter = {}): P
   }, READ_SNAPSHOT);
 }
 
-export type VendorHistoryItem = { id: string; kind: "CREATED" | "EDITED" | "RETIRED" | "REACTIVATED"; detail: string; who: string; at: string };
+export type VendorHistoryItem = { id: string; kind: VendorChangeKind; detail: string; who: string; at: string };
 
 export type VendorProfile = {
   vendor: VendorView;
