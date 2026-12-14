@@ -182,7 +182,7 @@ describe("My tasks: Vendor review rows (#568)", { timeout: 60_000 }, () => {
     const due = await rowsOf({ id: users.owner, role: "SYSTEM_OWNER" }, at("2027-03-05"));
     expect(due).toHaveLength(1);
     expect(due[0]).toMatchObject({ status: "Due", href: `/vendors/${vendorId}` });
-    expect(due[0].subtitle).toContain("2027-03-31");
+    expect(due[0].subtitle).toContain("31 Mar 2027");
     expect((await rowsOf({ id: users.owner, role: "SYSTEM_OWNER" }, at("2028-05-01")))[0]).toMatchObject({ status: "Overdue", tone: "danger" });
     expect(await rowsOf({ id: users.viewer, role: "VIEWER" }, at("2027-03-05"))).toHaveLength(0);
     expect(await rowsOf({ id: users.cm1, role: "COMPLIANCE_MANAGER" }, at("2027-03-05"))).toHaveLength(0); // the reviewer's task is slice 4

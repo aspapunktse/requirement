@@ -1,5 +1,6 @@
 import { Prisma, type UserRole, type VendorReviewHistoryKind } from "@prisma/client";
 import { SYSTEM_ACTOR } from "@/lib/change-events";
+import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import {
@@ -117,7 +118,7 @@ export async function setReviewProgramme(actor: Actor, vendorId: string, input: 
 
     const data = { ownerId: input.ownerId, reviewerId: input.reviewerId, firstDueDate: input.firstDueDate, nextDueDate: input.firstDueDate, stoppedAt: null, stoppedById: null, stoppedReason: null };
     await tx.vendorReviewProgramme.upsert({ where: { vendorId }, create: { vendorId, ...data }, update: data });
-    const detail = `${existing ? (existing.stoppedAt ? "Restarted" : "Changed") : "Set"} the review programme: owner ${await nameOf(tx, input.ownerId)}, reviewer ${await nameOf(tx, input.reviewerId)}, first due ${formatDate(input.firstDueDate)}`;
+    const detail = `${existing ? (existing.stoppedAt ? "Restarted" : "Changed") : "Set"} the review programme: owner ${await nameOf(tx, input.ownerId)}, reviewer ${await nameOf(tx, input.reviewerId)}, first due ${formatDay((input.firstDueDate).toISOString())}`;
     await writeHistory(tx, { vendorId, kind: "PROGRAMME_SET", detail, reason: input.reason, actorId: actor.id });
     return { status: 200 };
   });
@@ -168,7 +169,7 @@ export async function stopReviewSchedule(actor: Actor, vendorId: string, reason:
     const open = await tx.vendorReview.findFirst({ where: { vendorId, state: "OPEN" }, select: { id: true, dueDate: true } });
     if (open) {
       await tx.vendorReview.update({ where: { id: open.id }, data: { state: "ENDED", endedAt: now, endedById: actor.id, endedReason: reason } });
-      await writeHistory(tx, { vendorId, reviewId: open.id, kind: "REVIEW_ENDED", detail: `Ended the review due ${formatDate(open.dueDate)}`, reason, actorId: actor.id });
+      await writeHistory(tx, { vendorId, reviewId: open.id, kind: "REVIEW_ENDED", detail: `Ended the review due ${formatDay((open.dueDate).toISOString())}`, reason, actorId: actor.id });
     }
     await writeHistory(tx, { vendorId, kind: "SCHEDULE_STOPPED", detail: "Stopped the review schedule: no further reviews will open", reason, actorId: actor.id });
     return { status: 200, endedReviewId: open?.id ?? null };
@@ -186,7 +187,7 @@ export async function createVendorReview(tx: Db, programme: { vendorId: string; 
   const review = await tx.vendorReview.create({
     data: { vendorId: programme.vendorId, dueDate: programme.nextDueDate, ownerId: programme.ownerId, reviewerId: programme.reviewerId },
   });
-  await writeHistory(tx, { vendorId: programme.vendorId, reviewId: review.id, kind: "REVIEW_OPENED", detail: `Opened the review due ${formatDate(programme.nextDueDate)}`, actorId });
+  await writeHistory(tx, { vendorId: programme.vendorId, reviewId: review.id, kind: "REVIEW_OPENED", detail: `Opened the review due ${formatDay((programme.nextDueDate).toISOString())}`, actorId });
   return review;
 }
 
@@ -265,7 +266,7 @@ export async function completeVendorReviewCycle(tx: Db, reviewId: string, option
     vendorId: review.vendorId,
     reviewId,
     kind: "REVIEW_COMPLETED",
-    detail: `Completed the review due ${formatDate(review.dueDate)}; the next is due ${formatDate(nextDueDate)}`,
+    detail: `Completed the review due ${formatDay((review.dueDate).toISOString())}; the next is due ${formatDay((nextDueDate).toISOString())}`,
     actorId: options.actorId ?? SYSTEM_ACTOR,
   });
   return { nextDueDate };

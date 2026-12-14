@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import type { TaskRow } from "@/components/ui/TaskTable";
 import { DEACTIVATED_MARK } from "@/lib/active-user";
-import { canManageVendorReviews, formatDate, isOverdue, utcToday } from "@/lib/vendor-review-rules";
+import { formatDay } from "@/app/systems/[id]/system-page-logic";
+import { canManageVendorReviews, isOverdue, utcToday } from "@/lib/vendor-review-rules";
 
 /**
  * The "My tasks" rows of Vendor reviews (#568). Two kinds, each one set-based read (no query per Vendor):
@@ -31,7 +32,7 @@ export async function getVendorReviewTasks(user: { id: string; role: UserRole },
         id: `${review.id}:vendor-review-due`,
         kind: "Vendor review",
         title: review.vendor.name,
-        subtitle: `You are the relationship owner · due ${formatDate(review.dueDate)}`,
+        subtitle: `You are the relationship owner · due ${formatDay(review.dueDate.toISOString())}`,
         tone: overdue ? "danger" : "warn",
         status: overdue ? "Overdue" : "Due",
         updatedAt: review.openedAt,

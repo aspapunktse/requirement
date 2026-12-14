@@ -54,7 +54,7 @@ describe("VendorReviewProgramme (#568)", () => {
     render(<VendorReviewProgramme vendorId="v1" view={view({ currentReview: { id: "r1", dueDate: "2027-05-31", state: "OVERDUE", openedAt: "2027-05-01T00:00:00Z" } })} />);
     expect(screen.getByText("Olga Owner")).toBeInTheDocument();
     expect(screen.getByText("Rita Reviewer")).toBeInTheDocument();
-    expect(screen.getByText("Overdue, due 2027-05-31")).toBeInTheDocument();
+    expect(screen.getByText("Overdue, due 31 May 2027")).toBeInTheDocument();
   });
 
   it("says a Vendor that is not Critical has no schedule, and offers Compliance Managers no programme form", () => {

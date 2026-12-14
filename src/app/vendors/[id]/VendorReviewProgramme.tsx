@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { DEACTIVATED_MARK } from "@/lib/active-user";
 import type { VendorReviewView } from "@/lib/vendor-reviews";
 
@@ -115,15 +116,15 @@ export function VendorReviewProgramme({ vendorId, view }: { vendorId: string; vi
             </div>
             <div>
               <dt>First due date</dt>
-              <dd>{programme.firstDueDate}, then every 12 months</dd>
+              <dd>{formatDay(programme.firstDueDate)}, then every 12 months</dd>
             </div>
             <div>
               <dt>{running ? "Next due date" : "Schedule"}</dt>
-              <dd>{running ? programme.nextDueDate : `Stopped: ${programme.stoppedReason ?? ""}`}</dd>
+              <dd>{running ? formatDay(programme.nextDueDate) : `Stopped: ${programme.stoppedReason ?? ""}`}</dd>
             </div>
             <div>
               <dt>Current review</dt>
-              <dd>{currentReview ? `${STATE_LABEL[currentReview.state]}, due ${currentReview.dueDate}` : "None open"}</dd>
+              <dd>{currentReview ? `${STATE_LABEL[currentReview.state]}, due ${formatDay(currentReview.dueDate)}` : "None open"}</dd>
             </div>
           </dl>
         )}
@@ -292,7 +293,7 @@ export function VendorReviewProgramme({ vendorId, view }: { vendorId: string; vi
           <ul className="vd-list" aria-label="Review history">
             {view.history.map((item) => (
               <li key={item.id}>
-                <strong>{HISTORY_LABEL[item.kind]}</strong> by {item.who}, {item.at.slice(0, 10)}: {item.detail}
+                <strong>{HISTORY_LABEL[item.kind]}</strong> by {item.who}, {formatDay(item.at)}: {item.detail}
                 {item.reason ? `. Reason: ${item.reason}` : ""}
               </li>
             ))}

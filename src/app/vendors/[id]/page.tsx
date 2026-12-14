@@ -27,7 +27,7 @@ export default async function VendorPage({ params }: PageProps<"/vendors/[id]">)
         <Link href="/vendors">← Vendors</Link>
       </p>
       <VendorProfileView key={`${user.id}:${profile.vendor.id}`} profile={profile} canCurate={canCurateVendors(user)} />
-      {reviews.status === 200 && <VendorReviewProgramme key={`${user.id}:${id}`} vendorId={id} view={reviews.view} />}
+      {reviews.status === 200 && <VendorReviewProgramme key={`review:${user.id}:${id}`} vendorId={id} view={reviews.view} />}
     </div>
   );
 }
