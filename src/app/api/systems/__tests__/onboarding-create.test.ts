@@ -52,7 +52,6 @@ describe("POST /api/systems: Framework Scope and Providers in one transaction", 
 
   it("creates the System with its Framework Scope, Provider dependency and every Change Event", async () => {
     const response = await create(fx.users.owner, {
-      vendor: "Acme",
       sensitivityLevel: 4,
       frameworkScopeIds: [fx.frameworkId],
       providerIds: [providerId],
@@ -64,7 +63,7 @@ describe("POST /api/systems: Framework Scope and Providers in one transaction", 
       where: { id },
       include: { frameworkScopes: true, deploymentFacets: true, providerDependencies: true },
     });
-    expect(system).toMatchObject({ name: NAME, vendor: "Acme", status: "DRAFT", ownerId: fx.users.owner, sensitivityLevel: 4 });
+    expect(system).toMatchObject({ name: NAME, status: "DRAFT", ownerId: fx.users.owner, sensitivityLevel: 4 });
     expect(system.frameworkScopes.map((f) => f.id)).toEqual([fx.frameworkId]);
     expect(system.deploymentFacets.map((f) => f.id)).toEqual([fx.facets.live]);
     expect(system.providerDependencies.map((d) => d.providerId)).toEqual([providerId]);

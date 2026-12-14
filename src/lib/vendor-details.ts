@@ -28,7 +28,7 @@ export const optionalText = (max: number, label: string) =>
     .optional();
 
 /** An optional http(s) URL: trimmed, empty means "not set" (null). */
-const optionalUrl = (label: string) =>
+export const optionalUrl = (label: string) =>
   z
     .string()
     .trim()
@@ -39,11 +39,8 @@ const optionalUrl = (label: string) =>
     .optional();
 
 export const vendorDetailFields = {
-  vendor: optionalText(TEXT_MAX, "Vendor"),
-  vendorWebsiteUrl: optionalUrl("Vendor website"),
   serviceUrl: optionalUrl("Service URL"),
   productPlan: optionalText(TEXT_MAX, "Product and plan"),
-  vendorTrustUrl: optionalUrl("Vendor trust or security page"),
   dataLocation: z.enum(DATA_LOCATIONS, { message: "Data location must be one of the listed choices" }).nullable().optional(),
   dataProcessingAgreement: z
     .enum(DATA_PROCESSING_AGREEMENTS, { message: "Data processing agreement must be one of the listed choices" })
@@ -65,6 +62,13 @@ export const vendorDetailFields = {
     .nullable()
     .optional(),
 };
+
+/**
+ * The Vendor a System links to (#561): the id of an active Vendor, or null to clear the link. It replaces the free-text vendor name
+ * and the two vendor URLs, which are no longer edited (the shared Vendor record holds them). Checked against the database by
+ * `linkVendorIn`; whether it may be cleared depends on the System's Deployment Facets.
+ */
+export const vendorLinkField = { vendorId: z.string().trim().min(1, "Pick a Vendor").nullable().optional() };
 
 export type VendorDetailKey = keyof typeof vendorDetailFields;
 export const VENDOR_DETAIL_KEYS = Object.keys(vendorDetailFields) as VendorDetailKey[];

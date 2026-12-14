@@ -63,6 +63,8 @@ export const CHANGE_EVENT_ACTION_LABEL: Record<ChangeEventAction, string> = {
   RECURRING_AUDIT_RUN_CREATED: "scheduled a draft Internal Audit",
   CONTROL_DEFINITION_CHANGED: "changed a Control's definition",
   REQUIREMENT_DEFINITION_CHANGED: "changed a Requirement's definition",
+  VENDOR_LINK_CHANGED: "changed a System's Vendor",
+  VENDOR_CHANGED: "changed a Vendor linked to a System",
 };
 
 export type ChangeEventTone = "ok" | "warn" | "danger" | "accent";
@@ -114,6 +116,8 @@ export const CHANGE_EVENT_ACTION_TONE: Record<ChangeEventAction, ChangeEventTone
   RECURRING_AUDIT_RUN_CREATED: "accent",
   CONTROL_DEFINITION_CHANGED: "warn",
   REQUIREMENT_DEFINITION_CHANGED: "warn",
+  VENDOR_LINK_CHANGED: "accent",
+  VENDOR_CHANGED: "accent",
   EVALUATION_STAGE_CHANGED: "accent",
   TRACK_VERDICT_GIVEN: "accent",
   TRACK_VERDICT_REOPENED: "warn",

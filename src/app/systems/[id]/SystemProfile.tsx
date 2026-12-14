@@ -13,6 +13,7 @@ import { floorCulprit, informationTypeFloor, type FloorType } from "@/lib/inform
 import { joinNames } from "@/lib/framework-suggestions";
 import type { SensitivityLevelInfo } from "@/lib/sensitivity-level";
 import type { SystemDetails } from "@/lib/system-details";
+import { VendorPicker, type PickedVendor } from "@/components/VendorPicker";
 import {
   DATA_LOCATIONS,
   DATA_LOCATION_LABELS,
@@ -52,25 +53,27 @@ export type SystemAbout = SystemDetails & {
   /** ISO timestamps. */
   createdAt: string;
   onboardedAt: string | null;
-  /** True when a declared Deployment Facet needs vendor details: vendor name and service URL can't be cleared (#357). */
+  /** True when a declared Deployment Facet needs vendor details: the Vendor link and the service URL can't be cleared (#357, #561). */
   needsVendorDetails: boolean;
 };
 
 const NAME_MAX = 200;
 const DESCRIPTION_MAX = 2000;
 
-/** The edit form's fields, all as the text of their inputs. */
-type AboutForm = Record<keyof SystemDetails, string>;
+/** The edit form's text fields, all as the text of their inputs; the Vendor is chosen with the picker (#561). */
+type AboutForm = Record<Exclude<keyof SystemDetails, "vendor" | "vendorWebsiteUrl" | "vendorTrustUrl" | "vendorId" | "linkedVendor">, string>;
+
+/** The Vendor a System links to, as the picker holds it. */
+function pickedOf(about: SystemDetails): PickedVendor | null {
+  return about.linkedVendor ? { id: about.linkedVendor.id, name: about.linkedVendor.name, retired: about.linkedVendor.retired } : null;
+}
 
 function formOf(about: SystemDetails): AboutForm {
   return {
     name: about.name,
     description: about.description ?? "",
-    vendor: about.vendor ?? "",
-    vendorWebsiteUrl: about.vendorWebsiteUrl ?? "",
     serviceUrl: about.serviceUrl ?? "",
     productPlan: about.productPlan ?? "",
-    vendorTrustUrl: about.vendorTrustUrl ?? "",
     dataLocation: about.dataLocation ?? "",
     dataProcessingAgreement: about.dataProcessingAgreement ?? "",
     contractReference: about.contractReference ?? "",
@@ -80,28 +83,26 @@ function formOf(about: SystemDetails): AboutForm {
 }
 
 /** The same rules the API enforces (`src/lib/system-details.ts`), so most mistakes are caught before the request. */
-function validateDetails(form: AboutForm, about: SystemDetails, needsVendorDetails: boolean) {
+function validateDetails(form: AboutForm, vendor: PickedVendor | null, about: SystemDetails, needsVendorDetails: boolean) {
   const name = form.name.trim();
   if (name === "") return "Name is required";
   if (name.length > NAME_MAX) return `Name can be at most ${NAME_MAX} characters`;
   if (form.description.trim().length > DESCRIPTION_MAX) return `Description can be at most ${DESCRIPTION_MAX} characters`;
   // Format rules only: the vendor rule is checked below against what was stored, like the server does.
-  const invalid = validateAboutTexts(form, false);
+  const invalid = validateAboutTexts({ ...form, vendorId: "" }, false);
   if (invalid) return invalid;
-  // Only an actual clearing is refused, so a legacy System that never had them can still save other edits.
+  // Only an actual clearing is refused, so a legacy System that never had a Vendor link can still save other edits.
   const cleared = (before: string | null, now: string) => before !== null && before.trim() !== "" && now.trim() === "";
-  if (needsVendorDetails && (cleared(about.vendor, form.vendor) || cleared(about.serviceUrl, form.serviceUrl))) return VENDOR_DETAILS_REQUIRED_MESSAGE;
+  if (needsVendorDetails && ((about.vendorId !== null && vendor === null) || cleared(about.serviceUrl, form.serviceUrl))) return VENDOR_DETAILS_REQUIRED_MESSAGE;
   return null;
 }
 
-/** The PATCH body: name, vendor and description as ever, and each "About the system" detail only when it changed. */
-function bodyOf(form: AboutForm, about: SystemDetails) {
+/** The PATCH body: name and description as ever, the Vendor link and each "About the system" detail only when it changed. */
+function bodyOf(form: AboutForm, vendor: PickedVendor | null, about: SystemDetails) {
   const text = (value: string) => value.trim() || null;
-  const next: Omit<SystemDetails, "name" | "vendor" | "description"> = {
-    vendorWebsiteUrl: text(form.vendorWebsiteUrl),
+  const next = {
     serviceUrl: text(form.serviceUrl),
     productPlan: text(form.productPlan),
-    vendorTrustUrl: text(form.vendorTrustUrl),
     dataLocation: (form.dataLocation || null) as SystemDetails["dataLocation"],
     dataProcessingAgreement: (form.dataProcessingAgreement || null) as SystemDetails["dataProcessingAgreement"],
     contractReference: text(form.contractReference),
@@ -111,8 +112,8 @@ function bodyOf(form: AboutForm, about: SystemDetails) {
   const changed = (Object.keys(next) as (keyof typeof next)[]).filter((key) => next[key] !== about[key]);
   return {
     name: form.name.trim(),
-    vendor: form.vendor.trim() || null,
     description: form.description.trim() || null,
+    ...((vendor?.id ?? null) !== about.vendorId && { vendorId: vendor?.id ?? null }),
     ...Object.fromEntries(changed.map((key) => [key, next[key]])),
   };
 }
@@ -138,6 +139,7 @@ function About({ systemId, about, canEdit }: { systemId: string; about: SystemAb
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<AboutForm>(() => formOf(about));
+  const [vendor, setVendor] = useState<PickedVendor | null>(() => pickedOf(about));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -147,13 +149,14 @@ function About({ systemId, about, canEdit }: { systemId: string; about: SystemAb
 
   function startEditing() {
     setForm(formOf(about));
+    setVendor(pickedOf(about));
     setError(null);
     setEditing(true);
   }
 
   async function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    const invalid = validateDetails(form, about, required);
+    const invalid = validateDetails(form, vendor, about, required);
     if (invalid) {
       setError(invalid);
       return;
@@ -164,7 +167,7 @@ function About({ systemId, about, canEdit }: { systemId: string; about: SystemAb
       const response = await fetch(`/api/systems/${systemId}/details`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bodyOf(form, about)),
+        body: JSON.stringify(bodyOf(form, vendor, about)),
       });
       if (!response.ok) {
         setError(await errorOf(response, "Failed to save the details"));
@@ -182,6 +185,8 @@ function About({ systemId, about, canEdit }: { systemId: string; about: SystemAb
 
   const notSet = <span className="muted">Not set</span>;
   const link = (url: string | null) => (url ? <ExternalLink url={url} /> : notSet);
+  // A linked Vendor's live name and URLs replace the legacy strings; without a link (an unresolved legacy row) the legacy values show as they were.
+  const linked = about.linkedVendor;
 
   return (
     <section className="hc-card" aria-labelledby="sc-about-h">
@@ -208,14 +213,12 @@ function About({ systemId, about, canEdit }: { systemId: string; about: SystemAb
             <span>Description</span>
             <textarea rows={4} value={form.description} onChange={set("description")} disabled={saving} />
           </label>
-          <label className="sc-field">
-            <span>{required ? "Vendor (required)" : "Vendor"}</span>
-            <input value={form.vendor} onChange={set("vendor")} placeholder="Leave empty if built in-house" disabled={saving} />
-          </label>
-          <label className="sc-field">
-            <span>Vendor website</span>
-            <input type="url" value={form.vendorWebsiteUrl} onChange={set("vendorWebsiteUrl")} placeholder="https://" disabled={saving} />
-          </label>
+          <div className="sc-field">
+            <VendorPicker label={required ? "Vendor (required)" : "Vendor"} value={vendor} onChange={setVendor} canCreate disabled={saving} />
+            {about.vendorId === null && about.vendor && (
+              <small className="muted">Recorded before Vendors existed as &quot;{about.vendor}&quot;. Pick the Vendor to link this System to it; leave it as it is to keep the old entry.</small>
+            )}
+          </div>
           <label className="sc-field">
             <span>{required ? "Service URL (required)" : "Service URL"}</span>
             <input type="url" value={form.serviceUrl} onChange={set("serviceUrl")} placeholder="https://" disabled={saving} />
@@ -223,10 +226,6 @@ function About({ systemId, about, canEdit }: { systemId: string; about: SystemAb
           <label className="sc-field">
             <span>Product and plan</span>
             <input value={form.productPlan} onChange={set("productPlan")} placeholder="For example Microsoft 365 E5" disabled={saving} />
-          </label>
-          <label className="sc-field">
-            <span>Vendor trust or security page</span>
-            <input type="url" value={form.vendorTrustUrl} onChange={set("vendorTrustUrl")} placeholder="https://" disabled={saving} />
           </label>
           <label className="sc-field">
             <span>Data location</span>
@@ -275,11 +274,28 @@ function About({ systemId, about, canEdit }: { systemId: string; about: SystemAb
         <dl className="hc-card-b sc-about">
           <div>
             <dt>Vendor</dt>
-            <dd>{about.vendor || notSet}</dd>
+            <dd>
+              {linked ? (
+                <>
+                  <a href={`/vendors/${linked.id}`}>{linked.name}</a>
+                  {linked.retired && <span className="muted"> (retired)</span>}
+                </>
+              ) : (
+                (about.vendor || notSet)
+              )}
+            </dd>
           </div>
+          {!linked && about.vendor && (
+            <div>
+              <dt>Vendor record</dt>
+              <dd>
+                <span className="muted">Not linked to a Vendor yet</span>
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Vendor website</dt>
-            <dd>{link(about.vendorWebsiteUrl)}</dd>
+            <dd>{link(linked ? linked.websiteUrl : about.vendorWebsiteUrl)}</dd>
           </div>
           <div>
             <dt>Service URL</dt>
@@ -291,7 +307,7 @@ function About({ systemId, about, canEdit }: { systemId: string; about: SystemAb
           </div>
           <div>
             <dt>Vendor trust or security page</dt>
-            <dd>{link(about.vendorTrustUrl)}</dd>
+            <dd>{link(linked ? linked.trustUrl : about.vendorTrustUrl)}</dd>
           </div>
           <div>
             <dt>Data location</dt>

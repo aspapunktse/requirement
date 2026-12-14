@@ -19,6 +19,7 @@ import { readSystemsThresholds, type SystemsThresholds } from "@/lib/app-setting
 import { fulfilment, roleViewNeedsFulfilment, roleViewOf } from "./systems-logic";
 import { loadSystemsTrends } from "./systems-trends";
 import type { SystemRow, SystemsView } from "./systems-types";
+import { VENDOR_NAME_SELECT, effectiveVendorName } from "@/lib/vendor-rules";
 
 /**
  * Everything the Systems list shows for the acting user (design proposal A, issue #232). Visibility is
@@ -52,6 +53,7 @@ export async function readSystemRows(
       id: true,
       name: true,
       vendor: true,
+      ...VENDOR_NAME_SELECT,
       isProvider: true,
       status: true,
       ownerId: true,
@@ -95,7 +97,7 @@ export async function readSystemRows(
     const row: SystemRow = {
       id: system.id,
       name: system.name,
-      vendor: system.vendor,
+      vendor: effectiveVendorName(system),
       isProvider: system.isProvider,
       status: system.status,
       ownerId: system.ownerId,

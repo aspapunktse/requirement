@@ -44,6 +44,7 @@ import {
   type OnboardingGroup,
   type OnboardingRow,
 } from "@/lib/onboarding-interview";
+import { VendorPicker } from "@/components/VendorPicker";
 import "@/app/home/home.css";
 import "@/app/systems/systems.css";
 import "@/app/systems/new/onboarding.css";
@@ -149,11 +150,11 @@ function OptionCard({
 
 /** The "About the system" answers as the text of their inputs; an empty string is "not set". */
 type AboutAnswers = {
-  vendor: string;
-  vendorWebsiteUrl: string;
+  /** The Vendor picked (#561): its id for the request, its name for the review. */
+  vendorId: string;
+  vendorName: string;
   serviceUrl: string;
   productPlan: string;
-  vendorTrustUrl: string;
   dataLocation: string;
   dataProcessingAgreement: string;
   contractReference: string;
@@ -162,11 +163,10 @@ type AboutAnswers = {
 };
 
 const EMPTY_ABOUT: AboutAnswers = {
-  vendor: "",
-  vendorWebsiteUrl: "",
+  vendorId: "",
+  vendorName: "",
   serviceUrl: "",
   productPlan: "",
-  vendorTrustUrl: "",
   dataLocation: "",
   dataProcessingAgreement: "",
   contractReference: "",
@@ -324,7 +324,7 @@ export function OnboardingInterview({
   const hasFacet = answers.deploymentFacetIds.length > 0;
   const stepKey = INTERVIEW_STEPS[step].key;
   // A System delivered in a way an Admin marked "needs vendor details" (e.g. SaaS) can't be created without
-  // its vendor name and service URL, whichever step the owner was on when picking it (#357).
+  // an active Vendor and a service URL, whichever step the owner was on when picking it (#357, #561).
   const needsVendorDetails = answers.deploymentFacetIds.some((id) => data.deploymentFacets.find((facet) => facet.id === id)?.requiresVendorDetails);
   // The service URL is only asked, kept and sent while it is required.
   const aboutTexts = { ...about, serviceUrl: needsVendorDetails ? about.serviceUrl : "" };
@@ -343,12 +343,10 @@ export function OnboardingInterview({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
-          vendor: aboutTexts.vendor.trim() || undefined,
+          vendorId: aboutTexts.vendorId || undefined,
           description: description.trim() || undefined,
-          vendorWebsiteUrl: aboutTexts.vendorWebsiteUrl.trim() || undefined,
           serviceUrl: aboutTexts.serviceUrl.trim() || undefined,
           productPlan: aboutTexts.productPlan.trim() || undefined,
-          vendorTrustUrl: aboutTexts.vendorTrustUrl.trim() || undefined,
           dataLocation: aboutTexts.dataLocation || undefined,
           dataProcessingAgreement: aboutTexts.dataProcessingAgreement || undefined,
           contractReference: aboutTexts.contractReference.trim() || undefined,
@@ -618,14 +616,12 @@ export function OnboardingInterview({
           Description (optional)
           <textarea className="ob-input" rows={3} value={description} onChange={(event) => setDescription(event.target.value)} />
         </label>
-        <label>
-          {needsVendorDetails ? "Vendor (required)" : "Vendor (optional)"}
-          <input className="ob-input" value={about.vendor} onChange={setAboutField("vendor")} />
-        </label>
-        <label>
-          Vendor website (optional)
-          <input className="ob-input" type="url" placeholder="https://" value={about.vendorWebsiteUrl} onChange={setAboutField("vendorWebsiteUrl")} />
-        </label>
+        <VendorPicker
+          label={needsVendorDetails ? "Vendor (required)" : "Vendor (optional)"}
+          value={about.vendorId ? { id: about.vendorId, name: about.vendorName } : null}
+          onChange={(vendor) => setAbout((previous) => ({ ...previous, vendorId: vendor?.id ?? "", vendorName: vendor?.name ?? "" }))}
+          canCreate
+        />
         {needsVendorDetails && (
           <label>
             Service URL (required)
@@ -635,10 +631,6 @@ export function OnboardingInterview({
         <label>
           Product and plan (optional)
           <input className="ob-input" placeholder="For example Microsoft 365 E5" value={about.productPlan} onChange={setAboutField("productPlan")} />
-        </label>
-        <label>
-          Vendor trust or security page (optional)
-          <input className="ob-input" type="url" placeholder="https://" value={about.vendorTrustUrl} onChange={setAboutField("vendorTrustUrl")} />
         </label>
         <label>
           Data location (optional)
@@ -693,7 +685,7 @@ export function OnboardingInterview({
             {data.deploymentFacets.length === 0 && <p className="hc-empty">No Deployment Facets exist yet. An Admin adds them in the catalog.</p>}
             {vendorMissing && (
               <p className="ob-fine" role="status">
-                A system delivered this way needs its vendor name and service URL.{" "}
+                A system delivered this way needs a Vendor and a service URL.{" "}
                 <button type="button" className="ob-link" onClick={() => goTo(0)}>
                   Add them in About the system
                 </button>
@@ -812,11 +804,9 @@ export function OnboardingInterview({
     const aboutRows: { key: string; label: string; value: React.ReactNode }[] = [
       { key: "name", label: "Name", value: name.trim() || "Not named yet" },
       { key: "description", label: "Description", value: text(description) },
-      { key: "vendor", label: "Vendor", value: text(aboutTexts.vendor) },
-      { key: "vendor-website", label: "Vendor website", value: text(aboutTexts.vendorWebsiteUrl) },
+      { key: "vendor", label: "Vendor", value: text(aboutTexts.vendorName) },
       ...(needsVendorDetails ? [{ key: "service-url", label: "Service URL", value: text(aboutTexts.serviceUrl) }] : []),
       { key: "product-plan", label: "Product and plan", value: text(aboutTexts.productPlan) },
-      { key: "vendor-trust", label: "Vendor trust page", value: text(aboutTexts.vendorTrustUrl) },
       { key: "data-location", label: "Data location", value: DATA_LOCATIONS.includes(about.dataLocation as never) ? DATA_LOCATION_LABELS[about.dataLocation as keyof typeof DATA_LOCATION_LABELS] : notSet },
       {
         key: "dpa",
@@ -1001,7 +991,7 @@ export function OnboardingInterview({
                       : name.trim().length === 0
                         ? `Name the System (step ${stepNumber("about")}) before creating it.`
                         : vendorMissing
-                          ? `A system delivered as a service needs its vendor name and service URL (step ${stepNumber("about")}) before creating it.`
+                          ? `A system delivered as a service needs a Vendor and a service URL (step ${stepNumber("about")}) before creating it.`
                           : `${aboutError} (step ${stepNumber("about")})`}
                 </p>
               )}

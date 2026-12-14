@@ -2,7 +2,8 @@ import type { ControlAssessmentStatus, Prisma, UserRole } from "@prisma/client";
 import { EFFECTIVE_SCOPE_SELECT, withEffectiveScopeOrNull } from "@/lib/effective-framework-scope";
 import { prisma } from "@/lib/prisma";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
-import { toSystemDetails } from "@/lib/system-details";
+import { LINKED_VENDOR_SELECT, toSystemDetails } from "@/lib/system-details";
+import { effectiveVendorName } from "@/lib/vendor-rules";
 import { getApplicableControls, getUnaddressedMandatoryControls } from "@/lib/control-assessments";
 import { inheritanceSourcesFor, resolveEffectiveStatus } from "@/lib/effective-status";
 import { loadOrganizationStatuses, loadProviderSources, toOwnAssessment } from "@/lib/effective-status-data";
@@ -47,6 +48,8 @@ const SYSTEM_INCLUDE = {
   // effective scope (ADR 0007, #419). `readSystem` maps them into `frameworkScopes`.
   ...EFFECTIVE_SCOPE_SELECT,
   owner: true,
+  // The shared Vendor the System links to (#561), read live: its name replaces the legacy `vendor` string wherever it is shown.
+  vendorRecord: LINKED_VENDOR_SELECT,
   // The Business System Owner (#321), shown beside the owner.
   businessSystemOwner: { select: { id: true, name: true } },
   sensitivity: { select: { label: true } },
@@ -208,7 +211,7 @@ export async function loadSystemPage(user: User, id: string, now = new Date()): 
         system: {
           id: system.id,
           name: system.name,
-          vendor: system.vendor,
+          vendor: effectiveVendorName(system),
           description: system.description,
           about: toSystemDetails(system),
           needsVendorDetails: system.deploymentFacets.some((facet) => facet.requiresVendorDetails),

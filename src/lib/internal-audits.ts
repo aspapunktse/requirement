@@ -11,6 +11,7 @@ import {
 import { matchesSystemFilter, type SystemFilter } from "@/lib/internal-audit-system-filter";
 import { loadOpenRuns, recurringRunInfo, type RecurringRunInfo } from "@/lib/recurring-audit-flags";
 import { EFFECTIVE_SCOPE_SELECT, withEffectiveScope } from "@/lib/effective-framework-scope";
+import { VENDOR_NAME_SELECT, effectiveVendorName } from "@/lib/vendor-rules";
 
 /**
  * Reading and writing Internal Audits (PRD 0001 F-IA.1, #152). Who may call these is
@@ -176,10 +177,13 @@ export async function listAuditChoices(): Promise<{ controls: ControlChoice[]; s
     }),
     prisma.system.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, vendor: true, status: true },
+      select: { id: true, name: true, vendor: true, ...VENDOR_NAME_SELECT, status: true },
     }),
   ]);
-  return { controls: controls.sort(byCode), systems };
+  return {
+    controls: controls.sort(byCode),
+    systems: systems.map((system) => ({ id: system.id, name: system.name, vendor: effectiveVendorName(system), status: system.status })),
+  };
 }
 
 export type SystemFilterOptions = {
@@ -232,6 +236,7 @@ export async function resolveSystemFilter(
       id: true,
       name: true,
       vendor: true,
+      ...VENDOR_NAME_SELECT,
       status: true,
       deploymentFacets: { select: { id: true, name: true } },
       businessUnits: { select: { id: true, name: true } },
@@ -243,7 +248,7 @@ export async function resolveSystemFilter(
     .map((system) => ({
       id: system.id,
       name: system.name,
-      vendor: system.vendor,
+      vendor: effectiveVendorName(system),
       status: system.status,
       deploymentFacets: system.deploymentFacets.map((facet) => facet.name),
       businessUnits: system.businessUnits.map((unit) => unit.name),

@@ -12,6 +12,7 @@ import { readStagedEvaluationEnabled } from "@/lib/app-settings";
 import { listOwnerCandidates } from "@/lib/system-owner";
 import { FULL_VISIBILITY_ROLES, visibleSystemsWhere } from "@/lib/system-visibility";
 import { canBeSystemOwner, canCreateSystem, isSystemOwnerOrAdmin, NEW_OWNER_REFUSAL } from "@/lib/system-permissions";
+import { VENDOR_NAME_SELECT, effectiveVendorName } from "@/lib/vendor-rules";
 
 /**
  * A Comparison (#372; CONTEXT.md "Evaluation"; docs/how-it-works/comparison.md): its model rules and API logic. The routes
@@ -367,7 +368,7 @@ export async function readComparison(actor: Actor, id: string): Promise<Comparis
               systemId: true,
               addedAt: true,
               addedBy: { select: { id: true, name: true } },
-              system: { select: { name: true, vendor: true, evaluationStage: true, evaluationClosedAt: true, status: true, ownerId: true, owner: { select: { id: true, name: true } } } },
+              system: { select: { name: true, vendor: true, ...VENDOR_NAME_SELECT, evaluationStage: true, evaluationClosedAt: true, status: true, ownerId: true, owner: { select: { id: true, name: true } } } },
             },
             orderBy: [{ addedAt: "asc" }, { systemId: "asc" }],
           },
@@ -395,7 +396,7 @@ export async function readComparison(actor: Actor, id: string): Promise<Comparis
         summaries.push({
           systemId: candidate.systemId,
           name: candidate.system.name,
-          vendor: candidate.system.vendor,
+          vendor: effectiveVendorName(candidate.system),
           owner: candidate.system.owner,
           canOpen: openableIds.has(candidate.systemId),
           stage: candidate.system.evaluationStage,
@@ -637,14 +638,14 @@ export async function listAddableSystems(
       const scope: Prisma.SystemWhereInput = actor.role === "ADMIN" ? {} : manager ? await visibleSystemsWhere(actor, tx) : { ownerId: actor.id };
       const rows = await tx.system.findMany({
         where: scope,
-        select: { id: true, name: true, vendor: true, evaluationStage: true, evaluationClosedAt: true, status: true, owner: { select: { id: true, name: true } } },
+        select: { id: true, name: true, vendor: true, ...VENDOR_NAME_SELECT, evaluationStage: true, evaluationClosedAt: true, status: true, owner: { select: { id: true, name: true } } },
         orderBy: [{ name: "asc" }, { id: "asc" }],
       });
       const taken = new Set(comparison.candidates.map((candidate) => candidate.systemId));
       const listed = rows.map((row) => ({
         id: row.id,
         name: row.name,
-        vendor: row.vendor,
+        vendor: effectiveVendorName(row),
         owner: row.owner,
         stage: row.evaluationStage,
         reason: row.evaluationStage === null ? NOT_STAGED_REFUSAL : row.status === "NOT_SELECTED" ? NOT_SELECTED_REFUSAL : row.evaluationClosedAt ? CLOSED_REFUSAL : taken.has(row.id) ? DUPLICATE_REFUSAL : null,

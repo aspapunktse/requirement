@@ -117,6 +117,10 @@ model User {
 
   @@unique([entraTenantId, entraObjectId])
 
+  // Vendors this User created or retired (#561); deleting the User keeps the Vendor and clears who did it.
+  vendorsCreated       Vendor[]       @relation("VendorCreatedBy")
+  vendorsRetired       Vendor[]       @relation("VendorRetiredBy")
+
   statSnapshots                      StatSnapshot[]
   appSettingsChanged                 AppSetting[]                        @relation("AppSettingUpdatedBy")
   ownedSystems                       System[]                            @relation("SystemOwner")
@@ -259,7 +263,13 @@ enum DataProcessingAgreementStatus {
 model System {
   id                          String                         @id @default(cuid())
   name                        String
+  // The legacy free-text vendor name (#357). Since #561 a System links to a shared Vendor (`vendorRecord`) instead; this string
+  // is no longer edited, and is shown only while the System has no link (an unresolved legacy row). Linking them is #562.
   vendor                      String?
+  // The shared Vendor this System buys from (#561); null for a System without one. A Vendor is never deleted (it is retired), and
+  // one with linked Systems can't be deleted at all.
+  vendorId                    String?
+  vendorRecord                Vendor?                        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   description                 String?
   // About the system (#357): where to find the vendor and the service, where the data lives and the
   // contract. All optional here; vendor and service URL are required for a System that declares a
@@ -366,6 +376,57 @@ model System {
 
   @@index([businessSystemOwnerId])
   @@index([riskAnalysisLeadId])
+  @@index([vendorId])
+}
+
+// One supplier organization (#561, #358): the shared record Systems link to instead of each carrying its own free-text vendor.
+// Separately contracted legal entities may be distinct Vendors, so the name is not unique. Retired, not deleted: a retired
+// Vendor drops out of selection and is refused for new links, and the Systems already linked keep the link. A Vendor is not a
+// Provider (ADR 0008): a Provider is a System that other Systems inherit Controls from.
+model Vendor {
+  id            String         @id @default(cuid())
+  name          String
+  websiteUrl    String?
+  // The supplier's trust or security page.
+  trustUrl      String?
+  // Retired (set by an Admin or Compliance Manager, with a reason) until reactivated, which clears these three; the
+  // history in VendorChange keeps every reason.
+  retiredAt     DateTime?
+  retiredById   String?
+  retiredBy     User?          @relation("VendorRetiredBy", fields: [retiredById], references: [id], onDelete: SetNull)
+  retiredReason String?
+  createdById   String?
+  createdBy     User?          @relation("VendorCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  systems       System[]
+  changes       VendorChange[]
+
+  @@index([name])
+  @@index([retiredAt])
+}
+
+enum VendorChangeKind {
+  CREATED
+  EDITED
+  RETIRED
+  REACTIVATED
+}
+
+// The history of a shared Vendor (#561): who created, edited, retired or reactivated it and when, with the old and new values or the
+// reason. Append-only. `actorId` is a soft reference (no foreign key), as on ChangeEvent, so the record outlives the User. A shared
+// edit, retire or reactivate also writes a VENDOR_CHANGED Change Event on every System linked at the time, in the same transaction.
+model VendorChange {
+  id        String           @id @default(cuid())
+  vendorId  String
+  vendor    Vendor           @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  kind      VendorChangeKind
+  detail    String
+  actorId   String
+  createdAt DateTime         @default(now())
+
+  @@index([vendorId, createdAt])
 }
 
 // An admin-curated deployment classification (e.g. On-Premises Datacenter,
@@ -1379,6 +1440,12 @@ enum ChangeEventAction {
   CONTROL_DEFINITION_CHANGED
   // The same for a Requirement of a Published Framework (#46), on each System that has the Framework in scope and Assessments on its mapped Controls.
   REQUIREMENT_DEFINITION_CHANGED
+  // A System's Vendor link was set, changed or cleared (#561). System-scoped, actor the person; the detail names the previous and
+  // the new Vendor. Picking one at creation writes one too (old none, new the pick).
+  VENDOR_LINK_CHANGED
+  // A shared Vendor was edited, retired or reactivated (#561). One event on every System linked at the time, actor the person; the
+  // detail names the Vendor and what changed (or the reason).
+  VENDOR_CHANGED
 }
 
 // A curated, System-lifecycle-relevant mutation record — feeds the landing

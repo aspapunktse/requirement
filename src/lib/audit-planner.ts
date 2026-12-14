@@ -4,6 +4,7 @@ import type { InternalAuditDetail } from "@/lib/internal-audits";
 import { defaultQuestionsForControl } from "@/lib/check-up-rules";
 import type { ControlPackRow } from "@/lib/control-pack";
 import { listControlPacks } from "@/lib/control-pack-data";
+import { VENDOR_NAME_SELECT, effectiveVendorName } from "@/lib/vendor-rules";
 
 /**
  * What the audit planner (#393) loads on the server: the Controls with when each was last audited, the
@@ -129,6 +130,7 @@ export async function loadPlannerData(): Promise<PlannerData> {
             id: true,
             name: true,
             vendor: true,
+            ...VENDOR_NAME_SELECT,
             status: true,
             owner: { select: { name: true } },
             deploymentFacets: { select: { name: true }, orderBy: { name: "asc" } },
@@ -153,7 +155,7 @@ export async function loadPlannerData(): Promise<PlannerData> {
           (system): PlannerSystem => ({
             id: system.id,
             name: system.name,
-            vendor: system.vendor,
+            vendor: effectiveVendorName(system),
             status: system.status,
             ownerName: system.owner.name,
             deploymentFacets: system.deploymentFacets.map((facet) => facet.name),

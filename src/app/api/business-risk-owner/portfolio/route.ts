@@ -4,6 +4,7 @@ import { authorize } from "@/lib/api-authz";
 import { resolveScopeWhere } from "@/lib/business-risk-owner";
 import { getComplianceForSystems } from "@/lib/compliance";
 import { SYSTEM_RISK_WHERE } from "@/lib/risks";
+import { VENDOR_NAME_SELECT, effectiveVendorName } from "@/lib/vendor-rules";
 
 export type PortfolioSystem = {
   id: string;
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest) {
   const [systems, compliance, openRisks] = await Promise.all([
     prisma.system.findMany({
       where: resolved.where,
-      select: { id: true, name: true, vendor: true, status: true },
+      select: { id: true, name: true, vendor: true, ...VENDOR_NAME_SELECT, status: true },
     }),
     getComplianceForSystems(resolved.where, { frameworkId }),
     prisma.risk.groupBy({
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
   const portfolio: PortfolioSystem[] = systems.map((system) => ({
     id: system.id,
     name: system.name,
-    vendor: system.vendor,
+    vendor: effectiveVendorName(system),
     status: system.status,
     compliancePercentage: complianceBySystemId.get(system.id)?.percentage ?? null,
     requirementsMet: complianceBySystemId.get(system.id)?.met ?? 0,
