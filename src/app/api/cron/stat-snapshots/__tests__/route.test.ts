@@ -23,7 +23,7 @@ const call = (authorization?: string) =>
   GET(new NextRequest("http://localhost/api/cron/stat-snapshots", { headers: authorization ? { authorization } : {} }));
 const original = process.env.CRON_SECRET;
 const runsSummary = { templates: 2, created: 1, existing: 1, skipped: 0, failed: 0 };
-const reviewsSummary = { programmes: 1, opened: 1, existing: 0, failed: 0 };
+const reviewsSummary = { programmes: 1, opened: 1, existing: 0, advanced: 0, failed: 0 };
 const complianceRun = { day: "2026-10-24", systemRows: 3, boundaryRows: 1, thinned: 0, failed: false };
 
 beforeEach(() => {

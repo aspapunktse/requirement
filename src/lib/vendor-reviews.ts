@@ -14,6 +14,7 @@ import {
   isOverdue,
   nextDueDateAfter,
   REVIEW_OPENS_DAYS_BEFORE,
+  seriesDate,
   unavailablePeople,
   utcToday,
 } from "@/lib/vendor-review-rules";
@@ -81,6 +82,17 @@ export async function setVendorCritical(actor: Actor, vendorId: string, critical
 
 // ---- The programme ----
 
+/**
+ * The first date of the series anchored on `first` (12 months apart, month-end clamped) from step `fromStep` on that has no review
+ * row for this Vendor yet, so a restarted or stale schedule never aims at a date the unique key on (Vendor, due date) refuses.
+ */
+async function nextUnusedSeriesDate(tx: Db, vendorId: string, first: Date, fromStep = 0): Promise<Date> {
+  const used = new Set((await tx.vendorReview.findMany({ where: { vendorId }, select: { dueDate: true } })).map((review) => review.dueDate.getTime()));
+  let step = fromStep;
+  while (used.has(seriesDate(first, step).getTime())) step += 1;
+  return seriesDate(first, step);
+}
+
 type ProgrammeInput = { ownerId: string; reviewerId: string; firstDueDate: Date; reason: string };
 
 /** Checks the owner (any active User) and the reviewer (an active Compliance Manager other than the owner); null when fine. */
@@ -116,9 +128,11 @@ export async function setReviewProgramme(actor: Actor, vendorId: string, input: 
     const problem = await checkPeople(tx, input.ownerId, input.reviewerId, { owner: true, reviewer: true });
     if (problem) return problem;
 
-    const data = { ownerId: input.ownerId, reviewerId: input.reviewerId, firstDueDate: input.firstDueDate, nextDueDate: input.firstDueDate, stoppedAt: null, stoppedById: null, stoppedReason: null };
+    // Under the Vendor lock: the first series date with no review yet (a restart with the same first due date skips the ended one).
+    const nextDueDate = await nextUnusedSeriesDate(tx, vendorId, input.firstDueDate);
+    const data = { ownerId: input.ownerId, reviewerId: input.reviewerId, firstDueDate: input.firstDueDate, nextDueDate, stoppedAt: null, stoppedById: null, stoppedReason: null };
     await tx.vendorReviewProgramme.upsert({ where: { vendorId }, create: { vendorId, ...data }, update: data });
-    const detail = `${existing ? (existing.stoppedAt ? "Restarted" : "Changed") : "Set"} the review programme: owner ${await nameOf(tx, input.ownerId)}, reviewer ${await nameOf(tx, input.reviewerId)}, first due ${formatDay((input.firstDueDate).toISOString())}`;
+    const detail = `${existing ? (existing.stoppedAt ? "Restarted" : "Changed") : "Set"} the review programme: owner ${await nameOf(tx, input.ownerId)}, reviewer ${await nameOf(tx, input.reviewerId)}, first due ${formatDay((input.firstDueDate).toISOString())}, next ${formatDay(nextDueDate.toISOString())}`;
     await writeHistory(tx, { vendorId, kind: "PROGRAMME_SET", detail, reason: input.reason, actorId: actor.id });
     return { status: 200 };
   });
@@ -191,7 +205,7 @@ export async function createVendorReview(tx: Db, programme: { vendorId: string; 
   return review;
 }
 
-export type OpenReviewsSummary = { programmes: number; opened: number; existing: number; failed: number };
+export type OpenReviewsSummary = { programmes: number; opened: number; existing: number; advanced: number; failed: number };
 
 /**
  * The nightly job: opens a review for every running programme of a Critical, active Vendor whose next due date is 30 calendar days
@@ -212,7 +226,7 @@ export async function openDueVendorReviews(now = new Date(), options: { vendorId
     select: { vendorId: true },
     orderBy: { vendorId: "asc" },
   });
-  const summary: OpenReviewsSummary = { programmes: due.length, opened: 0, existing: 0, failed: 0 };
+  const summary: OpenReviewsSummary = { programmes: due.length, opened: 0, existing: 0, advanced: 0, failed: 0 };
   for (const { vendorId } of due) {
     try {
       const outcome = await prisma.$transaction(async (tx) => {
@@ -227,9 +241,32 @@ export async function openDueVendorReviews(now = new Date(), options: { vendorId
       if (outcome === "opened") summary.opened += 1;
       else if (outcome === "existing") summary.existing += 1;
     } catch (error) {
-      // A concurrent run won the race past the lock (or the date was reviewed already): the review exists, which is the goal.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") summary.existing += 1;
-      else {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        // Either a concurrent run won the race (a review is open: the goal), or the schedule is stale: it aims at a date that
+        // already has a review and none is open, so it would never move on. Advance it to the next unused series date.
+        try {
+          const advanced = await prisma.$transaction(async (tx) => {
+            await lockVendor(tx, vendorId);
+            const programme = await tx.vendorReviewProgramme.findUnique({ where: { vendorId } });
+            if (!programme || programme.stoppedAt !== null) return false;
+            if (await tx.vendorReview.findFirst({ where: { vendorId, state: "OPEN" }, select: { id: true } })) return false;
+            const start = Math.max(0, programme.nextDueDate.getUTCFullYear() - programme.firstDueDate.getUTCFullYear());
+            let step = start > 0 ? start - 1 : 0;
+            while (seriesDate(programme.firstDueDate, step).getTime() < programme.nextDueDate.getTime()) step += 1;
+            const used = await tx.vendorReview.findFirst({ where: { vendorId, dueDate: programme.nextDueDate }, select: { id: true } });
+            if (!used) return false;
+            const nextDueDate = await nextUnusedSeriesDate(tx, vendorId, programme.firstDueDate, step);
+            await tx.vendorReviewProgramme.update({ where: { vendorId }, data: { nextDueDate } });
+            console.warn("vendor review schedule was stale, advanced", vendorId);
+            return true;
+          });
+          if (advanced) summary.advanced += 1;
+          else summary.existing += 1;
+        } catch (inner) {
+          summary.failed += 1;
+          console.error("vendor review advance failed", vendorId, inner);
+        }
+      } else {
         summary.failed += 1;
         console.error("vendor review opening failed", vendorId, error);
       }

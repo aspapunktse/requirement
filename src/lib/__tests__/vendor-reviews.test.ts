@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { completeVendorReviewCycle, openDueVendorReviews, VendorReviewError } from "@/lib/vendor-reviews";
+import { completeVendorReviewCycle, openDueVendorReviews, setReviewProgramme, stopReviewSchedule, VendorReviewError } from "@/lib/vendor-reviews";
 import { getVendorReviewTasks } from "@/lib/vendor-review-tasks";
 import { formatDate, parseDate } from "@/lib/vendor-review-rules";
 
@@ -153,6 +153,39 @@ describe("completeVendorReviewCycle moves the schedule on (#568)", { timeout: 60
     await expect(complete("no-such-review", at("2027-03-13"))).rejects.toBeInstanceOf(VendorReviewError);
     expect(await prisma.vendorReviewProgramme.findUniqueOrThrow({ where: { vendorId } })).toEqual(before);
     expect(await prisma.vendorReviewHistory.count({ where: { vendorId, kind: "REVIEW_COMPLETED" } })).toBe(1);
+  });
+});
+
+describe("a restarted or stale schedule moves on (#568)", { timeout: 60_000 }, () => {
+  const cm = () => ({ id: users.cm1, role: "COMPLIANCE_MANAGER" as const });
+
+  it("restarts after a stop with the same first due date on the next unused series date, and opens exactly one review", async () => {
+    const vendorId = await makeVendor("Restart", "2027-03-31");
+    await run(at("2027-03-10"));
+    expect((await stopReviewSchedule(cm(), vendorId, "Paused")).status).toBe(200);
+    const result = await setReviewProgramme(cm(), vendorId, { ownerId: users.owner, reviewerId: users.cm1, firstDueDate: d("2027-03-31"), reason: "Back" });
+    expect(result.status).toBe(200);
+    const programme = await prisma.vendorReviewProgramme.findUniqueOrThrow({ where: { vendorId } });
+    expect(formatDate(programme.nextDueDate)).toBe("2028-03-31");
+    expect(formatDate(programme.firstDueDate)).toBe("2027-03-31");
+    const only = (now: Date) => openDueVendorReviews(now, { vendorIds: [vendorId] });
+    const summaries = await Promise.all([only(at("2028-03-05")), only(at("2028-03-05"))]);
+    expect(summaries.reduce((sum, summary) => sum + summary.opened, 0)).toBe(1);
+    expect((await reviewsOf(vendorId)).map((r) => [formatDate(r.dueDate), r.state])).toEqual([["2027-03-31", "ENDED"], ["2028-03-31", "OPEN"]]);
+  });
+
+  it("advances a stale next due date that hits an existing review, instead of counting it as existing for ever", async () => {
+    const vendorId = await makeVendor("Stale", "2027-03-31");
+    await run(at("2027-03-10"));
+    await prisma.vendorReview.updateMany({ where: { vendorId }, data: { state: "ENDED" } });
+    // Set by hand: the programme runs again but still aims at the date of the ended review.
+    const only = (now: Date) => openDueVendorReviews(now, { vendorIds: [vendorId] });
+    const first = await only(at("2027-03-20"));
+    expect(first).toMatchObject({ opened: 0, advanced: 1, failed: 0 });
+    expect(formatDate((await prisma.vendorReviewProgramme.findUniqueOrThrow({ where: { vendorId } })).nextDueDate)).toBe("2028-03-31");
+    expect((await only(at("2027-03-21"))).opened).toBe(0); // 2028-03-31 is not 30 days away yet
+    expect((await only(at("2028-03-05"))).opened).toBe(1);
+    expect((await reviewsOf(vendorId)).map((r) => r.state)).toEqual(["ENDED", "OPEN"]);
   });
 });
 
