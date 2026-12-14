@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Evidence renewal: inside the Control pages</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="renewal.css">
+<style>
+/* Proposal B: written around the Control. There is no renewal page of its own: the freshness signal sits in the System's
+   Controls tab and on the Organization Control page, and clicking it opens a drawer holding the whole renewal (submit,
+   review, setup, history) for the person acting. */
+.sidelist { align-self: start; }
+.sidelist .rl > li { grid-template-columns: 1fr; }
+.tb td.f { min-width: 210px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow" id="eyebrow"></p>
+      <h1 id="pageH"></h1>
+      <p class="lede" id="lede"></p>
+      <div class="chips" id="heroChips"></div>
+    </div>
+    <div class="move" id="move"></div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="body"></div>
+  </div>
+</main>
+
+<div id="drawerHost"></div>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="renewal.js"></script>
+<script>
+(function () {
+  const R = Renewal, $ = (id) => document.getElementById(id), esc = R.esc;
+  let tab = 'org', orgSel = 't3', sysSel = 'Customer Portal', who = 'sysowner', open = null, dtab = 'renewal', asIda = false;
+  const orgTargets = () => R.targets.filter((t) => t.scope === 'Organization');
+  const systems = () => [...new Set(R.targets.filter((t) => t.scope === 'System').map((t) => t.system))];
+  const actor = () => asIda ? 'Ida Falk' : (R.WHO[Appbar.role().key] || Appbar.role().person);
+  const isCM = () => Appbar.role().key === 'COMPLIANCE_MANAGER' && !asIda;
+
+  function renderHero() {
+    const o = tab === 'org' ? R.byId(orgSel) : null;
+    $('tabs').innerHTML = [['org', 'Organization Control page', orgTargets().length], ['sys', 'System page, Controls tab', systems().length], ['tasks', 'My tasks', R.myTasks(who).length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span><span class="n">${n}</span></button>`).join('');
+    if (tab === 'org') {
+      $('eyebrow').textContent = 'Controls · Organization Control Implementation';
+      $('pageH').textContent = o.control;
+      $('lede').textContent = 'The Organization\'s own implementation of this Control. Its Evidence freshness sits beside the status, and the renewal is worked in the drawer. Systems that inherit it fully see the freshness only.';
+      $('heroChips').innerHTML = `${R.stateChip(o)}<span class="chip plain">Control Owner ${esc(o.owner)}</span>`;
+      const d = o.due ? R.days(o.due) : 0;
+      $('move').innerHTML = Kit.ring([[o.state === 'accepted' ? 1 : Math.max(0.05, Math.min(1, (30 - d) / 30)), o.state === 'overdue' ? 'var(--bad)' : o.state === 'accepted' ? 'var(--ok)' : 'var(--accent)']], 92, 11, o.state === 'accepted' ? 'Current' : o.state === 'ended' || o.state === 'paused' ? '-' : d + ' d', o.state === 'accepted' ? '' : 'to due').replace('class="ring"', 'class="ring"') + `<ul><li><i style="background:var(--accent)"></i>${R.stateChip(o)}</li><li class="muted-s">${o.due ? 'Due ' + R.fmt(o.due) : 'No open request'}</li></ul>`;
+    } else if (tab === 'sys') {
+      const ts = R.targets.filter((t) => t.system === sysSel);
+      $('eyebrow').textContent = 'Systems · ' + sysSel;
+      $('pageH').textContent = sysSel;
+      $('lede').textContent = 'The Controls tab shows each Control\'s effective status and, where renewal is on, how fresh its Evidence is. Click a freshness signal to renew or review in place.';
+      $('heroChips').innerHTML = `<span class="chip plain">System owner ${esc(sysSel === 'Customer Portal' ? 'Marcus Lindqvist' : (ts[0] || {}).owner || '')}</span>`;
+      const cur = ts.filter((t) => t.state === 'accepted').length;
+      $('move').innerHTML = Kit.ring([[ts.length ? cur / ts.length : 0, 'var(--ok)']], 92, 11, cur + '/' + (ts.length || 0), 'current') + '<ul><li class="muted-s">Controls with renewal on</li></ul>';
+    } else {
+      $('eyebrow').textContent = 'Home · My tasks';
+      $('pageH').textContent = 'My tasks';
+      $('lede').textContent = 'Evidence renewals join the other tasks: owners see what to submit and what waits for review, Compliance Managers see what to review and what needs a reviewer.';
+      $('heroChips').innerHTML = '';
+      $('move').innerHTML = Kit.ring([[1, 'var(--accent)']], 92, 11, String(R.myTasks(who).length), 'tasks');
+    }
+  }
+  function renderBody() {
+    if (tab === 'org') {
+      const o = R.byId(orgSel);
+      const dep = R.inherited.filter((r) => r.from === o.id || (o.id === 't3' && r.control.startsWith('A.5.1 ')));
+      $('body').innerHTML = `<div class="card-b"><div class="cols2" style="grid-template-columns:minmax(220px,300px) minmax(0,1fr)">
+        <section class="card sidelist"><div class="card-h"><h2>Organization Controls</h2></div><ul class="rl" style="margin-top:10px">${orgTargets().map((t) => `<li class="pick" tabindex="0" data-org="${t.id}" aria-current="${orgSel === t.id}"><div><div class="t">${esc(t.control)}</div><div style="margin-top:4px">${R.freshness(t)}</div></div></li>`).join('')}</ul></section>
+        <div style="display:grid;gap:16px">
+          <section class="card"><div class="card-h"><h2>Evidence renewal</h2><button class="btn primary" type="button" data-open="${o.id}">${o.state === 'awaiting' ? 'Open review' : o.state === 'open' || o.state === 'overdue' || o.state === 'returned' ? 'Open renewal' : 'Open details'}</button></div>${R.orgCard(o)}</section>
+          <section class="card"><div class="card-h"><h2>Systems that inherit this Control</h2><p>Freshness only</p></div><div class="card-b" style="display:grid;gap:10px">
+            ${dep.length ? `<div class="tbw"><table class="tb"><thead><tr><th>System</th><th>Coverage</th><th>Freshness</th></tr></thead><tbody>${dep.map((r) => `<tr><td><b>${esc(r.system)}</b></td><td>${r.kind} inheritance</td><td>${R.inheritedFresh(r)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted-s">No System inherits this Control fully.</p>'}
+            <div class="note">The source's Evidence and links are not shown here. A dependent sees whether the Organization's renewal is current, due or under review, and nothing it has no permission to read.</div></div></section>
+        </div></div></div>`;
+    } else if (tab === 'sys') {
+      const ts = R.targets.filter((t) => t.system === sysSel);
+      $('body').innerHTML = `<div class="card-b" style="display:grid;gap:12px"><div class="row"><label class="muted-s">System <select class="sel" id="sysSel">${systems().map((s) => `<option ${s === sysSel ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label></div>
+        ${sysSel === 'Customer Portal' ? R.inheritedNote() : ''}</div>
+        ${sysSel === 'Customer Portal' ? R.controlsTab() : `<div class="tbw"><table class="tb"><thead><tr><th>Control</th><th>Effective status</th><th>Evidence freshness</th></tr></thead><tbody>${ts.map((t) => `<tr class="pick" data-open="${t.id}" tabindex="0"><td><b>${esc(t.control)}</b></td><td><span class="chip ${t.state === 'paused' ? 'plain' : 'success'}">${t.state === 'paused' ? 'No longer applicable' : 'Fulfilled'}</span></td><td>${R.freshness(t)}</td></tr>`).join('')}</tbody></table></div>`}`;
+    } else {
+      $('body').innerHTML = `<div class="card-b" style="display:grid;gap:12px"><label class="muted-s">Viewing as <select class="sel" id="who"><option value="sysowner">Marcus Lindqvist, System owner</option><option value="ctlowner">Ida Falk, Control Owner</option><option value="cm">Anna Sjöberg, Compliance Manager</option></select></label></div>${R.myTasksHtml(who)}`;
+      $('who').value = who;
+    }
+  }
+  function drawer() {
+    if (!open) { $('drawerHost').innerHTML = ''; return; }
+    const t = R.byId(open), a = actor();
+    let main;
+    if (dtab === 'setup') main = isCM() ? R.setupForm(t) : '<div class="note warn">Only a Compliance Manager sets renewal up.</div>';
+    else if (dtab === 'history') main = R.historyList(t);
+    else if (t.state === 'none') main = `<div class="note">Renewal is not enabled on this ${t.scope === 'System' ? 'Control Assessment' : 'Control'}.${isCM() ? ' Use Setup to enable it.' : ' A Compliance Manager can enable it.'}</div>`;
+    else if (['open', 'overdue', 'returned'].includes(t.state)) main = a === t.owner ? R.submitForm(t) : `<div class="note"><b>With the ${t.scope === 'System' ? 'System owner' : 'Control Owner'}, ${esc(t.owner)}.</b> Due ${R.fmt(t.due)}. ${t.state === 'returned' ? 'Returned: ' + esc(t.returnReason) : ''}</div>${t.scope === 'Organization' && !isCM() ? '' : ''}`;
+    else if (t.state === 'awaiting') main = a === t.owner
+      ? `<div class="note ok"><b>Submitted, awaiting review.</b> Original due date <b>${R.fmt(t.due)}</b>. ${esc(t.reviewer)} reviews revision ${t.revision}.</div>` : R.reviewPanel(t, a === t.reviewer);
+    else main = R.recordPanel(t);
+    const asBtn = t.scope === 'Organization' ? `<button class="btn ghost" type="button" data-as="1">${asIda ? 'Stop previewing as Ida Falk' : 'Preview as the Control Owner, Ida Falk'}</button>` : '';
+    $('drawerHost').innerHTML = `<div class="scrim" data-close></div><aside class="drawer" role="dialog" aria-label="Evidence renewal">
+      <div class="drawer-h"><div><p class="scope ${t.scope === 'Organization' ? 'org' : ''}">Evidence renewal</p><h2>${esc(R.name(t))}</h2><div class="row" style="margin-top:6px">${R.stateChip(t)}<span class="muted-s">Acting as ${esc(a)}</span></div></div><button class="btn ghost" type="button" data-close>Close</button></div>
+      <div class="tabs" role="tablist">${[['renewal', 'Renewal'], ['setup', 'Setup'], ['history', 'History']].map(([k, l]) => `<button role="tab" type="button" data-dtab="${k}" aria-selected="${dtab === k}">${l}</button>`).join('')}</div>
+      <div class="drawer-b">${main}${asBtn}</div></aside>`;
+  }
+  function render() { renderHero(); renderBody(); drawer(); Kit.countUp(); }
+  document.addEventListener('click', (e) => {
+    const g = (s) => e.target.closest(s);
+    if (g('[data-close]')) { open = null; drawer(); return; }
+    if (g('[data-as]')) { asIda = !asIda; drawer(); return; }
+    let x;
+    if ((x = g('[data-dtab]'))) { dtab = x.dataset.dtab; drawer(); return; }
+    if ((x = g('[data-tab]'))) { tab = x.dataset.tab; render(); return; }
+    if ((x = g('[data-org]'))) { orgSel = x.dataset.org; render(); return; }
+    if ((x = g('[data-open]'))) { open = x.dataset.open; dtab = 'renewal'; drawer(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { open = null; drawer(); } if (e.key === 'Enter') { const r = e.target.closest('[data-open],[data-org]'); if (r) r.click(); } });
+  document.addEventListener('change', (e) => { if (e.target.id === 'sysSel') { sysSel = e.target.value; render(); } if (e.target.id === 'who') { who = e.target.value; render(); } });
+  R.bind(document, () => render());
+  addEventListener('appbar:role', () => { asIda = false; render(); });
+  Appbar.mount({
+    current: 'controls',
+    proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Evidence renewal', label: 'Organization Control page', icon: 'control', run: () => { tab = 'org'; render(); } },
+      { group: 'Evidence renewal', label: 'System page, Controls tab', icon: 'system', run: () => { tab = 'sys'; render(); } },
+      { group: 'Evidence renewal', label: 'My tasks', icon: 'home', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
