@@ -61,7 +61,7 @@ export function ReviewTemplateEditor({ view }: { view: TemplateView }) {
     call(
       "/api/vendor-review-template/draft",
       "PUT",
-      { questions: rows.map((row) => ({ text: row.text.trim(), helpText: row.helpText.trim() || null, answerType: row.answerType })) },
+      { questions: rows.map((row) => ({ text: row.text.trim(), helpText: row.helpText.trim() || null, answerType: row.answerType })), ...(view.draft ? { version: view.draft.version } : {}) },
       "Failed to save the draft",
       "Draft saved.",
     ).then((ok) => {

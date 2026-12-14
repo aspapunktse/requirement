@@ -215,6 +215,8 @@ export const templateDraftSchema = z
           .strict(),
       )
       .max(QUESTIONS_MAX, `A questionnaire can have at most ${QUESTIONS_MAX} questions`),
+    /** The draft version the editor is working on: if it was published or discarded meanwhile, the save is refused (409). */
+    version: z.number().int().positive().optional(),
   })
   .strict();
 

@@ -137,6 +137,49 @@ describe("the questionnaire template", { timeout: 60_000 }, () => {
     expect(await versions()).toBe(before);
   });
 
+  it("refuses a save against a draft that was published meanwhile, and never rewrites a published version", async () => {
+    await publishVersion([{ text: "Race base question", helpText: null, answerType: "FREE_TEXT" }]);
+    expect((await put("cm", { questions: [{ text: "Race draft question", helpText: null, answerType: "FREE_TEXT" }] })).status).toBe(200);
+    const draftRow = await prisma.vendorReviewTemplateVersion.findFirstOrThrow({ where: { publishedAt: null } });
+    versionIds.push(draftRow.id);
+    expect((await POST_PUBLISH(requestAs("/api/vendor-review-template/publish", users.cm, "POST"))).status).toBe(201);
+    const before = await prisma.vendorReviewQuestion.findMany({ where: { versionId: draftRow.id }, orderBy: { position: "asc" } });
+    const refused = await put("cm", { questions: [{ text: "Late edit", helpText: null, answerType: "FREE_TEXT" }], version: draftRow.version });
+    expect(refused.status).toBe(409);
+    expect(await prisma.vendorReviewQuestion.findMany({ where: { versionId: draftRow.id }, orderBy: { position: "asc" } })).toEqual(before);
+    expect(await prisma.vendorReviewTemplateVersion.count({ where: { publishedAt: null } })).toBe(0);
+  });
+
+  it("serialises concurrent saves and publishes: each call succeeds or gets 409, and a published version is never changed", async () => {
+    for (let round = 0; round < 8; round += 1) {
+      await publishVersion([{ text: `Race base ${round}`, helpText: null, answerType: "FREE_TEXT" }]);
+      const draft = [{ text: `Race draft ${round}`, helpText: null, answerType: "FREE_TEXT" }];
+      expect((await put("cm", { questions: draft })).status).toBe(200);
+      const draftRow = await prisma.vendorReviewTemplateVersion.findFirstOrThrow({ where: { publishedAt: null } });
+      const edited = [{ text: `Race edit ${round}`, helpText: null, answerType: "FREE_TEXT" }];
+      const [saved, publishedRes] = await Promise.all([
+        put("cm", { questions: edited, version: draftRow.version }),
+        POST_PUBLISH(requestAs("/api/vendor-review-template/publish", users.cm, "POST")),
+      ]);
+      expect([200, 409]).toContain(saved.status);
+      expect([200, 201, 409]).toContain(publishedRes.status);
+      const finalRow = await prisma.vendorReviewTemplateVersion.findUniqueOrThrow({ where: { id: draftRow.id }, include: { questions: true } });
+      if (publishedRes.status === 409) {
+        // Nothing published: only the save can have changed the draft.
+        expect(finalRow.publishedAt).toBeNull();
+      } else {
+        // Published: its questions are exactly one of the two lists, and a late save was refused rather than applied after.
+        expect(finalRow.publishedAt).not.toBeNull();
+        expect(finalRow.questions).toHaveLength(1);
+        expect([draft[0].text, edited[0].text]).toContain(finalRow.questions[0].text);
+        if (saved.status === 409) expect(finalRow.questions[0].text).toBe(draft[0].text);
+        else expect(finalRow.questions[0].text).toBe(edited[0].text);
+      }
+      versionIds.push(draftRow.id);
+      await prisma.vendorReviewTemplateVersion.deleteMany({ where: { publishedAt: null } });
+    }
+  });
+
   it("lets an Admin read it but not a Viewer", async () => {
     expect((await GET_TEMPLATE(requestAs("/api/vendor-review-template", users.admin, "GET"))).status).toBe(200);
     expect((await GET_TEMPLATE(requestAs("/api/vendor-review-template", users.viewer, "GET"))).status).toBe(403);

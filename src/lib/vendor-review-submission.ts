@@ -433,12 +433,23 @@ export async function getTemplateView(user: Actor): Promise<TemplateRead> {
   }, READ_SNAPSHOT);
 }
 
-/** Saves the draft (creating it if there is none) as exactly this ordered list. Published versions are never touched. */
-export async function saveTemplateDraft(actor: Actor, questions: TemplateQuestion[]): Promise<SubmissionResult<{ version: number }>> {
+/**
+ * One lock serialises saving, publishing and discarding the draft, taken first in each transaction. Without it a save that read the
+ * draft could delete and rewrite the questions of a version a publish committed in between.
+ */
+const lockTemplate = (tx: Prisma.TransactionClient) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('vendor-review-template'))`;
+
+/**
+ * Saves the draft (creating it if there is none) as exactly this ordered list. Published versions are never touched. With
+ * `expectedVersion` (the draft the editor loaded), the save is refused with 409 if that draft was published or discarded meanwhile.
+ */
+export async function saveTemplateDraft(actor: Actor, questions: TemplateQuestion[], expectedVersion?: number): Promise<SubmissionResult<{ version: number }>> {
   if (!canEditReviewTemplate(actor)) return refuse(403, "Only a Compliance Manager can edit the Vendor review questionnaire");
   try {
     return await prisma.$transaction(async (tx) => {
+      await lockTemplate(tx);
       let draft = await tx.vendorReviewTemplateVersion.findFirst({ where: { publishedAt: null } });
+      if (expectedVersion !== undefined && draft?.version !== expectedVersion) return refuse(409, "The draft was published or discarded meanwhile: reload and try again");
       if (!draft) {
         const last = await tx.vendorReviewTemplateVersion.aggregate({ _max: { version: true } });
         draft = await tx.vendorReviewTemplateVersion.create({ data: { version: (last._max.version ?? 0) + 1, createdById: actor.id } });
@@ -462,6 +473,7 @@ export async function saveTemplateDraft(actor: Actor, questions: TemplateQuestio
 export async function publishTemplateDraft(actor: Actor): Promise<SubmissionResult<{ version: number }>> {
   if (!canEditReviewTemplate(actor)) return refuse(403, "Only a Compliance Manager can publish the Vendor review questionnaire");
   return prisma.$transaction(async (tx) => {
+    await lockTemplate(tx);
     const draft = await tx.vendorReviewTemplateVersion.findFirst({ where: { publishedAt: null }, include: { questions: { orderBy: { position: "asc" } } } });
     if (!draft) return refuse(409, "There is no draft to publish");
     if (draft.questions.length === 0) return refuse(400, "Add at least one question before publishing");
@@ -483,6 +495,7 @@ export async function publishTemplateDraft(actor: Actor): Promise<SubmissionResu
 export async function discardTemplateDraft(actor: Actor): Promise<SubmissionResult> {
   if (!canEditReviewTemplate(actor)) return refuse(403, "Only a Compliance Manager can discard the draft");
   return prisma.$transaction(async (tx) => {
+    await lockTemplate(tx);
     const { count } = await tx.vendorReviewTemplateVersion.deleteMany({ where: { publishedAt: null } });
     return count === 0 ? refuse(409, "There is no draft to discard") : { status: 200 };
   });
