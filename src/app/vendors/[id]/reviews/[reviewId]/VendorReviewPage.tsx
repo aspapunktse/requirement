@@ -316,6 +316,15 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
         </section>
       )}
 
+      {can.scopeChangedSinceSubmission && (
+        <section className="hc-card" aria-labelledby="vr-dec-h">
+          <div className="hc-card-h">
+            <h2 id="vr-dec-h">Decide</h2>
+          </div>
+          <p className="muted" role="status">The scope changed after submission: return the review so the owner can resubmit.</p>
+        </section>
+      )}
+
       {can.decide && options && (
         <section className="hc-card" aria-labelledby="vr-dec-h">
           <div className="hc-card-h">

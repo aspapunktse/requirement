@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { formatDate, canSeeVendorReviews, DECISION_LABEL, isEscalationRecipient, type Decision, type RevisionSnapshot, canMarkFollowUpDone } from "@/lib/vendor-review-rules";
 import { completeVendorReviewCycle, lockVendor, VendorReviewError, writeHistory } from "@/lib/vendor-reviews";
-import { lockReview, refuse, type SubmissionResult } from "@/lib/vendor-review-submission";
+import { lockReview, refuse, scopeDiffers, type SubmissionResult } from "@/lib/vendor-review-submission";
 import { FOLLOW_UP_SELECT, readableRiskIds, toFollowUpViews, type FollowUpView } from "@/lib/vendor-review-follow-ups";
 
 /**
@@ -53,6 +53,11 @@ export async function decideReview(actor: Actor, vendorId: string, reviewId: str
       const latest = await tx.vendorReviewRevision.findFirst({ where: { reviewId }, orderBy: { number: "desc" } });
       if (!latest) return refuse(409, "The review has no submitted revision");
       const snapshot = latest.snapshot as unknown as RevisionSnapshot;
+      // The scope can change after submission; the decision rests on the submitted revision, so it must still describe the scope.
+      const liveScope = await tx.vendorReviewScope.findMany({ where: { reviewId }, select: { systemId: true } });
+      if (scopeDiffers(liveScope.map((row) => ({ id: row.systemId })), snapshot.scope)) {
+        return refuse(409, "The scope changed after submission: return the review so the owner can resubmit");
+      }
       if (decision === "APPROVED" && snapshot.gaps.length > 0) {
         return refuse(409, "The review has a coverage gap: choose Approved with follow-up or Escalate");
       }

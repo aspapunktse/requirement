@@ -19,7 +19,7 @@ import {
   type RevisionSnapshot,
 } from "@/lib/vendor-review-rules";
 import { lockVendor, writeHistory } from "@/lib/vendor-reviews";
-import { followUpsOfReview, openFollowUpsOfVendor, readableRiskIds, type FollowUpView } from "@/lib/vendor-review-follow-ups";
+import { followUpsOfReview, openFollowUpsOfVendor, readableRisksWhere, type FollowUpView } from "@/lib/vendor-review-follow-ups";
 
 /**
  * The questionnaire, answers, evidence, scope and submissions of a Vendor review (#569, slice 3 of #549).
@@ -276,7 +276,7 @@ export type ReviewPageView = {
     returnComment: string | null;
     templateVersion: number | null;
   };
-  can: { answer: boolean; submit: boolean; return: boolean; changeScope: boolean; decide: boolean; acknowledge: boolean };
+  can: { answer: boolean; submit: boolean; return: boolean; changeScope: boolean; decide: boolean; acknowledge: boolean; /** Reviewer only: the scope no longer matches the latest submitted revision. */ scopeChangedSinceSubmission: boolean };
   /** The decision (#570) of a Completed review, with its rationale; null until then. */
   decision: null | {
     kind: Decision;
@@ -304,6 +304,12 @@ export type ReviewPageView = {
   revisions: { id: string; number: number; submittedAt: string; submittedBy: string; snapshot: RevisionSnapshot; hiddenGapCount: number }[];
   history: { id: string; kind: string; detail: string; reason: string | null; who: string; at: string }[];
 };
+
+/** Whether two scopes name different Systems (ids only). */
+export function scopeDiffers(a: { id: string }[], b: { id: string }[]): boolean {
+  const ids = new Set(a.map((system) => system.id));
+  return ids.size !== b.length || b.some((system) => !ids.has(system.id));
+}
 
 export type ReviewPageRead = { status: 200; view: ReviewPageView } | { status: 403 | 404; error: string };
 
@@ -357,7 +363,11 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
     });
     const names = new Map(submitters.map((person) => [person.id, person.name]));
     const open = review.state === "OPEN";
-    const canDecide = open && review.reviewerId === user.id && review.submittedAt !== null && user.role === "COMPLIANCE_MANAGER";
+    const reviewerMayDecide = open && review.reviewerId === user.id && review.submittedAt !== null && user.role === "COMPLIANCE_MANAGER";
+    // The scope can change after submission (#569); a decision rests on the latest revision, so it waits for a resubmission. Only the
+    // person who can decide is told (the comparison uses ids the reader may not see).
+    const scopeChanged = reviewerMayDecide && revisions.length > 0 && scopeDiffers(content.scope, (revisions[0].snapshot as unknown as RevisionSnapshot).scope);
+    const canDecide = reviewerMayDecide && !scopeChanged;
     const decided = review.decision !== null && review.decisionRationale !== null && review.decidedAt !== null;
     const involved = decided ? await tx.user.findMany({ where: { id: { in: [review.decidedById, review.escalationAcknowledgedById].filter((id): id is string => id !== null) } }, select: { id: true, name: true } }) : [];
     const involvedNames = new Map(involved.map((person) => [person.id, person.name]));
@@ -366,12 +376,11 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
     let decideOptions: ReviewPageView["decideOptions"] = null;
     if (canDecide) {
       const people = await tx.user.findMany({ where: { deactivatedAt: null }, select: { id: true, name: true, role: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
-      const risks = await tx.risk.findMany({ where: { status: { not: "CLOSED" } }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }], take: 500 });
-      const readableRisks = await readableRiskIds(tx, user, risks.map((risk) => risk.id));
+      const risks = await tx.risk.findMany({ where: { status: { not: "CLOSED" }, ...(await readableRisksWhere(tx, user)) }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }], take: 500 });
       decideOptions = {
         people: people.map(({ id, name }) => ({ id, name })),
         recipients: people.filter((person) => person.id !== user.id && isEscalationRecipient({ role: person.role, deactivatedAt: null })).map(({ id, name }) => ({ id, name })),
-        risks: risks.filter((risk) => readableRisks.has(risk.id)),
+        risks,
       };
     }
     const today = utcToday(now);
@@ -398,6 +407,7 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
           return: open && review.reviewerId === user.id && review.submittedAt !== null,
           changeScope: open && review.reviewerId === user.id,
           decide: canDecide,
+          scopeChangedSinceSubmission: scopeChanged,
           acknowledge: decided && review.decision === "ESCALATED" && review.escalatedToId === user.id && review.escalationAcknowledgedAt === null,
         },
         decision: decided

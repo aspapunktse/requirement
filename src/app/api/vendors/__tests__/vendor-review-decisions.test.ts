@@ -78,7 +78,9 @@ async function makeReview() {
   const a = await makeSystem(vendor.id, `A${n}`, "ONBOARDED");
   const b = await makeSystem(vendor.id, `B${n}`, "DRAFT");
   expect((await openDueVendorReviews(new Date(), { vendorIds: [vendor.id] })).opened).toBe(1);
+  // The review opens pinned to whichever template version is latest, maybe another test file's, which that file deletes when it ends.
   const review = await prisma.vendorReview.findFirstOrThrow({ where: { vendorId: vendor.id } });
+  await prisma.vendorReview.update({ where: { id: review.id }, data: { templateVersionId: null } });
   return { vendorId: vendor.id, vendorName: vendor.name, reviewId: review.id, a, b };
 }
 type Setup = Awaited<ReturnType<typeof makeReview>>;
@@ -215,6 +217,36 @@ describe("who can decide, and what a refused decision leaves", { timeout: 60_000
   });
 });
 
+describe("a scope change after submission", { timeout: 60_000 }, () => {
+  const plain = { decision: "APPROVED", rationale: "Fine" };
+
+  it.each(["add", "remove"] as const)("refuses every decision after a System is %sed (409, nothing changed) until the owner resubmits", async (action) => {
+    const s = await makeReview();
+    await submitReview(s, true);
+    const extra = action === "add" ? await makeSystem(s.vendorId, "Late", "ONBOARDED") : null;
+    const change = action === "add" ? { action: "add", systemId: extra, reason: "Found later" } : { action: "remove", systemId: s.b, reason: "Retired" };
+    expect((await call(POST_SCOPE as never, s, "/scope", "cm", "POST", change)).status).toBe(200);
+    const before = await snapshot(s);
+    const reviewed = await view(s, "cm");
+    expect(reviewed.can.decide).toBe(false);
+    expect(reviewed.can.scopeChangedSinceSubmission).toBe(true);
+    for (const body of [plain, { decision: "APPROVED_WITH_FOLLOW_UP", rationale: "Fine", followUps: [followUp()] }, { decision: "ESCALATED", rationale: "Fine", escalateToId: users.admin }]) {
+      const response = await decide(s, "cm", body);
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toContain("The scope changed after submission");
+    }
+    expect(await snapshot(s)).toEqual(before);
+    // The owner is not told, and a return plus resubmission lets the decision through.
+    expect((await view(s, "owner")).can.scopeChangedSinceSubmission).toBe(false);
+    expect((await call(POST_RETURN as never, s, "/return", "cm", "POST", { comment: "Scope changed" })).status).toBe(200);
+    expect((await call(POST_SUBMIT as never, s, "/submit", "owner", "POST")).status).toBe(201);
+    const again = await view(s, "cm");
+    expect(again.can.decide).toBe(true);
+    expect(again.can.scopeChangedSinceSubmission).toBe(false);
+    expect((await decide(s, "cm", plain)).status).toBe(200); // the relationship-wide evidence covers the new scope
+  });
+});
+
 describe("a decision", { timeout: 60_000 }, () => {
   it("approves: completes the review, moves the schedule on, keeps the decision, and refuses a second decision and every edit (409)", async () => {
     const s = await makeReview();
@@ -341,6 +373,7 @@ describe("follow-ups", { timeout: 60_000 }, () => {
     const programme = await prisma.vendorReviewProgramme.findUniqueOrThrow({ where: { vendorId: s.vendorId } });
     expect((await openDueVendorReviews(addDays(programme.nextDueDate, -10), { vendorIds: [s.vendorId] })).opened).toBe(1);
     const next = { ...s, reviewId: (await prisma.vendorReview.findFirstOrThrow({ where: { vendorId: s.vendorId, state: "OPEN" } })).id };
+    await prisma.vendorReview.update({ where: { id: next.reviewId }, data: { templateVersionId: null } });
     const open = await view(next, "owner");
     expect(open.carriedFollowUps.map((item) => [item.title, item.owner.id, item.dueDate]).sort()).toEqual([
       ["Renew the DPA", users.assignee, later],

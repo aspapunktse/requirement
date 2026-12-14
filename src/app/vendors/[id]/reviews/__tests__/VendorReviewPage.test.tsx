@@ -32,7 +32,7 @@ const view = (over: Partial<ReviewPageView> = {}, can: Partial<ReviewPageView["c
     returnComment: null,
     templateVersion: 1,
   },
-  can: { answer: true, submit: true, return: false, changeScope: false, decide: false, acknowledge: false, ...can },
+  can: { answer: true, submit: true, return: false, changeScope: false, decide: false, acknowledge: false, scopeChangedSinceSubmission: false, ...can },
   questions: [
     { id: "q1", text: "ISO 27001?", helpText: "Attach it", answerType: "YES_NO_NA" },
     { id: "q2", text: "Incident process", helpText: null, answerType: "FREE_TEXT" },
@@ -181,6 +181,12 @@ describe("VendorReviewPage", () => {
       await user.click(submit);
       await waitFor(() => expect(fetchMock).toHaveBeenCalled());
       expect(bodyOf(0)).toEqual({ decision: "APPROVED_WITH_FOLLOW_UP", rationale: "Open actions", followUps: [{ title: "Renew the DPA", ownerId: "u9", dueDate: "2027-09-01", riskId: "k1" }] });
+    });
+
+    it("shows a message instead of the form when the scope changed after submission", () => {
+      render(<VendorReviewPage view={view({ decideOptions: null }, { answer: false, submit: false, return: true, decide: false, scopeChangedSinceSubmission: true })} />);
+      expect(screen.getByText(/The scope changed after submission: return the review so the owner can resubmit/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Record the decision" })).toBeNull();
     });
 
     it("shows no decision form to anyone who can't decide", () => {

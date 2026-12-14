@@ -15,12 +15,17 @@ import { canMarkFollowUpDone, formatDate, isOverdue, utcToday } from "@/lib/vend
 type Db = Prisma.TransactionClient;
 type Actor = { id: string; role: UserRole };
 
+/** The `where` for the Risks the user can read, by the Risk register's rule. */
+export async function readableRisksWhere(tx: Db, user: Actor): Promise<Prisma.RiskWhereInput> {
+  const systemWhere = await visibleSystemsWhere(user, tx);
+  return { OR: [{ ...SYSTEM_RISK_WHERE, system: systemWhere }, ...(canReadOrganizationRisks(user) ? [{ systemId: null }] : [])] };
+}
+
 /** The ids among `ids` the user can read as Risks, by the Risk register's rule. */
 export async function readableRiskIds(tx: Db, user: Actor, ids: string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
-  const systemWhere = await visibleSystemsWhere(user, tx);
   const rows = await tx.risk.findMany({
-    where: { id: { in: ids }, OR: [{ ...SYSTEM_RISK_WHERE, system: systemWhere }, ...(canReadOrganizationRisks(user) ? [{ systemId: null }] : [])] },
+    where: { id: { in: ids }, ...(await readableRisksWhere(tx, user)) },
     select: { id: true },
   });
   return new Set(rows.map((row) => row.id));
