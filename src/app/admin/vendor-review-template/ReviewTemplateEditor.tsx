@@ -90,7 +90,7 @@ export function ReviewTemplateEditor({ view }: { view: TemplateView }) {
       <section className="hc-hero" aria-labelledby="vrt-title">
         <div>
           <div className="hc-who">
-            <span className="hc-eyebrow">Systems</span>
+            <span className="hc-eyebrow">Vendors</span>
           </div>
           <h1 id="vrt-title">Vendor review questions</h1>
           <p className="hc-lede">
@@ -128,17 +128,17 @@ export function ReviewTemplateEditor({ view }: { view: TemplateView }) {
               {rows.map((row, index) => (
                 <fieldset key={row.key} className="vd-form">
                   <legend>Question {index + 1}</legend>
-                  <label>
+                  <label htmlFor={`vrt-q-${row.key}`}>
                     Question
-                    <textarea rows={2} value={row.text} onChange={(event) => patch(row.key, { text: event.target.value })} disabled={busy} />
+                    <textarea id={`vrt-q-${row.key}`} rows={2} value={row.text} onChange={(event) => patch(row.key, { text: event.target.value })} disabled={busy} />
                   </label>
-                  <label>
+                  <label htmlFor={`vrt-h-${row.key}`}>
                     Help text (optional)
-                    <input value={row.helpText} onChange={(event) => patch(row.key, { helpText: event.target.value })} disabled={busy} />
+                    <input id={`vrt-h-${row.key}`} value={row.helpText} onChange={(event) => patch(row.key, { helpText: event.target.value })} disabled={busy} />
                   </label>
-                  <label>
+                  <label htmlFor={`vrt-t-${row.key}`}>
                     Answer type
-                    <select value={row.answerType} onChange={(event) => patch(row.key, { answerType: event.target.value as AnswerType })} disabled={busy}>
+                    <select id={`vrt-t-${row.key}`} value={row.answerType} onChange={(event) => patch(row.key, { answerType: event.target.value as AnswerType })} disabled={busy}>
                       {ANSWER_TYPES.map((type) => (
                         <option key={type} value={type}>
                           {ANSWER_TYPE_LABEL[type]}

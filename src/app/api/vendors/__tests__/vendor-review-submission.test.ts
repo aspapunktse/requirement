@@ -278,10 +278,12 @@ describe("evidence references and gaps", { timeout: 60_000 }, () => {
     expect(owner.evidence.map((e) => e.title)).toEqual(["A only"]);
     expect(owner.scope.map((system) => system.id)).toEqual([s.a]);
     expect(owner.gaps).toEqual([]);
+    expect(owner.hiddenGapCount).toBe(0); // B is covered (by evidence the owner can't see), so there is no gap
     expect(JSON.stringify(owner)).not.toContain(s.b);
     expect(JSON.stringify(owner)).not.toContain("Hidden B evidence");
 
     const reviewer = await view(s, "cm");
+    expect(reviewer.hiddenGapCount).toBe(0);
     expect(reviewer.evidence.map((e) => e.title).sort()).toEqual(["A and B evidence", "A only", "Hidden B evidence"]);
     // The owner can't remove a reference they can't see.
     const before = await snapshot(s);
@@ -296,6 +298,26 @@ describe("evidence references and gaps", { timeout: 60_000 }, () => {
     expect(stored.evidence.map((e) => e.title)).toEqual(["A only"]);
     expect((await view(s, "cm")).revisions[0].snapshot.evidence).toHaveLength(3);
     expect(both.id).toBeTruthy();
+  });
+
+  it("counts a gap on a System the reader can't read, without naming it, in the view and in each revision", async () => {
+    const s = await makeReview();
+    expect((await addEvidence(s, "owner", { title: "A only", systemIds: [s.a] })).status).toBe(201); // B stays uncovered
+    const owner = await view(s, "owner");
+    expect(owner.gaps).toEqual([]);
+    expect(owner.hiddenGapCount).toBe(1);
+    expect(JSON.stringify(owner)).not.toContain(s.b);
+    const reviewer = await view(s, "cm");
+    expect(reviewer.gaps.map((g) => g.id)).toEqual([s.b]);
+    expect(reviewer.hiddenGapCount).toBe(0);
+    expect((await submit(s, "owner")).status).toBe(201);
+    const afterOwner = await view(s, "owner");
+    expect(afterOwner.revisions[0].snapshot.gaps).toEqual([]);
+    expect(afterOwner.revisions[0].hiddenGapCount).toBe(1);
+    expect(JSON.stringify(afterOwner)).not.toContain(s.b);
+    const afterReviewer = await view(s, "cm");
+    expect(afterReviewer.revisions[0].hiddenGapCount).toBe(0);
+    expect(afterReviewer.revisions[0].snapshot.gaps.map((g) => g.id)).toEqual([s.b]);
   });
 
   it("lets the owner remove a reference they can see, until they submit", async () => {

@@ -25,6 +25,9 @@ function initialDrafts(view: ReviewPageView): Record<string, Draft> {
   );
 }
 
+const hiddenGapText = (count: number, more: boolean) =>
+  `${count} ${more ? "more " : ""}${count === 1 ? "gap" : "gaps"} on ${count === 1 ? "a System" : "Systems"} you can't see. The reviewer can see ${count === 1 ? "it" : "them"}.`;
+
 const EvidenceLine = ({ item }: { item: { title: string; url: string | null; reference: string | null; systems: { id: string; name: string }[] } }) => (
   <>
     <strong>{item.title}</strong>
@@ -248,9 +251,10 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
                     <>
                       <div className="vd-btns" role="radiogroup" aria-label={`Answer to question ${index + 1}`}>
                         {CHOICES.map((choice) => (
-                          <label key={choice}>
-                            <input type="radio" name={`q-${question.id}`} checked={draft.choice === choice} onChange={() => setDraft(question.id, { choice })} disabled={busy} /> {CHOICE_LABEL[choice]}
-                          </label>
+                          <span key={choice}>
+                            <input id={`q-${question.id}-${choice}`} type="radio" name={`q-${question.id}`} checked={draft.choice === choice} onChange={() => setDraft(question.id, { choice })} disabled={busy} />{" "}
+                            <label htmlFor={`q-${question.id}-${choice}`}>{CHOICE_LABEL[choice]}</label>
+                          </span>
                         ))}
                       </div>
                       <textarea aria-label={`Comment on question ${index + 1}`} rows={2} value={draft.comment} onChange={(event) => setDraft(question.id, { comment: event.target.value })} disabled={busy} />
@@ -306,37 +310,36 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
           </ul>
           {can.answer && (
             <form className="vd-form" onSubmit={addEvidence} aria-label="Add an evidence reference">
-              <label>
+              <label htmlFor="vr-ev-title">
                 Title
-                <input value={title} onChange={(event) => setTitle(event.target.value)} disabled={busy} />
+                <input id="vr-ev-title" value={title} onChange={(event) => setTitle(event.target.value)} disabled={busy} />
               </label>
-              <label>
+              <label htmlFor="vr-ev-url">
                 URL
-                <input type="url" value={url} onChange={(event) => setUrl(event.target.value)} disabled={busy} />
+                <input id="vr-ev-url" type="url" value={url} onChange={(event) => setUrl(event.target.value)} disabled={busy} />
               </label>
-              <label>
+              <label htmlFor="vr-ev-ref">
                 Reference (for example a document name and where it is kept)
-                <input value={reference} onChange={(event) => setReference(event.target.value)} disabled={busy} />
+                <input id="vr-ev-ref" value={reference} onChange={(event) => setReference(event.target.value)} disabled={busy} />
               </label>
-              <label>
-                <span>
-                  <input type="checkbox" checked={specific} onChange={(event) => setSpecific(event.target.checked)} disabled={busy} /> Covers particular Systems only
-                </span>
-              </label>
+              <span>
+                <input id="vr-ev-specific" type="checkbox" checked={specific} onChange={(event) => setSpecific(event.target.checked)} disabled={busy} /> <label htmlFor="vr-ev-specific">Covers particular Systems only</label>
+              </span>
               {specific && (
                 <div role="group" aria-label="Systems covered">
                   {view.scope.map((system) => (
-                    <label key={system.id}>
+                    <div key={system.id}>
                       <span>
                         <input
+                          id={`vr-ev-sys-${system.id}`}
                           type="checkbox"
                           checked={coverIds.includes(system.id)}
                           onChange={(event) => setCoverIds((current) => (event.target.checked ? [...current, system.id] : current.filter((id) => id !== system.id)))}
                           disabled={busy}
                         />{" "}
-                        {system.name}
+                        <label htmlFor={`vr-ev-sys-${system.id}`}>{system.name}</label>
                       </span>
-                    </label>
+                    </div>
                   ))}
                 </div>
               )}
@@ -373,9 +376,9 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
             ))}
           </ul>
           {can.changeScope && !scopeChange && view.addable.length > 0 && (
-            <label>
+            <label htmlFor="vr-scope-add">
               Add a linked System
-              <select value="" onChange={(event) => event.target.value && setScopeChange({ action: "add", systemId: event.target.value })} disabled={busy}>
+              <select id="vr-scope-add" value="" onChange={(event) => event.target.value && setScopeChange({ action: "add", systemId: event.target.value })} disabled={busy}>
                 <option value="">Pick a System</option>
                 {view.addable.map((system) => (
                   <option key={system.id} value={system.id}>
@@ -413,9 +416,9 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
           <span className="vd-tag">{view.gaps.length}</span>
         </div>
         <div className="vd-body">
-          {view.gaps.length === 0 ? (
-            <p className="muted">Every System in scope is covered by evidence.</p>
-          ) : (
+          {view.gaps.length === 0 && view.hiddenGapCount === 0 && <p className="muted">Every System in scope is covered by evidence.</p>}
+          {view.hiddenGapCount > 0 && <p className="muted">{hiddenGapText(view.hiddenGapCount, view.gaps.length > 0)}</p>}
+          {view.gaps.length > 0 && (
             <ul className="vd-list" aria-label="Coverage gaps">
               {view.gaps.map((system) => (
                 <li key={system.id}>{system.name}: no evidence covers this System</li>
@@ -451,7 +454,10 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
                   </li>
                 ))}
                 <li>Scope: {revision.snapshot.scope.map((system) => system.name).join(", ") || "none visible to you"}</li>
-                <li>Gaps: {revision.snapshot.gaps.map((system) => system.name).join(", ") || "none"}</li>
+                <li>
+                  Gaps: {revision.snapshot.gaps.map((system) => system.name).join(", ") || (revision.hiddenGapCount > 0 ? "none you can see" : "none")}
+                  {revision.hiddenGapCount > 0 && `. ${hiddenGapText(revision.hiddenGapCount, revision.snapshot.gaps.length > 0)}`}
+                </li>
               </ul>
             </details>
           ))}

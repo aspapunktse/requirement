@@ -279,9 +279,11 @@ export type ReviewPageView = {
   evidence: (Omit<RevisionSnapshot["evidence"][number], "systems"> & { systems: { id: string; name: string }[] })[];
   scope: { id: string; name: string; closed: boolean }[];
   gaps: { id: string; name: string }[];
+  /** Gaps on Systems the reader can't read: a count only, so the page never claims full coverage while one exists. */
+  hiddenGapCount: number;
   /** Systems linked to the Vendor now that are not in the scope: the reviewer's choices to add (reviewer only, open review). */
   addable: { id: string; name: string }[];
-  revisions: { id: string; number: number; submittedAt: string; submittedBy: string; snapshot: RevisionSnapshot }[];
+  revisions: { id: string; number: number; submittedAt: string; submittedBy: string; snapshot: RevisionSnapshot; hiddenGapCount: number }[];
   history: { id: string; kind: string; detail: string; reason: string | null; who: string; at: string }[];
 };
 
@@ -363,6 +365,7 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
         evidence: filtered.evidence,
         scope: filtered.scope.map((system) => ({ ...system, closed: closedIds.has(system.id) })),
         gaps: filtered.gaps,
+        hiddenGapCount: content.gaps.length - filtered.gaps.length,
         addable: linked.filter((system) => readable.has(system.id) && !inScope.has(system.id)),
         revisions: revisions.map((revision, index) => ({
           id: revision.id,
@@ -370,6 +373,7 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
           submittedAt: revision.submittedAt.toISOString(),
           submittedBy: names.get(revision.submittedById) ?? "Unknown user",
           snapshot: filterSnapshot(snapshots[index], readable),
+          hiddenGapCount: snapshots[index].gaps.length - filterSnapshot(snapshots[index], readable).gaps.length,
         })),
         history: history
           .filter((entry) => entry.systemId === null || readable.has(entry.systemId))

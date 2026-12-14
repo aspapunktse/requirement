@@ -33,6 +33,10 @@ describe("ReviewTemplateEditor", () => {
     const user = userEvent.setup();
     render(<ReviewTemplateEditor view={view()} />);
     expect(screen.getAllByLabelText("Question")).toHaveLength(2);
+    expect(screen.getAllByRole("textbox", { name: "Question" })).toHaveLength(2);
+    expect(screen.getAllByRole("textbox", { name: /^Help text/ })).toHaveLength(2);
+    expect(screen.getAllByRole("combobox", { name: "Answer type" })).toHaveLength(2);
+    expect(screen.getByText("Vendors", { selector: ".hc-eyebrow" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Move question 2 up" }));
     await user.click(screen.getByRole("button", { name: "Retire question 2" }));
     await user.type(screen.getAllByLabelText("Question")[0], " (reworded)");

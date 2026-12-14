@@ -41,6 +41,7 @@ const view = (over: Partial<ReviewPageView> = {}, can: Partial<ReviewPageView["c
   evidence: [{ id: "e1", title: "SOC 2", url: "https://example.com/soc2", reference: null, systems: [{ id: "s1", name: "Payroll" }] }],
   scope: [{ id: "s1", name: "Payroll", closed: false }, { id: "s2", name: "Intranet", closed: true }],
   gaps: [{ id: "s2", name: "Intranet" }],
+  hiddenGapCount: 0,
   addable: [{ id: "s3", name: "Wiki" }],
   revisions: [],
   history: [],
@@ -49,6 +50,24 @@ const view = (over: Partial<ReviewPageView> = {}, can: Partial<ReviewPageView["c
 const bodyOf = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body as string);
 
 describe("VendorReviewPage", () => {
+  it("names every radio, and the evidence fields", () => {
+    render(<VendorReviewPage view={view()} />);
+    for (const name of ["Yes", "No", "Not applicable"]) expect(screen.getByRole("radio", { name })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Title" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "URL" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /^Reference/ })).toBeInTheDocument();
+  });
+
+  it("doesn't claim full coverage while a gap on a System the reader can't see remains", () => {
+    const { rerender } = render(<VendorReviewPage view={view({ gaps: [], hiddenGapCount: 1 })} />);
+    expect(screen.queryByText(/Every System in scope is covered/)).not.toBeInTheDocument();
+    expect(screen.getByText("1 gap on a System you can't see. The reviewer can see it.")).toBeInTheDocument();
+    rerender(<VendorReviewPage view={view({ hiddenGapCount: 2 })} />);
+    expect(screen.getByText("2 more gaps on Systems you can't see. The reviewer can see them.")).toBeInTheDocument();
+    rerender(<VendorReviewPage view={view({ gaps: [], hiddenGapCount: 0 })} />);
+    expect(screen.getByText("Every System in scope is covered by evidence.")).toBeInTheDocument();
+  });
+
   it("shows the questions, evidence, scope and gaps", () => {
     render(<VendorReviewPage view={view()} />);
     expect(screen.getByText(/ISO 27001\?/)).toBeInTheDocument();
@@ -74,8 +93,8 @@ describe("VendorReviewPage", () => {
   it("adds a System-specific reference", async () => {
     const user = userEvent.setup();
     render(<VendorReviewPage view={view()} />);
-    await user.type(screen.getByLabelText("Title"), "Pen test");
-    await user.type(screen.getByLabelText("URL"), "https://example.com/pt");
+    await user.type(screen.getByRole("textbox", { name: "Title" }), "Pen test");
+    await user.type(screen.getByRole("textbox", { name: "URL" }), "https://example.com/pt");
     await user.click(screen.getByRole("checkbox", { name: "Covers particular Systems only" }));
     await user.click(screen.getByRole("checkbox", { name: "Intranet" }));
     await user.click(screen.getByRole("button", { name: "Add reference" }));
