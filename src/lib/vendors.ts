@@ -3,6 +3,7 @@ import { logChangeEvent } from "@/lib/change-events";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
+import { loadVendorContracts, type VendorContractRow } from "@/lib/vendor-contracts";
 import {
   findLikelyMatches,
   movesWithDuplicate,
@@ -102,6 +103,8 @@ export type VendorProfile = {
   /** Counts over `systems` only. */
   systemCount: number;
   statusCounts: Partial<Record<OnboardingStatus, number>>;
+  /** Contract dates of the same visible Systems (#567). */
+  contracts: VendorContractRow[];
   history: VendorHistoryItem[];
 };
 
@@ -138,6 +141,7 @@ export async function getVendorProfile(user: Actor, id: string): Promise<VendorP
       })),
       systemCount: systems.length,
       statusCounts,
+      contracts: await loadVendorContracts(tx, user, id),
       history: changes.map((change) => ({
         id: change.id,
         kind: change.kind,
