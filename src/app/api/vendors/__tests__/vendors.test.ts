@@ -61,8 +61,8 @@ afterAll(async () => {
 
 const counts = async () => ({
   vendors: await prisma.vendor.count({ where: { id: { in: vendorIds } } }),
-  all: await prisma.vendor.count(),
-  changes: await prisma.vendorChange.count(),
+  all: await prisma.vendor.count({ where: { name: { startsWith: TAG } } }),
+  changes: await prisma.vendorChange.count({ where: { actorId: { in: Object.values(users) } } }),
   events: await prisma.changeEvent.count({ where: { systemId: { in: systemIds } } }),
 });
 

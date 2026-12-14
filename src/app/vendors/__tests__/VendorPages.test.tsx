@@ -99,6 +99,22 @@ describe("VendorProfileView", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/vendors/v1", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ name: "Acme Corp", websiteUrl: "https://acme.example", trustUrl: null }) }));
   });
 
+  it("drops a cancelled draft: reopening Edit starts from the saved values", async () => {
+    const user = userEvent.setup();
+    render(<VendorProfileView profile={profile()} canCurate />);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.clear(screen.getByLabelText("Vendor name"));
+    await user.type(screen.getByLabelText("Vendor name"), "Renamed by mistake");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Vendor name")).toHaveValue("Acme Cloud");
+    await user.clear(screen.getByLabelText("Vendor website"));
+    await user.type(screen.getByLabelText("Vendor website"), "https://new.example");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith("/api/vendors/v1", expect.objectContaining({ body: JSON.stringify({ name: "Acme Cloud", websiteUrl: "https://new.example", trustUrl: null }) }));
+  });
+
   it("holds Retire until a reason is given, then posts it", async () => {
     const user = userEvent.setup();
     render(<VendorProfileView profile={profile()} canCurate />);

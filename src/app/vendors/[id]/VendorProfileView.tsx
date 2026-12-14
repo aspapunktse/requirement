@@ -73,7 +73,13 @@ export function VendorProfileView({ profile, canCurate }: { profile: VendorProfi
         <div className="hc-card-h">
           <h2 id="vd-details-h">Details</h2>
           {canCurate && !editing && (
-            <button type="button" className="hc-btn" onClick={() => setEditing(true)}>
+            <button type="button" className="hc-btn" onClick={() => {
+                setName(vendor.name);
+                setWebsiteUrl(vendor.websiteUrl ?? "");
+                setTrustUrl(vendor.trustUrl ?? "");
+                setEditing(true);
+              }}
+            >
               Edit
             </button>
           )}
@@ -103,7 +109,13 @@ export function VendorProfileView({ profile, canCurate }: { profile: VendorProfi
                 <button type="submit" className="hc-btn primary" disabled={busy || name.trim() === ""}>
                   Save
                 </button>
-                <button type="button" className="hc-btn" onClick={() => setEditing(false)} disabled={busy}>
+                <button type="button" className="hc-btn" onClick={() => {
+                    setName(vendor.name);
+                    setWebsiteUrl(vendor.websiteUrl ?? "");
+                    setTrustUrl(vendor.trustUrl ?? "");
+                    setEditing(false);
+                  }}
+                  disabled={busy}>
                   Cancel
                 </button>
               </div>
