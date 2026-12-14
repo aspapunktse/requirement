@@ -7,7 +7,7 @@ import { DUPLICATE_STAY_NOTE } from "@/lib/vendor-rules";
 import { ONBOARDING_STATUS_LABEL } from "@/lib/internal-audit-system-filter";
 import type { VendorProfile } from "@/lib/vendors";
 
-const KIND_LABEL = { CREATED: "Created", EDITED: "Edited", RETIRED: "Retired", REACTIVATED: "Reactivated" } as const;
+const KIND_LABEL = { CREATED: "Created", EDITED: "Edited", RETIRED: "Retired", REACTIVATED: "Reactivated", CRITICAL_SET: "Marked Critical", CRITICAL_CLEARED: "Critical cleared" } as const;
 
 async function errorOf(response: Response, fallback: string) {
   const body = await response.json().catch(() => ({}));
