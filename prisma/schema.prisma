@@ -1266,6 +1266,18 @@ enum EvidenceRenewalHistoryKind {
   REASSIGNED
   DISABLED
   RE_ENABLED
+  REQUEST_OPENED
+  REQUEST_ACCEPTED
+}
+
+// The state of one renewal request (#577, slice 2 of #548). OPEN is a request waiting for the owner; ACCEPTED and ENDED are final
+// (ENDED: renewal was disabled; the reason is on the request). Submission and review (#578) add AWAITING_REVIEW and RETURNED, in
+// their own earlier migration, and pausing (#579) adds PAUSED. "Non-final" is everything but ACCEPTED and ENDED, which is what the
+// partial unique index below says, so the new values need no change to it.
+enum EvidenceRenewalRequestState {
+  OPEN
+  ACCEPTED
+  ENDED
 }
 
 // The Evidence renewal setup of one target (#576, slice 1 of #548): a System's Control Assessment OR an Organization Control
@@ -1293,8 +1305,29 @@ model EvidenceRenewalSetup {
   createdAt                           DateTime                           @default(now())
   updatedAt                           DateTime                           @updatedAt
   history                             EvidenceRenewalHistory[]
+  requests                            EvidenceRenewalRequest[]
 
   @@index([reviewerId])
+}
+
+// One renewal request of a setup (#577): the owner's task to renew the target's Evidence by `dueDate`, opened by the daily job
+// (30 calendar days before the due date) and never made by hand. At most one non-final request per setup is enforced by the
+// database: a PARTIAL unique index, "EvidenceRenewalRequest_one_open_per_setup" ON ("setupId") WHERE "state" NOT IN ('ACCEPTED',
+// 'ENDED'), which Prisma's schema language can't express. It is written by hand in migration 20261214160100_evidence_renewal_requests
+// and isn't declared here; `prisma migrate diff` does not report it as drift. Drop or change it only in a new migration. Overdue is
+// derived (open with a due date before today); the request stays open. `acceptedAt` is set when it is accepted (#578).
+model EvidenceRenewalRequest {
+  id         String                      @id @default(cuid())
+  setupId    String
+  setup      EvidenceRenewalSetup        @relation(fields: [setupId], references: [id], onDelete: Cascade)
+  state      EvidenceRenewalRequestState @default(OPEN)
+  dueDate    DateTime                    @db.Date
+  openedAt   DateTime                    @default(now())
+  acceptedAt DateTime?
+  endedAt    DateTime?
+  endReason  String?
+
+  @@index([setupId, state])
 }
 
 // The history of a renewal setup (#576): who enabled, changed, reassigned or disabled it, and why. Append-only, like

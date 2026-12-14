@@ -377,7 +377,7 @@ export async function roleView(user: { id: string; name: string; role: UserRole 
     loadRecentActivity(user, now),
     getNeedsNewOwnerTasks(user),
     getVendorReviewTasks(user, now),
-    getEvidenceRenewalTasks(user),
+    getEvidenceRenewalTasks(user, now),
   ]);
   const isSystemOwnerRole = user.role === "SYSTEM_OWNER";
   if (checkUps.total > 0) view.tiles = [...view.tiles, MY_CHECK_UPS_TILE];

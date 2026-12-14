@@ -8,7 +8,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 /** The Renewal card (#576): read-only for everyone but a Compliance Manager, who sets up, reassigns and disables it. */
 
-const EMPTY: RenewalView = { canManage: true, readOnlyReason: null, setup: null, owner: { id: "o", name: "Olle Owner", deactivated: false }, problems: [], history: [], reviewers: [{ id: "r1", name: "Rita Reviewer" }, { id: "r2", name: "Rolf Reviewer" }] };
+const EMPTY: RenewalView = { canManage: true, readOnlyReason: null, setup: null, request: null, owner: { id: "o", name: "Olle Owner", deactivated: false }, problems: [], history: [], reviewers: [{ id: "r1", name: "Rita Reviewer" }, { id: "r2", name: "Rolf Reviewer" }] };
 const ENABLED: RenewalView = {
   ...EMPTY,
   setup: { enabled: true, reviewer: { id: "r1", name: "Rita Reviewer" }, mode: "CADENCE", cadenceMonths: 6, firstDueDate: "2027-03-01", allowAttestationOnly: true },
@@ -31,6 +31,20 @@ describe("EvidenceRenewalCard", () => {
     expect(screen.getByText("Allowed")).toBeTruthy();
     expect(screen.getByText(/Every 6 months from/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Edit setup|Reassign|Disable|Set up/ })).toBeNull();
+  });
+
+  it("shows the open request's due date, flags it overdue, and says when none is open (#577)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ...ENABLED, request: { state: "OPEN", dueDate: "2027-03-31", overdue: false } })));
+    const { unmount } = render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+    expect(await screen.findByText("Open, due 31 Mar 2027")).toBeTruthy();
+    unmount();
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ...ENABLED, request: { state: "OPEN", dueDate: "2027-03-31", overdue: true } })));
+    render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+    expect(await screen.findByText("Open, due 31 Mar 2027 (overdue)")).toBeTruthy();
+    cleanup();
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ...ENABLED, request: null })));
+    render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+    expect(await screen.findByText(/None open/)).toBeTruthy();
   });
 
   it("shows an error when it can't load, without crashing", async () => {

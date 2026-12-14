@@ -34,8 +34,7 @@ type Panel = "setup" | "reassign" | "disable" | null;
  * Organization Control Implementation on the Organization Controls page. It shows the setup read-only to everyone who can see the
  * target (status, reviewer, owner, how the due date is found, whether an attestation alone is allowed, and what is wrong), and
  * gives a Compliance Manager the forms to enable or edit it, reassign the reviewer and disable it, each through `endpoint`
- * (`GET`/`PUT`, and `POST` to `/disable` and `/reassign`). A Compliance Manager also reads the history. There is no schedule or
- * submission yet (#577, #578). Loads itself unless the page passes `initial`; every write reloads the card from the server.
+ * (`GET`/`PUT`, and `POST` to `/disable` and `/reassign`). A Compliance Manager also reads the history. The open request (#577) shows its due date and state. There is no submission yet (#578). Loads itself unless the page passes `initial`; every write reloads the card from the server.
  */
 export function EvidenceRenewalCard({ endpoint, controlCode, initial }: { endpoint: string; controlCode: string; initial?: RenewalView }) {
   const [view, setView] = useState<RenewalView | null>(initial ?? null);
@@ -162,6 +161,16 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial }: { endpoi
                   : `${RENEWAL_MODE_LABEL.EXPIRY}; first due ${day(setup.firstDueDate)} until Evidence is accepted`}
               </dd>
             </div>
+            {setup.enabled && (
+              <div>
+                <dt>Renewal request</dt>
+                <dd>
+                  {view.request
+                    ? `Open, due ${day(view.request.dueDate)}${view.request.overdue ? " (overdue)" : ""}`
+                    : "None open; one opens 30 days before the due date"}
+                </dd>
+              </div>
+            )}
             <div>
               <dt>Attestation alone</dt>
               <dd>{setup.allowAttestationOnly ? "Allowed" : "Not allowed"}</dd>

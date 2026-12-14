@@ -4,12 +4,14 @@ import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { closedRefusalText } from "@/lib/system-closed";
 import { ensureAssessment } from "@/lib/status-history";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
-import { formatDate } from "@/lib/vendor-review-rules";
+import { formatDate, utcToday } from "@/lib/vendor-review-rules";
+import { endOpenRenewalRequest, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
 import {
   canManageEvidenceRenewal,
   isEligibleRenewalReviewer,
   renewalProblems,
   RENEWAL_MODE_LABEL,
+  renewalIsOverdue,
   type RenewalMode,
   type RenewalView,
 } from "@/lib/evidence-renewal-rules";
@@ -195,7 +197,9 @@ export async function disableRenewal(actor: Actor, target: RenewalTarget, reason
     const locked = await findSetup(tx, target);
     if (!locked || !locked.enabled) throw new Refusal(409, "Renewal is already disabled on this target");
     await tx.evidenceRenewalSetup.update({ where: { id: locked.id }, data: { enabled: false } });
-    await addHistory(tx, locked.id, "DISABLED", "Disabled renewal", reason, actor.id);
+    // The open request ends with the disable's reason, in the same transaction (#577).
+    const endedDue = await endOpenRenewalRequest(tx, locked.id, reason);
+    await addHistory(tx, locked.id, "DISABLED", endedDue ? `Disabled renewal; ended the request due ${formatDay(endedDue.toISOString())}` : "Disabled renewal", reason, actor.id);
     return {};
   });
 }
@@ -246,6 +250,7 @@ export async function loadRenewalView(user: Actor, target: RenewalTarget): Promi
             orderBy: [{ name: "asc" }, { id: "asc" }],
           })
         : [];
+      const open = setup ? await tx.evidenceRenewalRequest.findFirst({ where: { setupId: setup.id, state: NON_FINAL_REQUEST }, select: { dueDate: true } }) : null;
       const view: RenewalView = {
         canManage,
         readOnlyReason: closed,
@@ -258,6 +263,7 @@ export async function loadRenewalView(user: Actor, target: RenewalTarget): Promi
           allowAttestationOnly: setup.allowAttestationOnly,
         },
         owner: owner && { id: owner.id, name: owner.name, deactivated: owner.deactivatedAt !== null },
+        request: open && { state: "OPEN", dueDate: formatDate(open.dueDate), overdue: renewalIsOverdue(open.dueDate, utcToday(new Date())) },
         problems: setup?.enabled ? renewalProblems(owner, setup.reviewer) : [],
         history: history.map((entry) => ({
           at: entry.createdAt.toISOString(),
