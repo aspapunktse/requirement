@@ -44,7 +44,7 @@ const everyone = () => true;
 export const NAV_ITEMS: NavItem[] = [
   { key: "home", label: "Home", icon: "home", href: "/home", prefixes: ["/home"], allows: everyone },
   // Comparisons (#373) and the Vendor register (#561) sit under Systems, not as items of their own: their pages mark Systems as current.
-  { key: "systems", label: "Systems", icon: "system", href: "/systems", prefixes: ["/systems", "/comparisons", "/vendors", "/admin/legacy-vendors"], allows: everyone },
+  { key: "systems", label: "Systems", icon: "system", href: "/systems", prefixes: ["/systems", "/comparisons", "/vendors", "/admin/legacy-vendors", "/admin/vendor-review-template"], allows: everyone },
   // Everyone reads the catalogue, so it sits beside Systems for every role (#302, #303).
   { key: "information-types", label: "Information Types", icon: "infotype", href: "/information-types", prefixes: ["/information-types"], allows: everyone },
   // The Document Requirement catalogue (#323) sits beside the Information Types one: everyone reads it.
@@ -76,6 +76,8 @@ export const ADMIN_PAGES: { label: string; href: string }[] = [
   { label: "Business Risk Owners", href: "/admin/business-risk-owners" },
   // Also open to a Compliance Manager (who has no Admin menu): it is linked from the Vendors page and listed in the palette for them (#562).
   { label: "Legacy vendors", href: "/admin/legacy-vendors" },
+  // A Compliance Manager edits it, an Admin reads it; the Compliance Manager gets it from the palette and the Vendors page (#569).
+  { label: "Vendor review questions", href: "/admin/vendor-review-template" },
   { label: "Settings", href: "/admin/settings" },
 ];
 
@@ -105,6 +107,7 @@ const SUB_PAGES: { parent: NavKey; label: string; href: string; icon: HomeIconKe
   { parent: "systems", label: "Vendors", href: "/vendors", icon: "stack" },
   // An Admin gets it from the Admin menu; a Compliance Manager, who has no Admin item, from here (#562).
   { parent: "systems", label: "Legacy vendors", href: "/admin/legacy-vendors", icon: "stack", allows: (role) => role === "COMPLIANCE_MANAGER" },
+  { parent: "systems", label: "Vendor review questions", href: "/admin/vendor-review-template", icon: "stack", allows: (role) => role === "COMPLIANCE_MANAGER" },
 ];
 
 export type NavPaletteItem = { group: string; icon: HomeIconKey; label: string; meta: string; href: string };

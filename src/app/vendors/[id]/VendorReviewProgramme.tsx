@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
@@ -13,6 +14,10 @@ const HISTORY_LABEL = {
   REVIEW_OPENED: "Review opened",
   REVIEW_ENDED: "Review ended",
   REVIEW_COMPLETED: "Review completed",
+  SCOPE_ADDED: "Scope",
+  SCOPE_REMOVED: "Scope",
+  REVIEW_SUBMITTED: "Submitted",
+  REVIEW_RETURNED: "Returned",
 } as const;
 
 const STATE_LABEL = { OPEN: "Open", OVERDUE: "Overdue" } as const;
@@ -124,7 +129,17 @@ export function VendorReviewProgramme({ vendorId, view }: { vendorId: string; vi
             </div>
             <div>
               <dt>Current review</dt>
-              <dd>{currentReview ? `${STATE_LABEL[currentReview.state]}, due ${formatDay(currentReview.dueDate)}` : "None open"}</dd>
+              <dd>
+                {currentReview ? (
+                  <>
+                    {STATE_LABEL[currentReview.state]}, due {formatDay(currentReview.dueDate)}
+                    {currentReview.returned ? ", returned for updates" : currentReview.submitted ? ", submitted" : ""}{" "}
+                    <Link href={`/vendors/${vendorId}/reviews/${currentReview.id}`}>Open the review</Link>
+                  </>
+                ) : (
+                  "None open"
+                )}
+              </dd>
             </div>
           </dl>
         )}

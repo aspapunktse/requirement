@@ -144,3 +144,134 @@ export const reassignSchema = z
 
 /** `POST /api/vendors/[id]/review-programme/stop`. */
 export const stopScheduleSchema = z.object({ reason }).strict();
+
+// ---- The questionnaire, answers, evidence, scope and submission (#569) ----
+
+export const QUESTION_TEXT_MAX = 500;
+export const QUESTION_HELP_MAX = 1000;
+export const QUESTIONS_MAX = 100;
+export const ANSWER_TEXT_MAX = 5000;
+export const ANSWER_COMMENT_MAX = 2000;
+export const EVIDENCE_TITLE_MAX = 200;
+export const EVIDENCE_REFERENCE_MAX = 1000;
+export const EVIDENCE_URL_MAX = 2000;
+export const RETURN_COMMENT_MAX = 2000;
+
+export const ANSWER_TYPES = ["FREE_TEXT", "YES_NO_NA"] as const;
+export const CHOICES = ["YES", "NO", "NOT_APPLICABLE"] as const;
+export type AnswerType = (typeof ANSWER_TYPES)[number];
+export type Choice = (typeof CHOICES)[number];
+
+export const ANSWER_TYPE_LABEL: Record<AnswerType, string> = { FREE_TEXT: "Free text", YES_NO_NA: "Yes / No / Not applicable" };
+export const CHOICE_LABEL: Record<Choice, string> = { YES: "Yes", NO: "No", NOT_APPLICABLE: "Not applicable" };
+
+/** Who edits and publishes the questionnaire: Compliance Managers only (the product owner's decision on #568; an Admin reads it). */
+export function canEditReviewTemplate(user: { role: UserRole }) {
+  return user.role === "COMPLIANCE_MANAGER";
+}
+
+/** Who reads the questionnaire page: the people who edit it, and Admins. */
+export function canReadReviewTemplate(user: { role: UserRole }) {
+  return user.role === "COMPLIANCE_MANAGER" || user.role === "ADMIN";
+}
+
+/**
+ * The Systems of the scope that no evidence covers: no relationship-wide reference (no Systems) and no reference naming it.
+ * `evidence[].systemIds` empty means relationship-wide. Order follows `scopeSystemIds`.
+ */
+export function coverageGaps(scopeSystemIds: string[], evidence: { systemIds: string[] }[]): string[] {
+  if (evidence.some((item) => item.systemIds.length === 0)) return [];
+  const covered = new Set(evidence.flatMap((item) => item.systemIds));
+  return scopeSystemIds.filter((id) => !covered.has(id));
+}
+
+/** A reference is shown only to someone who can read every System it covers (a relationship-wide one is shown to all). */
+export function evidenceVisible(item: { systemIds: string[] }, visibleSystemIds: Set<string>): boolean {
+  return item.systemIds.every((id) => visibleSystemIds.has(id));
+}
+
+const text = (what: string, max: number) =>
+  z.string({ message: `${what} is required` }).trim().min(1, `${what} is required`).max(max, `${what} can be at most ${max} characters`);
+
+const optionalText = (what: string, max: number) =>
+  z
+    .string({ message: `${what} must be text` })
+    .trim()
+    .max(max, `${what} can be at most ${max} characters`)
+    .nullish()
+    .transform((value) => (value ? value : null));
+
+/** `PUT /api/vendor-review-template/draft`: the whole ordered list of questions of the draft. */
+export const templateDraftSchema = z
+  .object({
+    questions: z
+      .array(
+        z
+          .object({
+            text: text("The question", QUESTION_TEXT_MAX),
+            helpText: optionalText("The help text", QUESTION_HELP_MAX),
+            answerType: z.enum(ANSWER_TYPES, { message: "Choose an answer type" }),
+          })
+          .strict(),
+      )
+      .max(QUESTIONS_MAX, `A questionnaire can have at most ${QUESTIONS_MAX} questions`),
+    /** The draft version the editor is working on: if it was published or discarded meanwhile, the save is refused (409). */
+    version: z.number().int().positive().optional(),
+  })
+  .strict();
+
+/** `PUT .../reviews/[reviewId]/answers`: answers to some of the questions; each replaces that question's saved answer. */
+export const answersSchema = z
+  .object({
+    answers: z
+      .array(
+        z
+          .object({
+            questionId: z.string().min(1),
+            text: optionalText("The answer", ANSWER_TEXT_MAX),
+            choice: z.enum(CHOICES, { message: "Choose Yes, No or Not applicable" }).nullish().transform((value) => value ?? null),
+            comment: optionalText("The comment", ANSWER_COMMENT_MAX),
+          })
+          .strict(),
+      )
+      .max(QUESTIONS_MAX),
+  })
+  .strict();
+
+/** Only `http:` and `https:` links: a reference never becomes a `javascript:` link. */
+export function isWebUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/** `POST .../reviews/[reviewId]/evidence`. No `systemIds` (or an empty list) is a relationship-wide reference. */
+export const evidenceSchema = z
+  .object({
+    title: text("The title", EVIDENCE_TITLE_MAX),
+    url: optionalText("The URL", EVIDENCE_URL_MAX).refine((value) => value === null || isWebUrl(value), { message: "The URL must be an http or https link" }),
+    reference: optionalText("The reference", EVIDENCE_REFERENCE_MAX),
+    systemIds: z.array(z.string().min(1)).max(500).default([]),
+  })
+  .strict()
+  .refine((data) => data.url !== null || data.reference !== null, { message: "Give a URL or a reference" });
+
+/** `POST .../reviews/[reviewId]/scope`. */
+export const scopeChangeSchema = z
+  .object({ action: z.enum(["add", "remove"], { message: "Choose add or remove" }), systemId: z.string().min(1, "Choose a System"), reason })
+  .strict();
+
+/** `POST .../reviews/[reviewId]/return`. */
+export const returnSchema = z.object({ comment: text("A comment", RETURN_COMMENT_MAX) }).strict();
+
+/** The stored content of a revision. System names are as they were when it was submitted. */
+export type RevisionSnapshot = {
+  questions: { id: string; text: string; helpText: string | null; answerType: AnswerType }[];
+  answers: { questionId: string; text: string | null; choice: Choice | null; comment: string | null }[];
+  evidence: { id: string; title: string; url: string | null; reference: string | null; systems: { id: string; name: string }[] }[];
+  scope: { id: string; name: string }[];
+  gaps: { id: string; name: string }[];
+};

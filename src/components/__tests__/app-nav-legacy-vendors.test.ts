@@ -17,3 +17,17 @@ describe("Legacy vendors navigation", () => {
     expect(currentNavKey("/admin/legacy-vendors", "COMPLIANCE_MANAGER")).toBe("systems");
   });
 });
+
+/** The Vendor review questions page (#569): a Compliance Manager edits it, an Admin reads it; nobody else is offered it. */
+describe("Vendor review questions navigation", () => {
+  const hrefs = (role: Parameters<typeof goToPaletteItems>[0]) => goToPaletteItems(role, "/home").map((item) => item.href);
+  it("is listed once for an Admin and a Compliance Manager, and for no other role", () => {
+    expect(hrefs("ADMIN").filter((href) => href === "/admin/vendor-review-template")).toHaveLength(1);
+    expect(hrefs("COMPLIANCE_MANAGER").filter((href) => href === "/admin/vendor-review-template")).toHaveLength(1);
+    for (const role of ["SYSTEM_OWNER", "VIEWER", "RISK_OWNER", "INTERNAL_AUDITOR"] as const) expect(hrefs(role)).not.toContain("/admin/vendor-review-template");
+  });
+  it("marks Systems for a Compliance Manager and Admin for an Admin", () => {
+    expect(currentNavKey("/admin/vendor-review-template", "COMPLIANCE_MANAGER")).toBe("systems");
+    expect(currentNavKey("/admin/vendor-review-template", "ADMIN")).toBe("admin");
+  });
+});

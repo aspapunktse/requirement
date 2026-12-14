@@ -51,7 +51,7 @@ const bodyOf = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body a
 
 describe("VendorReviewProgramme (#568)", () => {
   it("shows the owner, reviewer, due dates and the current review's state, Overdue included", () => {
-    render(<VendorReviewProgramme vendorId="v1" view={view({ currentReview: { id: "r1", dueDate: "2027-05-31", state: "OVERDUE", openedAt: "2027-05-01T00:00:00Z" } })} />);
+    render(<VendorReviewProgramme vendorId="v1" view={view({ currentReview: { id: "r1", dueDate: "2027-05-31", state: "OVERDUE", openedAt: "2027-05-01T00:00:00Z", submitted: false, returned: false } })} />);
     expect(screen.getByText("Olga Owner")).toBeInTheDocument();
     expect(screen.getByText("Rita Reviewer")).toBeInTheDocument();
     expect(screen.getByText("Overdue, due 31 May 2027")).toBeInTheDocument();

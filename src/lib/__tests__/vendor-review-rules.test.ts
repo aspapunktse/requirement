@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  canEditReviewTemplate,
+  coverageGaps,
+  evidenceSchema,
+  evidenceVisible,
   canManageVendorReviews,
   canSeeVendorReviews,
   formatDate,
@@ -118,5 +122,35 @@ describe("request bodies (#568)", () => {
     expect(reassignSchema.safeParse({ reason: "x" }).success).toBe(false);
     expect(reassignSchema.safeParse({ ownerId: "a", reason: "x" }).success).toBe(true);
     expect(reassignSchema.safeParse({ ownerId: "a", reason: "x", dueDate: "2027-01-01" }).success).toBe(false);
+  });
+});
+
+describe("coverage gaps and evidence rules (#569)", () => {
+  it("names the in-scope Systems no reference covers; a relationship-wide reference covers all", () => {
+    expect(coverageGaps(["a", "b"], [{ systemIds: ["a"] }])).toEqual(["b"]);
+    expect(coverageGaps(["a", "b"], [{ systemIds: ["a"] }, { systemIds: [] }])).toEqual([]);
+    expect(coverageGaps(["a", "b"], [])).toEqual(["a", "b"]);
+    expect(coverageGaps(["a"], [{ systemIds: ["gone"] }])).toEqual(["a"]); // a System out of scope covers nothing in it
+    expect(coverageGaps([], [])).toEqual([]);
+  });
+
+  it("shows a reference only to a reader who can read every System it covers", () => {
+    expect(evidenceVisible({ systemIds: [] }, new Set())).toBe(true);
+    expect(evidenceVisible({ systemIds: ["a", "b"] }, new Set(["a"]))).toBe(false);
+    expect(evidenceVisible({ systemIds: ["a", "b"] }, new Set(["a", "b", "c"]))).toBe(true);
+  });
+
+  it("needs a title and a URL or a reference, and accepts only http(s) links", () => {
+    expect(evidenceSchema.safeParse({ title: "SOC 2", url: "https://example.com/x" }).success).toBe(true);
+    expect(evidenceSchema.safeParse({ title: "SOC 2", reference: "Binder 4" }).success).toBe(true);
+    expect(evidenceSchema.safeParse({ title: "SOC 2" }).success).toBe(false);
+    expect(evidenceSchema.safeParse({ title: "", url: "https://example.com" }).success).toBe(false);
+    expect(evidenceSchema.safeParse({ title: "x", url: "javascript:alert(1)" }).success).toBe(false);
+    expect(evidenceSchema.safeParse({ title: "x", url: "ftp://example.com" }).success).toBe(false);
+  });
+
+  it("lets only a Compliance Manager edit the questionnaire", () => {
+    expect(canEditReviewTemplate({ role: "COMPLIANCE_MANAGER" })).toBe(true);
+    expect(canEditReviewTemplate({ role: "ADMIN" })).toBe(false);
   });
 });

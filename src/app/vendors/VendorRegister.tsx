@@ -14,7 +14,7 @@ type StatusFilter = "active" | "retired" | "all";
  * name (never a System's), the status filter defaults to active Vendors. A creator gets the minimal "Add a Vendor" form, with
  * the likely-match prompt.
  */
-export function VendorRegister({ vendors, canCreate, legacyCount = null }: { vendors: VendorListItem[]; canCreate: boolean; legacyCount?: number | null }) {
+export function VendorRegister({ vendors, canCreate, legacyCount = null, templateLink = false }: { vendors: VendorListItem[]; canCreate: boolean; legacyCount?: number | null; templateLink?: boolean }) {
   const router = useRouter();
   const [status, setStatus] = useState<StatusFilter>("active");
   const [query, setQuery] = useState("");
@@ -51,6 +51,11 @@ export function VendorRegister({ vendors, canCreate, legacyCount = null }: { ven
           {legacyCount !== null && legacyCount > 0 && (
             <p>
               {legacyCount} System{legacyCount === 1 ? " has" : "s have"} a legacy vendor name that is not linked to a Vendor yet. <Link href="/admin/legacy-vendors">Link legacy vendors</Link>
+            </p>
+          )}
+          {templateLink && (
+            <p>
+              <Link href="/admin/vendor-review-template">Vendor review questions</Link>: the questionnaire the relationship owner answers in each Vendor review.
             </p>
           )}
           {adding && (

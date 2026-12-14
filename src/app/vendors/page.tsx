@@ -1,5 +1,6 @@
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
+import { canReadReviewTemplate } from "@/lib/vendor-review-rules";
 import { canCreateVendor, canCurateVendors } from "@/lib/vendor-rules";
 import { listVendors } from "@/lib/vendors";
 import "@/app/home/home.css";
@@ -17,5 +18,5 @@ export default async function VendorsPage() {
   const vendors = await listVendors(user, { status: "all" });
   // Curators see every System, so the count is the whole estate's.
   const legacyCount = canCurateVendors(user) ? await prisma.system.count({ where: { vendorId: null, vendor: { not: null } } }) : null;
-  return <VendorRegister key={user.id} vendors={vendors} canCreate={canCreateVendor(user)} legacyCount={legacyCount} />;
+  return <VendorRegister key={user.id} vendors={vendors} canCreate={canCreateVendor(user)} legacyCount={legacyCount} templateLink={canReadReviewTemplate(user)} />;
 }
