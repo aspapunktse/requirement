@@ -30,7 +30,7 @@ describe("LegacyVendors", () => {
   });
 
   it("says so when nothing is left", () => {
-    render(<LegacyVendors report={{ groups: [], systemCount: 0 }} vendors={[]} />);
+    render(<LegacyVendors report={{ groups: [], systemCount: 0, linkableCount: 0 }} vendors={[]} />);
     expect(screen.getByText("No legacy vendor rows are left to link.")).toBeTruthy();
   });
 
@@ -77,7 +77,7 @@ describe("LegacyVendors", () => {
     const { rerender } = render(<LegacyVendors report={three} vendors={vendors} />);
     return userEvent.setup().click(screen.getByLabelText("Link Sys 1")).then(() => {
       expect(screen.getByText(/Link 2 selected Systems/)).toBeTruthy();
-      const remaining = { groups: [{ ...three.groups[0], systems: [three.groups[0].systems[0]] }], systemCount: 1 };
+      const remaining = { groups: [{ ...three.groups[0], systems: [three.groups[0].systems[0]] }], systemCount: 1, linkableCount: 1 };
       rerender(<LegacyVendors report={remaining} vendors={vendors} />);
       expect(screen.getByText(/Link 1 selected System\b/)).toBeTruthy();
       expect((screen.getByLabelText("Link Sys 1") as HTMLInputElement).checked).toBe(true);
@@ -95,5 +95,22 @@ describe("LegacyVendors", () => {
     expect((screen.getAllByPlaceholderText("https://")[0] as HTMLInputElement).value).toBe("https://acme.eu");
     await user.selectOptions(screen.getByLabelText("Vendor website: choose from the legacy values"), "");
     expect(screen.getAllByPlaceholderText("https://")[0]).toHaveProperty("value", "");
+  });
+
+  it("lists a closed System as read-only: unticked, disabled and not counted", () => {
+    const withClosed = groupLegacySystems(
+      [
+        { id: "k1", name: "Open", status: "ONBOARDED", vendor: "Zed", vendorWebsiteUrl: null, vendorTrustUrl: null },
+        { id: "k2", name: "Shut", status: "REJECTED", closed: true, vendor: "Zed", vendorWebsiteUrl: null, vendorTrustUrl: null },
+      ],
+      [],
+    );
+    render(<LegacyVendors report={withClosed} vendors={vendors} />);
+    const box = screen.getByLabelText("Link Shut") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(box.disabled).toBe(true);
+    expect(screen.getByText(/Evaluation closed: read-only/)).toBeTruthy();
+    expect(screen.getByText(/Link 1 selected System\b/)).toBeTruthy();
+    expect(screen.getByText(/1 can be linked/)).toBeTruthy();
   });
 });

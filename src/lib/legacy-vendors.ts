@@ -1,7 +1,7 @@
 import { Prisma, type OnboardingStatus, type UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
-import { logChangeEvent } from "@/lib/change-events";
+import { closedRefusalText } from "@/lib/system-closed";
 import { findLikelyMatches, matchKind, normalizeVendorName, type VendorMatchKind } from "@/lib/vendor-rules";
 import { createVendorIn, describeLinkChange, lockVendorForLink, linkRefusal, type VendorMatch, type VendorView } from "@/lib/vendors";
 
@@ -13,7 +13,7 @@ import { createVendorIn, describeLinkChange, lockVendorForLink, linkRefusal, typ
  * touched.
  */
 
-export type LegacySystem = { id: string; name: string; status: OnboardingStatus; vendor: string; vendorWebsiteUrl: string | null; vendorTrustUrl: string | null };
+export type LegacySystem = { id: string; name: string; status: OnboardingStatus; closed?: boolean; vendor: string; vendorWebsiteUrl: string | null; vendorTrustUrl: string | null };
 
 /** The most common spelling of the legacy name in a group, with how many Systems use it. */
 export type LegacySpelling = { name: string; count: number };
@@ -36,7 +36,8 @@ export type LegacyGroup = {
   likelyVendors: VendorMatch[];
 };
 
-export type LegacyReport = { groups: LegacyGroup[]; systemCount: number };
+/** `systemCount` is every unresolved System; `linkableCount` leaves out those whose evaluation is closed (read-only, ADR 0015). */
+export type LegacyReport = { groups: LegacyGroup[]; systemCount: number; linkableCount: number };
 
 type VendorLite = { id: string; name: string; websiteUrl: string | null; retired: boolean };
 
@@ -48,7 +49,17 @@ export function legacyGroupKey(name: string): string {
 /** Capital letters in a name: on a count tie the spelling with more is shown, so "Atlassian" wins over "atlassian". */
 const upperCount = (name: string) => (name.match(/\p{Lu}/gu) ?? []).length;
 
-const urlKey = (url: string) => url.trim().toLowerCase().replace(/\/+$/, "");
+/** A URL compared for conflicts: scheme and host lower-cased, an empty path's trailing slash dropped; path and query keep their case. */
+function urlKey(url: string): string {
+  const raw = url.trim();
+  try {
+    const parsed = new URL(raw);
+    const path = parsed.pathname === "/" ? "" : parsed.pathname;
+    return `${parsed.protocol.toLowerCase()}//${parsed.host.toLowerCase()}${path}${parsed.search}${parsed.hash}`;
+  } catch {
+    return raw;
+  }
+}
 
 function distinctUrls(values: (string | null)[]): string[] {
   const seen = new Map<string, string>();
@@ -100,7 +111,8 @@ export function groupLegacySystems(systems: LegacySystem[], vendors: VendorLite[
     group.similarGroups.sort((a, b) => a.name.localeCompare(b.name));
   }
   groups.sort((a, b) => b.systems.length - a.systems.length || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
-  return { groups, systemCount: groups.reduce((sum, group) => sum + group.systems.length, 0) };
+  const all = groups.flatMap((group) => group.systems);
+  return { groups, systemCount: all.length, linkableCount: all.filter((system) => !system.closed).length };
 }
 
 const LEGACY_WHERE = { vendorId: null, vendor: { not: null } } satisfies Prisma.SystemWhereInput;
@@ -110,11 +122,11 @@ export async function loadLegacyReport(): Promise<LegacyReport> {
   return prisma.$transaction(async (tx) => {
     const rows = await tx.system.findMany({
       where: LEGACY_WHERE,
-      select: { id: true, name: true, status: true, vendor: true, vendorWebsiteUrl: true, vendorTrustUrl: true },
+      select: { id: true, name: true, status: true, evaluationClosedAt: true, vendor: true, vendorWebsiteUrl: true, vendorTrustUrl: true },
     });
     const vendors = await tx.vendor.findMany({ select: { id: true, name: true, websiteUrl: true, retiredAt: true } });
     return groupLegacySystems(
-      rows.flatMap((row) => (row.vendor === null ? [] : [{ ...row, vendor: row.vendor }])),
+      rows.flatMap(({ evaluationClosedAt, ...row }) => (row.vendor === null ? [] : [{ ...row, vendor: row.vendor, closed: evaluationClosedAt !== null }])),
       vendors.map((vendor) => ({ id: vendor.id, name: vendor.name, websiteUrl: vendor.websiteUrl, retired: vendor.retiredAt !== null })),
     );
   }, READ_SNAPSHOT);
@@ -153,10 +165,12 @@ export async function linkLegacySystems(actor: Actor, systemIds: string[], targe
     }
 
     await tx.$queryRaw`SELECT "id" FROM "System" WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE`;
-    const rows = await tx.system.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, vendorId: true, vendor: true } });
+    const rows = await tx.system.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true, evaluationClosedAt: true, vendorId: true, vendor: true } });
     if (rows.length !== ids.length) return { status: 404, error: "A selected System doesn't exist" };
     const linked = rows.find((row) => row.vendorId !== null);
     if (linked) return { status: 409, error: `"${linked.name}" is already linked to a Vendor` };
+    const closed = rows.find((row) => row.evaluationClosedAt !== null);
+    if (closed) return { status: 409, error: `"${closed.name}": ${closedRefusalText(closed.status)}` };
     const bare = rows.find((row) => row.vendor === null || row.vendor.trim() === "");
     if (bare) return { status: 409, error: `"${bare.name}" has no legacy vendor to link` };
 
@@ -173,7 +187,7 @@ export async function linkLegacySystems(actor: Actor, systemIds: string[], targe
     }
 
     await tx.system.updateMany({ where: { id: { in: ids }, vendorId: null }, data: { vendorId: vendor.id } });
-    for (const row of rows) await logChangeEvent(row.id, "VENDOR_LINK_CHANGED", describeLinkChange(null, vendor.name), actor.id, tx);
+    await tx.changeEvent.createMany({ data: rows.map((row) => ({ systemId: row.id, action: "VENDOR_LINK_CHANGED" as const, detail: describeLinkChange(null, vendor.name), actorId: actor.id })) });
     return created ? { status: 201, vendor: vendor as VendorView, linked: ids.length } : { status: 200, vendor, linked: ids.length };
-  });
+  }, { timeout: 30_000, maxWait: 10_000 });
 }

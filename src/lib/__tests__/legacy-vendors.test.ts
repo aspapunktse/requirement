@@ -33,6 +33,22 @@ describe("groupLegacySystems", () => {
     expect(conflict.trustConflict).toBe(false);
   });
 
+  it("treats a path or query that differs only in case as a conflict, a host or scheme as not", () => {
+    const path = groupLegacySystems([sys("a", "Acme", null, "https://acme.example/Security"), sys("b", "Acme", null, "https://acme.example/security")], []).groups[0];
+    expect(path.trustConflict).toBe(true);
+    const host = groupLegacySystems([sys("a", "Acme", null, "HTTPS://Acme.Example/Security"), sys("b", "Acme", null, "https://acme.example/Security")], []).groups[0];
+    expect(host.trustConflict).toBe(false);
+    const bare = groupLegacySystems([sys("a", "Acme", "https://acme.example/"), sys("b", "Acme", "https://acme.example")], []).groups[0];
+    expect(bare.websiteConflict).toBe(false);
+    const raw = groupLegacySystems([sys("a", "Acme", "not a url"), sys("b", "Acme", "Not A Url")], []).groups[0];
+    expect(raw.websiteConflict).toBe(true);
+  });
+
+  it("marks a closed System and counts only the others as linkable", () => {
+    const r = groupLegacySystems([{ ...sys("a", "Acme"), closed: true }, sys("b", "Acme")], []);
+    expect([r.systemCount, r.linkableCount]).toEqual([2, 1]);
+  });
+
   it("hints spelling variants between groups and likely existing Vendors, retired flagged", () => {
     const { groups } = groupLegacySystems(
       [sys("a", "Atlassian"), sys("b", "Atlasian"), sys("c", "Unrelated")],
@@ -45,7 +61,7 @@ describe("groupLegacySystems", () => {
   });
 
   it("returns nothing for no Systems and skips blank legacy names", () => {
-    expect(groupLegacySystems([], [])).toEqual({ groups: [], systemCount: 0 });
+    expect(groupLegacySystems([], [])).toEqual({ groups: [], systemCount: 0, linkableCount: 0 });
     expect(groupLegacySystems([sys("a", "   ")], []).groups).toEqual([]);
   });
 });

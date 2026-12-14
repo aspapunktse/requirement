@@ -38,7 +38,7 @@ const events = (ids: string[]) => prisma.changeEvent.findMany({ where: { systemI
 const rows = (ids: string[]) => prisma.system.findMany({ where: { id: { in: ids } }, select: { id: true, vendor: true, vendorWebsiteUrl: true, vendorTrustUrl: true, vendorId: true }, orderBy: { id: "asc" } });
 const mine = async (as = "admin") => {
   const body = await (await GET(requestAs("/api/legacy-vendors", users[as], "GET"))).json();
-  return (body.groups as { key: string; name: string; systems: { id: string }[]; websiteConflict: boolean; trustConflict: boolean; similarGroups: { name: string }[]; likelyVendors: { id: string; retired: boolean }[] }[]).filter((g) => g.key.startsWith(TAG.toLowerCase()));
+  return (body.groups as { key: string; name: string; systems: { id: string; closed?: boolean }[]; websiteConflict: boolean; trustConflict: boolean; similarGroups: { name: string }[]; likelyVendors: { id: string; retired: boolean }[] }[]).filter((g) => g.key.startsWith(TAG.toLowerCase()));
 };
 
 let a1: string, a2: string, a3: string, b1: string, c1: string, c2: string, d1: string, plain: string;
@@ -139,6 +139,21 @@ describe("POST /api/legacy-vendors/link", { timeout: 30_000 }, () => {
     expect(await prisma.vendor.count({ where: { name: `${TAG} Rolled Back` } })).toBe(0);
   });
 
+  it("refuses a batch holding a closed System, before creating a Vendor or updating anything, but lists it", async () => {
+    const closedId = await legacy("Closed", `${TAG} Closed Co`, { status: "REJECTED", evaluationClosedAt: new Date() });
+    const openId = await legacy("Open", `${TAG} Closed Co`);
+    const group = (await mine()).find((g) => g.name.endsWith("Closed Co"))!;
+    expect(group.systems.map((s) => s.id).sort()).toEqual([closedId, openId].sort());
+    expect((group.systems as { id: string; closed: boolean }[]).find((s) => s.id === closedId)!.closed).toBe(true);
+    const before = { r: await rows([closedId, openId]), v: await prisma.vendor.count({ where: { name: { startsWith: TAG } } }) };
+    expect((await post("admin", { systemIds: [openId, closedId], vendorId: activeVendor })).status).toBe(409);
+    expect((await post("admin", { systemIds: [openId, closedId], create: { name: `${TAG} Closed Co`, createAnyway: true } })).status).toBe(409);
+    expect({ r: await rows([closedId, openId]), v: await prisma.vendor.count({ where: { name: { startsWith: TAG } } }) }).toEqual(before);
+    expect(await events([closedId, openId])).toHaveLength(0);
+    // The open System alone still links.
+    expect((await post("admin", { systemIds: [openId], vendorId: activeVendor })).status).toBe(200);
+  });
+
   it("links a subset to an existing active Vendor, keeping the legacy strings, one event each, and drops it from the list", async () => {
     const before = await rows([a1, a2]);
     const response = await post("cm", { systemIds: [a1, a2], vendorId: activeVendor });
@@ -193,7 +208,8 @@ describe("POST /api/legacy-vendors/link", { timeout: 30_000 }, () => {
 
   it("works with no legacy rows left among the fixtures (report has none of them)", async () => {
     await post("admin", { systemIds: [a3, d1], vendorId: activeVendor });
-    expect(await mine()).toEqual([]);
+    // Only the closed System, which stays listed but can't be linked, is left.
+    expect((await mine()).map((g) => g.name.replace(`${TAG} `, ""))).toEqual(["Closed Co"]);
   });
 });
 

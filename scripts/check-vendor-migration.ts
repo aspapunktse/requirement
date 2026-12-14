@@ -13,14 +13,15 @@ import { prisma } from "../src/lib/prisma";
 import { loadLegacyReport } from "../src/lib/legacy-vendors";
 
 async function main() {
-  const { groups, systemCount } = await loadLegacyReport();
-  console.log(`Unresolved legacy rows: ${systemCount} System(s) in ${groups.length} group(s)`);
+  const { groups, systemCount, linkableCount } = await loadLegacyReport();
+  console.log(`Unresolved legacy rows: ${systemCount} System(s) (${linkableCount} linkable) in ${groups.length} group(s)`);
   if (groups.length === 0) console.log("  (none: nothing to link)");
   for (const group of groups) {
     console.log(`\n${group.name}: ${group.systems.length} System(s)`);
     if (group.spellings.length > 1) console.log(`  spellings: ${group.spellings.map((s) => `"${s.name}" x${s.count}`).join(", ")}`);
     if (group.websiteConflict) console.log(`  CONFLICT, website: ${group.websiteUrls.join(" | ")}`);
     if (group.trustConflict) console.log(`  CONFLICT, trust page: ${group.trustUrls.join(" | ")}`);
+    for (const closed of group.systems.filter((system) => system.closed)) console.log(`  closed (read-only, can't be linked): "${closed.name}"`);
     for (const similar of group.similarGroups) console.log(`  possible variant of: "${similar.name}" (${similar.match})`);
     for (const vendor of group.likelyVendors) console.log(`  existing Vendor: "${vendor.name}" (${vendor.match}${vendor.retired ? ", retired" : ""})`);
   }

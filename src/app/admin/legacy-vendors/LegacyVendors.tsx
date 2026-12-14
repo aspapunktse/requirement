@@ -39,7 +39,7 @@ export function LegacyVendors({ report, vendors }: { report: LegacyReport; vendo
       ) : (
         <>
           <p className="vd-body muted">
-            {report.systemCount} System{report.systemCount === 1 ? "" : "s"} in {report.groups.length} group{report.groups.length === 1 ? "" : "s"}.
+            {report.systemCount} System{report.systemCount === 1 ? "" : "s"}{report.linkableCount < report.systemCount ? ` (${report.linkableCount} can be linked)` : ""} in {report.groups.length} group{report.groups.length === 1 ? "" : "s"}.
           </p>
           {report.groups.map((group) => (
             <GroupCard key={`${group.key}:${group.systems.map((system) => system.id).join(",")}`} group={group} vendors={vendors} />
@@ -52,7 +52,7 @@ export function LegacyVendors({ report, vendors }: { report: LegacyReport; vendo
 
 function GroupCard({ group, vendors }: { group: LegacyGroup; vendors: VendorOption[] }) {
   const router = useRouter();
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(group.systems.map((system) => system.id)));
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(group.systems.filter((system) => !system.closed).map((system) => system.id)));
   const [mode, setMode] = useState<"existing" | "new">(() => (group.likelyVendors.some((vendor) => !vendor.retired) ? "existing" : "new"));
   const [vendorId, setVendorId] = useState(() => group.likelyVendors.find((vendor) => !vendor.retired)?.id ?? "");
   const [name, setName] = useState(group.name);
@@ -147,10 +147,11 @@ function GroupCard({ group, vendors }: { group: LegacyGroup; vendors: VendorOpti
             {group.systems.map((system) => (
               <tr key={system.id}>
                 <td>
-                  <input type="checkbox" aria-label={`Link ${system.name}`} checked={picked.has(system.id)} onChange={() => toggle(system.id)} />
+                  <input type="checkbox" aria-label={`Link ${system.name}`} checked={picked.has(system.id)} disabled={system.closed} onChange={() => toggle(system.id)} />
                 </td>
                 <td>
                   <Link href={`/systems/${system.id}`}>{system.name}</Link>
+                  {system.closed && <span className="vd-tag"> Evaluation closed: read-only</span>}
                 </td>
                 <td>{system.vendor}</td>
                 <td>{system.vendorWebsiteUrl ?? <span className="muted">Not set</span>}</td>
