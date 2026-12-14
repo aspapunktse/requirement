@@ -6,6 +6,7 @@ import { useState } from "react";
 import { DUPLICATE_STAY_NOTE } from "@/lib/vendor-rules";
 import { ONBOARDING_STATUS_LABEL } from "@/lib/internal-audit-system-filter";
 import type { VendorProfile } from "@/lib/vendors";
+import { VendorContracts } from "./VendorContracts";
 
 const KIND_LABEL = { CREATED: "Created", EDITED: "Edited", RETIRED: "Retired", REACTIVATED: "Reactivated" } as const;
 
@@ -285,6 +286,8 @@ export function VendorProfileView({ profile, canCurate }: { profile: VendorProfi
           )}
         </div>
       </section>
+
+      <VendorContracts rows={profile.contracts} />
 
       <section className="hc-card" aria-labelledby="vd-history-h">
         <div className="hc-card-h">
