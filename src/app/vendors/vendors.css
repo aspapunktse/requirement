@@ -9,8 +9,10 @@
 .vd .vd-num { text-align: right; font-variant-numeric: tabular-nums; }
 .vd .vd-tag { display: inline-block; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--rg-line); font-size: 0.76rem; color: var(--rg-muted); }
 .vd .vd-err { color: var(--rg-danger); font-size: 0.88rem; }
-.vd form.vd-form { display: grid; gap: 8px; max-width: 520px; }
-.vd form.vd-form label { display: grid; gap: 2px; font-size: 0.88rem; }
-.vd form.vd-form input, .vd form.vd-form textarea { padding: 6px 10px; border: 1px solid var(--rg-line); border-radius: 10px; background: var(--rg-surface); color: var(--rg-ink); font: inherit; }
+.vd .vd-form { display: grid; gap: 10px; max-width: 520px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.vd fieldset.vd-form legend { font-weight: 650; padding: 0; margin-bottom: 6px; }
+.vd .vd-form label { display: grid; gap: 4px; font-size: 0.88rem; }
+.vd .vd-form input:not([type="checkbox"]), .vd .vd-form textarea, .vd .vd-form select { padding: 6px 10px; border: 1px solid var(--rg-line); border-radius: 10px; background: var(--rg-surface); color: var(--rg-ink); font: inherit; }
 .vd ul.vd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .vd .vd-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.vd .hc-btn[aria-pressed="true"] { border-color: var(--rg-accent); background: var(--rg-accent-soft); box-shadow: 0 0 0 2px var(--rg-accent-soft); }

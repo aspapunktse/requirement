@@ -188,30 +188,37 @@ export type CreateVendorResult =
 export const LIKELY_MATCH_MESSAGE = "A Vendor with a similar name already exists: pick it, or create a distinct Vendor anyway";
 
 /**
- * Creates a Vendor. Unless `createAnyway`, a name that resembles an existing Vendor (same once case, spaces and legal form are
- * ignored, a close spelling, or one inside the other) is refused with those matches and nothing is written. The caller has
- * already checked the role (`canCreateVendor`).
+ * Creates a Vendor inside the caller's transaction. Unless `createAnyway`, a name that resembles an existing Vendor (same once
+ * case, spaces and legal form are ignored, a close spelling, or one inside the other) is refused with those matches and nothing
+ * is written. The caller has already checked the role.
  */
+export async function createVendorIn(
+  tx: Db,
+  actor: Actor,
+  input: { name: string; websiteUrl?: string | null; trustUrl?: string | null; createAnyway?: boolean },
+): Promise<CreateVendorResult> {
+  if (!input.createAnyway) {
+    const existing = await tx.vendor.findMany({ select: { id: true, name: true, websiteUrl: true, retiredAt: true } });
+    const matches = findLikelyMatches(
+      input.name,
+      existing.map((row) => ({ id: row.id, name: row.name, websiteUrl: row.websiteUrl, retired: row.retiredAt !== null })),
+    );
+    if (matches.length > 0) return { status: 409, error: LIKELY_MATCH_MESSAGE, matches: matches.slice(0, 10) };
+  }
+  const created = await tx.vendor.create({
+    data: { name: input.name, websiteUrl: input.websiteUrl ?? null, trustUrl: input.trustUrl ?? null, createdById: actor.id },
+    select: VENDOR_SELECT,
+  });
+  await tx.vendorChange.create({ data: { vendorId: created.id, kind: "CREATED", detail: `Created the Vendor "${created.name}"`, actorId: actor.id } });
+  return { status: 201, vendor: toVendorView(created) };
+}
+
+/** Creates a Vendor in its own transaction; see `createVendorIn`. */
 export async function createVendor(
   actor: Actor,
   input: { name: string; websiteUrl?: string | null; trustUrl?: string | null; createAnyway?: boolean },
 ): Promise<CreateVendorResult> {
-  return prisma.$transaction(async (tx) => {
-    if (!input.createAnyway) {
-      const existing = await tx.vendor.findMany({ select: { id: true, name: true, websiteUrl: true, retiredAt: true } });
-      const matches = findLikelyMatches(
-        input.name,
-        existing.map((row) => ({ id: row.id, name: row.name, websiteUrl: row.websiteUrl, retired: row.retiredAt !== null })),
-      );
-      if (matches.length > 0) return { status: 409, error: LIKELY_MATCH_MESSAGE, matches: matches.slice(0, 10) };
-    }
-    const created = await tx.vendor.create({
-      data: { name: input.name, websiteUrl: input.websiteUrl ?? null, trustUrl: input.trustUrl ?? null, createdById: actor.id },
-      select: VENDOR_SELECT,
-    });
-    await tx.vendorChange.create({ data: { vendorId: created.id, kind: "CREATED", detail: `Created the Vendor "${created.name}"`, actorId: actor.id } });
-    return { status: 201, vendor: toVendorView(created) };
-  });
+  return prisma.$transaction((tx) => createVendorIn(tx, actor, input));
 }
 
 // ---- Curating ----
