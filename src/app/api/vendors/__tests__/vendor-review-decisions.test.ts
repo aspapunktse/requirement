@@ -453,6 +453,28 @@ describe("follow-ups", { timeout: 60_000 }, () => {
   });
 });
 
+describe("a follow-up whose owner is deactivated", { timeout: 60_000 }, () => {
+  it("gives every Compliance Manager a task until it is marked done", async () => {
+    const owner = await prisma.user.create({ data: { email: `test-570-fowner-${n}-${SUFFIX}@example.com`, name: "Test 570 follow-up owner", role: "SYSTEM_OWNER" } });
+    users[`fowner${n}`] = owner.id;
+    const s = await makeReview();
+    await submitReview(s, true);
+    expect((await decide(s, "cm", { decision: "APPROVED_WITH_FOLLOW_UP", rationale: "Open", followUps: [followUp({ ownerId: owner.id })] })).status).toBe(200);
+    const row = await prisma.vendorReviewFollowUp.findFirstOrThrow({ where: { vendorId: s.vendorId } });
+    const ownerless = async (id: string) => (await getVendorReviewTasks({ id, role: "COMPLIANCE_MANAGER" })).filter((item) => item.id === `${row.id}:vendor-follow-up-ownerless`);
+    expect(await ownerless(users.cm2)).toHaveLength(0);
+    await prisma.user.update({ where: { id: owner.id }, data: { deactivatedAt: new Date() } });
+    for (const who of ["cm", "cm2"]) {
+      const [task] = await ownerless(users[who]);
+      expect(task).toMatchObject({ title: "Renew the DPA", status: "Vendor follow-up without an owner", href: `/vendors/${s.vendorId}/follow-ups/${row.id}` });
+      expect(task.subtitle).toContain(s.vendorName);
+    }
+    expect((await done(s, "cm2", row.id)).status).toBe(200);
+    expect(await ownerless(users.cm)).toHaveLength(0);
+    expect(await ownerless(users.cm2)).toHaveLength(0);
+  });
+});
+
 describe("an escalation", { timeout: 60_000 }, () => {
   it("gives the named Admin a task with the Vendor, due date and rationale until they acknowledge it, recorded in the history", async () => {
     const s = await makeReview();
@@ -484,6 +506,38 @@ describe("an escalation", { timeout: 60_000 }, () => {
     expect(await tasks(users.admin, "ADMIN")).toHaveLength(0);
     expect((await call(POST_ACK as never, s, "/acknowledge", "admin", "POST")).status).toBe(409);
     expect((await view(s, "cm")).decision?.acknowledged).toMatchObject({ by: `Test 570 admin` });
+  });
+
+  it.each([
+    ["deactivated", { deactivatedAt: new Date() }],
+    ["demoted to Viewer", { role: "VIEWER" as UserRole }],
+  ])("when the recipient is %s, every Compliance Manager gets a task and any of them acknowledges it", async (_label, change) => {
+    const recipient = await prisma.user.create({ data: { email: `test-570-recipient-${n}-${SUFFIX}@example.com`, name: "Test 570 recipient", role: "ADMIN" } });
+    users[`recipient${n}`] = recipient.id;
+    const s = await makeReview();
+    await submitReview(s, false);
+    expect((await decide(s, "cm", { decision: "ESCALATED", rationale: "No certificate", escalateToId: recipient.id })).status).toBe(200);
+    const orphaned = async (id: string) => (await getVendorReviewTasks({ id, role: "COMPLIANCE_MANAGER" })).filter((item) => item.id === `${s.reviewId}:vendor-review-escalation-orphaned`);
+    expect(await orphaned(users.cm2)).toHaveLength(0);
+    expect((await view(s, "cm2")).can.acknowledge).toBe(false);
+    const before = await snapshot(s);
+    expect((await call(POST_ACK as never, s, "/acknowledge", "cm2", "POST")).status).toBe(403); // the recipient is still available
+    expect(await snapshot(s)).toEqual(before);
+
+    await prisma.user.update({ where: { id: recipient.id }, data: change });
+    for (const who of ["cm", "cm2"]) {
+      const [task] = await orphaned(users[who]);
+      expect(task).toMatchObject({ title: s.vendorName, status: "Escalation needs a new recipient", href: `/vendors/${s.vendorId}/reviews/${s.reviewId}` });
+      expect(task.subtitle).toContain("No certificate");
+    }
+    expect((await view(s, "cm2")).can.acknowledge).toBe(true);
+    for (const who of ["owner", "viewer", "auditor"]) expect((await call(POST_ACK as never, s, "/acknowledge", who, "POST")).status).toBe(403);
+    expect((await call(POST_ACK as never, s, "/acknowledge", "cm2", "POST")).status).toBe(200);
+    const entry = await prisma.vendorReviewHistory.findFirstOrThrow({ where: { reviewId: s.reviewId, kind: "ESCALATION_ACKNOWLEDGED" } });
+    expect(entry.actorId).toBe(users.cm2);
+    expect((await prisma.vendorReview.findUniqueOrThrow({ where: { id: s.reviewId } })).escalationAcknowledgedById).toBe(users.cm2);
+    expect(await orphaned(users.cm)).toHaveLength(0);
+    expect((await call(POST_ACK as never, s, "/acknowledge", "cm", "POST")).status).toBe(409);
   });
 
   it("refuses to acknowledge a review that was not escalated, changing nothing", async () => {

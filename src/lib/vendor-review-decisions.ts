@@ -113,8 +113,13 @@ export async function acknowledgeEscalation(actor: Actor, vendorId: string, revi
   return prisma.$transaction(async (tx) => {
     const locked = await lockReview(tx, actor, vendorId, reviewId);
     if ("refusal" in locked) return locked.refusal;
-    const review = await tx.vendorReview.findUniqueOrThrow({ where: { id: reviewId }, select: { decision: true, escalatedToId: true, escalationAcknowledgedAt: true } });
-    if (review.escalatedToId !== actor.id) return refuse(403, "Only the person the review was escalated to can acknowledge it");
+    const review = await tx.vendorReview.findUniqueOrThrow({
+      where: { id: reviewId },
+      select: { decision: true, escalatedToId: true, escalationAcknowledgedAt: true, escalatedTo: { select: { role: true, deactivatedAt: true } } },
+    });
+    // The recipient acknowledges; if they became unavailable, any Compliance Manager may (their My tasks item says so).
+    const recipientGone = review.escalatedTo !== null && !isEscalationRecipient(review.escalatedTo);
+    if (review.escalatedToId !== actor.id && !(recipientGone && actor.role === "COMPLIANCE_MANAGER")) return refuse(403, "Only the person the review was escalated to can acknowledge it");
     if (review.decision !== "ESCALATED") return refuse(409, "The review was not escalated");
     if (review.escalationAcknowledgedAt !== null) return refuse(409, "The escalation is already acknowledged");
     await tx.vendorReview.update({ where: { id: reviewId }, data: { escalationAcknowledgedAt: new Date(), escalationAcknowledgedById: actor.id } });

@@ -331,7 +331,7 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
   return prisma.$transaction(async (tx) => {
     const review = await tx.vendorReview.findFirst({
       where: { id: reviewId, vendorId },
-      include: { vendor: { select: { name: true } }, owner: { select: { id: true, name: true } }, reviewer: { select: { id: true, name: true } }, templateVersion: { select: { version: true } }, escalatedTo: { select: { id: true, name: true } } },
+      include: { vendor: { select: { name: true } }, owner: { select: { id: true, name: true } }, reviewer: { select: { id: true, name: true } }, templateVersion: { select: { version: true } }, escalatedTo: { select: { id: true, name: true, role: true, deactivatedAt: true } } },
     });
     if (!review) return { status: 404, error: NOT_FOUND };
     if (!canSeeVendorReviews(user, review)) return { status: 403, error: CANT_SEE };
@@ -408,7 +408,11 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
           changeScope: open && review.reviewerId === user.id,
           decide: canDecide,
           scopeChangedSinceSubmission: scopeChanged,
-          acknowledge: decided && review.decision === "ESCALATED" && review.escalatedToId === user.id && review.escalationAcknowledgedAt === null,
+          acknowledge:
+            decided &&
+            review.decision === "ESCALATED" &&
+            review.escalationAcknowledgedAt === null &&
+            (review.escalatedToId === user.id || (user.role === "COMPLIANCE_MANAGER" && review.escalatedTo !== null && !isEscalationRecipient(review.escalatedTo))),
         },
         decision: decided
           ? {

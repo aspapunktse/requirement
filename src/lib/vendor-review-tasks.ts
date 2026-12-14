@@ -109,6 +109,50 @@ export async function getVendorReviewTasks(user: { id: string; role: UserRole },
       });
     }
 
+    if (user.role === "COMPLIANCE_MANAGER") {
+      // An escalation whose recipient is no longer an active Admin or Compliance Manager: any Compliance Manager can acknowledge it.
+      const orphaned = await tx.vendorReview.findMany({
+        where: {
+          decision: "ESCALATED",
+          escalationAcknowledgedAt: null,
+          escalatedTo: { OR: [{ deactivatedAt: { not: null } }, { role: { notIn: ["ADMIN", "COMPLIANCE_MANAGER"] } }] },
+        },
+        select: { id: true, dueDate: true, decidedAt: true, decisionRationale: true, vendor: { select: { id: true, name: true } } },
+        orderBy: [{ decidedAt: "asc" }, { id: "asc" }],
+      });
+      for (const review of orphaned) {
+        const rationale = review.decisionRationale ?? "";
+        rows.push({
+          id: `${review.id}:vendor-review-escalation-orphaned`,
+          kind: "Vendor review",
+          title: review.vendor.name,
+          subtitle: `Its recipient is unavailable · due ${formatDay(review.dueDate.toISOString())} · ${rationale.length > 240 ? `${rationale.slice(0, 240)}…` : rationale}`,
+          tone: "danger",
+          status: "Escalation needs a new recipient",
+          updatedAt: review.decidedAt ?? undefined,
+          href: `/vendors/${review.vendor.id}/reviews/${review.id}`,
+        });
+      }
+      // A follow-up not done whose owner is deactivated: Compliance Managers can still mark it done.
+      const ownerless = await tx.vendorReviewFollowUp.findMany({
+        where: { doneAt: null, owner: { deactivatedAt: { not: null } } },
+        select: { id: true, title: true, dueDate: true, createdAt: true, vendor: { select: { id: true, name: true } } },
+        orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+      });
+      for (const followUp of ownerless) {
+        rows.push({
+          id: `${followUp.id}:vendor-follow-up-ownerless`,
+          kind: "Vendor follow-up",
+          title: followUp.title,
+          subtitle: `${followUp.vendor.name} · due ${formatDay(followUp.dueDate.toISOString())}`,
+          tone: "danger",
+          status: "Vendor follow-up without an owner",
+          updatedAt: followUp.createdAt,
+          href: `/vendors/${followUp.vendor.id}/follow-ups/${followUp.id}`,
+        });
+      }
+    }
+
     if (canManageVendorReviews(user)) {
       const unavailable = await tx.vendorReviewProgramme.findMany({
         where: {
