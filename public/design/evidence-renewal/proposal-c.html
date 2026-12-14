@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Evidence renewal: a guided walkthrough</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="renewal.css">
+<style>
+/* Proposal C: written for someone who renews or reviews only now and then. Each job is a short guided walkthrough
+   (steps on the left, one step at a time on the right) with plain words on what happens next. The owner never has to
+   learn a queue or a Control page; the page tells them what is asked, what to add, and what waits after they submit. */
+.stepbody { display: grid; gap: 14px; }
+.stepbody h3 { font-size: 1.05rem; }
+.nav { display: flex; justify-content: space-between; gap: 8px; padding-top: 6px; }
+.cards3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.cards3 .card { padding: 14px; display: grid; gap: 6px; align-content: start; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Controls &middot; Evidence renewal</p>
+      <h1 id="pageH">Renew Evidence, step by step</h1>
+      <p class="lede">Pick the job you are here to do. Each one is a short walkthrough that says what is asked of you, what to add, what happens next and who decides. Owners renew, Compliance Managers set renewal up and review, and the last guide shows where the result appears.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+    <div class="move" id="move"></div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="card-b guide">
+      <section class="card" aria-label="Steps"><div class="card-h"><h2 id="gH"></h2></div><div id="scenario" style="padding:8px 18px 0"></div><ol class="steps" id="steps"></ol></section>
+      <section class="card" aria-live="polite"><div class="card-b stepbody" id="step"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="renewal.js"></script>
+<script>
+(function () {
+  const R = Renewal, $ = (id) => document.getElementById(id), esc = R.esc;
+  const cm = () => Appbar.role().key === 'COMPLIANCE_MANAGER';
+  const SCEN = [['t1', 'First request: A.8.24 on Customer Portal'], ['t4', 'Returned: A.8.13 on Customer Portal'], ['t2', 'Overdue: A.5.15 on HR Portal'], ['t10', 'Attestation alone: A.5.23 on Data Warehouse']];
+  let tab = 'owner', step = 0, scen = 't1', pickSet = 't11', pickRev = 't3', who = 'sysowner';
+  const GUIDES = {
+    owner: { label: 'I need to renew', sub: 'System owner or Control Owner', steps: [['What is asked', 'Due date and why'], ['Add Evidence', 'Or an attestation'], ['Wait for review', 'Original due date stays'], ['The result', 'What each outcome means']] },
+    setup: { label: 'Set up a target', sub: 'Compliance Manager', steps: [['Pick a target', 'Control Assessment or Implementation'], ['Reviewer and schedule', 'Expiry or cadence'], ['What happens next', 'Pause, end and ownership']] },
+    review: { label: 'Review a submission', sub: 'Compliance Manager reviewer', steps: [['Pick a submission', 'What waits for you'], ['Check and decide', 'Required, optional, accept, return'], ['What each outcome does', 'Evidence, attestation, return']] },
+    where: { label: 'Where it shows', sub: 'Everyone', steps: [['My tasks', 'Rows for owners and reviewers'], ['System Controls tab', 'Freshness signal'], ['Organization Control page', 'Freshness signal'], ['Inherited coverage', 'Summary only'], ['Paused and ended', 'Not the same thing']] },
+  };
+  const outcomes = () => `<div class="cards3">
+    <div class="card"><span class="chip out-ev">Accepted Evidence</span><p class="muted-s">The required items were added to the target as Evidence. The earliest required expiry sets the next due date.</p></div>
+    <div class="card"><span class="chip out-at">Accepted owner attestation</span><p class="muted-s">The owner's statement of what was checked and when is on record. No Evidence was added, and it is labelled as an attestation everywhere.</p></div>
+    <div class="card"><span class="chip warn">Returned</span><p class="muted-s">The reviewer's reason is shown to the owner. The same request stays open and the original due date does not move.</p></div></div>`;
+
+  function content() {
+    const g = tab;
+    if (g === 'owner') {
+      const t = R.byId(scen), reviewerOk = t.reviewer && t.reviewer !== t.owner;
+      if (step === 0) return `<h3>What is asked of you</h3><div class="row">${R.scopeTag(t)}${R.stateChip(t)}</div><p><b>${esc(R.name(t))}</b></p>
+        <dl class="kv"><dt>Who submits</dt><dd>${esc(t.owner)} (${t.scope === 'System' ? 'System owner' : 'Control Owner'})</dd><dt>Reviewer</dt><dd>${esc(t.reviewer)}${reviewerOk ? '' : ' (not eligible)'}</dd><dt>Due</dt><dd>${R.fmt(t.due)} (${R.rel(R.days(t.due))})</dd><dt>Why now</dt><dd>${esc(t.basis)}</dd></dl>
+        ${t.state === 'returned' ? `<div class="note warn"><b>${esc(t.returnedBy)} returned your last submission:</b> ${esc(t.returnReason)}</div>` : ''}
+        ${t.state === 'overdue' ? '<div class="note bad"><b>This is overdue.</b> The request stays open, and nothing else is lost. Submit when you can.</div>' : ''}`;
+      if (step === 1) return `<h3>${t.state === 'awaiting' ? 'What you submitted' : 'Add Evidence or an attestation'}</h3>${t.state === 'awaiting' ? `<p class="muted-s">Revision ${t.revision}, submitted ${R.fmt(t.submittedOn)}.</p>${t.attest && !(t.items || []).length ? `<div class="att"><b>Attestation alone</b><span>${esc(t.attest.text)}</span><span class="muted-s">Checked on ${R.fmt(t.attest.on)}</span></div>` : ''}` : R.submitForm(t)}`;
+      if (step === 2) return `<h3>Waiting for review</h3>` + (t.state === 'awaiting' ? `<div class="note ok"><b>Submitted.</b> ${esc(t.reviewer)} reviews it. The original due date, <b>${R.fmt(t.due)}</b>, is shown on your My tasks row and on the Controls tab while it waits.</div>` : `<div class="note">Not submitted yet. After you submit, the status becomes <span class="chip done">Awaiting review</span> and the original due date <b>${R.fmt(t.due)}</b> stays on show.</div>`) + `<p class="muted-s">You cannot review your own work. If the reviewer is unavailable, the Compliance Managers are asked to name another.</p>`;
+      return `<h3>The result</h3>${outcomes()}<p class="muted-s">Whatever the result, the effective Control status and Requirement scoring do not change; renewal is a freshness signal.</p>`;
+    }
+    if (g === 'setup') {
+      const t = R.byId(pickSet);
+      if (step === 0) return `<h3>Pick a target</h3><p class="muted-s">Any System Control Assessment or Organization Control Implementation can be opted in. There is no limit.</p><ul class="rl" style="border:1px solid var(--line);border-radius:12px;overflow:hidden">${R.targets.map((x) => `<li class="pick" tabindex="0" data-set="${x.id}" aria-current="${pickSet === x.id}"><div>${R.scopeTag(x)}<div class="t">${esc(R.name(x))}</div></div><div class="side">${R.stateChip(x)}</div></li>`).join('')}</ul>`;
+      if (step === 1) return `<h3>Reviewer and schedule</h3><p class="muted-s">${esc(R.name(t))}</p>${cm() ? R.setupForm(t) : '<div class="note warn">Only a Compliance Manager sets renewal up. Switch the acting user in the header.</div>'}`;
+      return `<h3>What happens next</h3><div class="cards3">
+        <div class="card"><b>A request opens</b><p class="muted-s">30 calendar days before the earliest required expiry, or on the cadence. At most one request is open per target.</p></div>
+        <div class="card"><b>The owner is asked</b><p class="muted-s">The current ${t.scope === 'System' ? 'System owner' : 'Control Owner'} gets it. If the owner changes it moves to the new one. If nobody owns it, you are flagged.</p></div>
+        <div class="card"><b>Fully inherited?</b><p class="muted-s">The request goes to the real source, not here. Dependents see freshness only.</p></div></div>
+        <div class="cards3"><div class="card"><span class="chip paused">Paused</span><p class="muted-s">Temporary. The System closed, the Control left scope or coverage became fully inherited. The reason is kept, and the same request resumes with its original due date.</p></div>
+        <div class="card"><span class="chip ended">Ended</span><p class="muted-s">Final. You disabled renewal and gave a reason. The open request ends and its history stays.</p></div></div>
+        <div class="row">${R.stateChip(R.byId('t7'))}<span class="muted-s">${esc(R.byId('t7').reason)}</span></div><div class="row">${R.stateChip(R.byId('t8'))}<span class="muted-s">${esc(R.byId('t8').reason)}</span></div>`;
+    }
+    if (g === 'review') {
+      const waiting = R.targets.filter((t) => t.state === 'awaiting'), t = R.byId(pickRev);
+      if (step === 0) return `<h3>Pick a submission</h3>${waiting.length ? `<ul class="rl" style="border:1px solid var(--line);border-radius:12px;overflow:hidden">${waiting.map((x) => `<li class="pick" tabindex="0" data-rev="${x.id}" aria-current="${pickRev === x.id}"><div>${R.scopeTag(x)}<div class="t">${esc(R.name(x))}</div><div class="s">Submitted by ${esc(x.submittedBy)} · revision ${x.revision}</div></div><div class="side"><span class="chip done">Awaiting review</span><span class="s">Original due ${R.fmt(x.due)}</span></div></li>`).join('')}</ul>` : `<div class="done-state">${Kit.CHECK}<h3>Queue empty</h3><p>Nothing waits for review.</p></div>`}`;
+      if (step === 1) return `<h3>Check and decide</h3>` + (t.state === 'awaiting' ? `<p class="muted-s">${esc(R.name(t))}</p>${R.reviewPanel(t, cm() && t.reviewer === R.WHO.COMPLIANCE_MANAGER)}` : `<p class="muted-s">${esc(R.name(t))}</p>${t.state === 'accepted' ? R.recordPanel(t) : `<div class="note warn"><b>Returned.</b> ${esc(t.returnReason)}</div>`}`);
+      return `<h3>What each outcome does</h3>${outcomes()}<p class="muted-s">Every decision keeps the exact revision that was reviewed, the items you marked, your reason, who you are and when.</p>`;
+    }
+    // where
+    if (step === 0) return `<h3>My tasks</h3><label class="muted-s">Viewing as <select class="sel" id="who"><option value="sysowner">Marcus Lindqvist, System owner</option><option value="ctlowner">Ida Falk, Control Owner</option><option value="cm">Anna Sjöberg, Compliance Manager</option></select></label><div style="border:1px solid var(--line);border-radius:12px;overflow:hidden">${R.myTasksHtml(who)}</div>`;
+    if (step === 1) return `<h3>System page, Controls tab</h3><p class="muted-s">Customer Portal</p><div style="border:1px solid var(--line);border-radius:12px;overflow:hidden">${R.controlsTab()}</div>`;
+    if (step === 2) return `<h3>Organization Control page</h3><div style="border:1px solid var(--line);border-radius:12px">${R.orgCard(R.byId('t3'))}</div><div class="row">${R.freshness(R.byId('t5'))}<span class="muted-s">A.6.3, accepted as Evidence</span></div><div class="row">${R.freshness(R.byId('t8'))}<span class="muted-s">A.5.30</span></div>`;
+    if (step === 3) return `<h3>Inherited coverage</h3>${R.inheritedNote()}<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden"><table class="tb"><thead><tr><th>Control on Customer Portal</th><th>Source freshness</th></tr></thead><tbody>${R.inherited.map((r) => `<tr><td><b>${esc(r.control)}</b><br><span class="muted-s">${r.kind} from ${esc(r.source)}</span></td><td>${R.inheritedFresh(r)}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<h3>Paused and ended</h3><div class="cards3"><div class="card"><span class="chip paused">Paused</span><b>${esc(R.name(R.byId('t7')))}</b><p class="muted-s">${esc(R.byId('t7').reason)}</p></div><div class="card"><span class="chip ended">Ended</span><b>${esc(R.name(R.byId('t8')))}</b><p class="muted-s">${esc(R.byId('t8').reason)}</p></div></div>`;
+  }
+
+  function render() {
+    const G = GUIDES[tab], n = G.steps.length;
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('tabs').innerHTML = Object.entries(GUIDES).map(([k, g]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${g.label}</span><span class="n">${g.steps.length}</span></button>`).join('');
+    $('move').innerHTML = Kit.ring([[(step + 1) / n, 'var(--accent)']], 92, 11, `${step + 1}/${n}`, 'steps') + `<ul><li><b>${esc(G.label)}</b></li><li>${esc(G.sub)}</li></ul>`;
+    $('gH').textContent = G.label;
+    $('scenario').innerHTML = tab === 'owner' ? `<label class="muted-s" style="display:grid;gap:4px">Try a situation<select class="sel" id="scen">${SCEN.map(([k, l]) => `<option value="${k}" ${k === scen ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : '';
+    $('steps').innerHTML = G.steps.map(([t, s], i) => `<li><button type="button" data-step="${i}" ${i === step ? 'aria-current="step"' : ''} class="${i < step ? 'done' : i === step ? 'on' : ''}"><span class="n">${i < step ? '&#10003;' : i + 1}</span><span><b>${t}</b><small>${s}</small></span></button></li>`).join('');
+    $('step').innerHTML = content() + `<div class="nav"><button class="btn" type="button" data-go="-1" ${step === 0 ? 'disabled' : ''}>Back</button><button class="btn primary" type="button" data-go="1" ${step === n - 1 ? 'disabled' : ''}>Next</button></div>`;
+    Kit.countUp();
+  }
+  document.addEventListener('click', (e) => {
+    const g = (s) => e.target.closest(s); let x;
+    if ((x = g('[data-tab]'))) { tab = x.dataset.tab; step = 0; render(); }
+    else if ((x = g('[data-step]'))) { step = +x.dataset.step; render(); }
+    else if ((x = g('[data-go]'))) { step = Math.max(0, Math.min(GUIDES[tab].steps.length - 1, step + +x.dataset.go)); render(); }
+    else if ((x = g('[data-set]'))) { pickSet = x.dataset.set; render(); }
+    else if ((x = g('[data-rev]'))) { pickRev = x.dataset.rev; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-set],[data-rev]'); if (r) r.click(); } });
+  document.addEventListener('change', (e) => { if (e.target.id === 'scen') { scen = e.target.value; step = 0; render(); } if (e.target.id === 'who') { who = e.target.value; render(); } });
+  // after a submit, accept or return the walkthrough moves on to the next step
+  R.bind(document, (t, a) => { if (a === 'req') { render(); return; } if (tab === 'owner') step = 2; else if (tab === 'review') step = 2; else if (tab === 'setup') step = 2; render(); });
+  addEventListener('appbar:role', () => { tab = cm() ? 'setup' : 'owner'; step = 0; render(); });
+  if (cm()) tab = 'setup';
+  Appbar.mount({
+    current: 'controls',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => Object.entries(GUIDES).map(([k, g]) => ({ group: 'Evidence renewal', label: g.label, sub: g.sub, icon: 'control', run: () => { tab = k; step = 0; render(); } })),
+  });
+  render();
+})();
+</script>
+</body>
+</html>

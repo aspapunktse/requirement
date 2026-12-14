@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Evidence renewal: the reviewer's queue</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="renewal.css">
+<style>
+/* Proposal A: written for the reviewer. One queue of renewals in lanes, stat cards that filter it, and the selected renewal
+   open beside it. Setup and the places the signal surfaces sit in two more tabs. */
+.panel-sticky { position: sticky; top: 76px; }
+.who { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Controls &middot; Evidence renewal</p>
+      <h1 id="pageH">Renewal queue</h1>
+      <p class="lede">Every Control whose Evidence a Compliance Manager asked owners to renew, in one queue: what is due soon, what waits for your review, what you returned and what is overdue. Open one to see the exact revision the owner submitted, mark each item required or optional, then accept or return it with a reason.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+    <div class="move" id="move"></div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-queue" role="tabpanel">
+      <div class="stats" id="stats" role="group" aria-label="Filter the queue"></div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card" aria-labelledby="qH"><div class="card-h"><h2 id="qH">Queue</h2><p id="qSub"></p></div><div id="lanes" style="margin-top:12px"></div></section>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Renewal</h2><p id="dSub"></p></div><div class="card-b" id="detail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-targets" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Targets</h2><p>Any System Control Assessment or Organization Control Implementation can be opted in</p></div><ul class="rl" id="targetList" style="margin-top:12px"></ul></section>
+        <section class="card"><div class="card-h"><h2 id="setH">Setup</h2><p id="setSub"></p></div><div class="card-b" id="setup"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-surfaces" role="tabpanel" hidden>
+      <div class="cols2">
+        <div style="display:grid;gap:16px">
+          <section class="card"><div class="card-h"><h2>My tasks</h2>
+            <label class="muted-s">Viewing as <select class="sel" id="who"><option value="sysowner">Marcus Lindqvist, System owner</option><option value="ctlowner">Ida Falk, Control Owner</option><option value="cm">Anna Sjöberg, Compliance Manager</option></select></label></div>
+            <div id="tasks" style="margin-top:8px"></div></section>
+          <section class="card"><div class="card-h"><h2>Organization Control page</h2><p>A.5.1 Policies for information security</p></div><div id="orgCard" style="margin-top:6px"></div></section>
+        </div>
+        <section class="card"><div class="card-h"><h2>System page, Controls tab</h2><p>Customer Portal</p></div>
+          <div class="card-b"><div id="inhNote"></div></div><div id="ctab"></div></section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="renewal.js"></script>
+<script>
+(function () {
+  const R = Renewal, $ = (id) => document.getElementById(id), esc = R.esc;
+  const LANES = [['open', 'Due soon', 'var(--gold)', 'Request open, not yet submitted'], ['awaiting', 'Awaiting review', 'var(--accent)', 'Waiting for the reviewer, original due date shown'], ['returned', 'Returned', 'var(--gold)', 'With the owner, with your reason'], ['overdue', 'Overdue', 'var(--bad)', 'Still open and visible']];
+  let tab = 'queue', filter = null, sel = 't3', setSel = 't11';
+  const cm = () => Appbar.role().key === 'COMPLIANCE_MANAGER';
+  const canReview = (t) => cm() && t.reviewer === R.WHO.COMPLIANCE_MANAGER;
+  const enabled = () => R.targets.filter((t) => t.state !== 'none' && t.state !== 'ended' && t.state !== 'paused');
+  const inLane = (k) => R.targets.filter((t) => t.state === k);
+
+  function renderHead() {
+    const ok = R.targets.filter((t) => t.state === 'accepted').length, all = enabled().length;
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('move').innerHTML = Kit.ring([[ok / all, 'var(--ok)'], [inLane('awaiting').length / all, 'var(--accent)'], [(inLane('returned').length + inLane('overdue').length) / all, 'var(--bad)']], 92, 11, ok + '/' + all, 'current') +
+      '<ul>' + LANES.map(([k, l, c]) => `<li><button type="button" data-lane="${k}" aria-pressed="${filter === k}"><i style="background:${c}"></i><b>${inLane(k).length}</b>${l}</button></li>`).join('') +
+      `<li><i style="background:var(--ok)"></i><b>${ok}</b>Accepted, current</li></ul>`;
+    $('tabs').innerHTML = [['queue', 'Queue', enabled().length - ok], ['targets', 'Targets and setup', R.targets.length], ['surfaces', 'Where it shows', 4]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span><span class="n">${n}</span></button>`).join('');
+    ['queue', 'targets', 'surfaces'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function renderQueue() {
+    $('stats').innerHTML = LANES.map(([k, l, c, d]) => {
+      const tone = k === 'overdue' ? 'danger' : k === 'open' || k === 'returned' ? 'warn' : '';
+      return `<button type="button" class="card stat spot ${tone}" data-lane="${k}" aria-pressed="${filter === k}"><span class="k">${l}<em>${filter === k ? 'Showing' : 'Show'}</em></span><span class="v">${inLane(k).length}</span><span class="muted-s" style="grid-column:1/-1">${d}</span></button>`;
+    }).join('');
+    const shown = LANES.filter(([k]) => !filter || filter === k);
+    $('qSub').textContent = filter ? 'Filtered: ' + LANES.find((l) => l[0] === filter)[1] : 'Oldest due date first';
+    $('lanes').innerHTML = shown.map(([k, l, c]) => {
+      const rows = inLane(k).sort((a, b) => a.due.localeCompare(b.due));
+      return `<div class="lane-h"><i style="background:${c}"></i>${l}<small>${rows.length}</small></div>` + (rows.length ? `<ul class="rl">${rows.map((t) => `<li class="pick" tabindex="0" data-pick="${t.id}" aria-current="${sel === t.id}">
+        <div><div>${R.scopeTag(t)}</div><div class="t">${esc(R.name(t))}</div><div class="s">${t.scope === 'System' ? 'System owner' : 'Control Owner'} ${esc(t.owner)} · Reviewer ${esc(t.reviewer)}</div></div>
+        <div class="side">${R.stateChip(t)}<span class="s">${k === 'awaiting' ? 'Original due ' : 'Due '}${R.fmt(t.due)}</span></div></li>`).join('')}</ul>` : '<p class="muted-s" style="padding:12px 18px">Nothing here.</p>');
+    }).join('') || '';
+    const t = R.byId(sel);
+    $('dSub').textContent = t ? R.name(t) : '';
+    if (!t) { $('detail').innerHTML = '<p class="muted-s">Pick a renewal from the queue.</p>'; return; }
+    let body = '';
+    if (t.state === 'awaiting') body = R.reviewPanel(t, canReview(t));
+    else if (t.state === 'returned') body = `<div class="fm"><div class="note warn"><b>With the owner.</b> ${esc(t.returnedBy)} returned it on ${R.fmt(t.returnedOn)}: ${esc(t.returnReason)}</div><div class="note">Original due date <b>${R.fmt(t.due)}</b> is unchanged. ${esc(t.owner)} resubmits on the same request.</div></div>`;
+    else if (t.state === 'open' || t.state === 'overdue') body = `<div class="fm"><div class="note ${t.state === 'overdue' ? 'bad' : ''}"><b>${t.state === 'overdue' ? 'Overdue.' : 'Waiting for the owner.'}</b> ${esc(t.owner)} has not submitted. Due ${R.fmt(t.due)} (${R.rel(R.days(t.due))}).</div><p class="muted-s">${esc(t.basis)}</p></div>`;
+    else body = R.recordPanel(t);
+    $('detail').innerHTML = `<div class="row" style="margin-bottom:12px">${R.stateChip(t)}<span class="muted-s">${t.scope === 'System' ? 'System owner' : 'Control Owner'} ${esc(t.owner)}</span></div>${body}<h3 style="margin:16px 0 8px;font-size:.88rem">History</h3>${R.historyList(t)}`;
+  }
+  function renderTargets() {
+    $('targetList').innerHTML = R.targets.map((t) => `<li class="pick" tabindex="0" data-set="${t.id}" aria-current="${setSel === t.id}"><div>${R.scopeTag(t)}<div class="t">${esc(R.name(t))}</div><div class="s">${t.state === 'none' ? 'Renewal not enabled' : (t.mode === 'cadence' ? t.cadence + ' cadence' : 'Expiry-driven') + (t.attestOnly ? ' · attestation alone allowed' : '')}</div></div><div class="side">${R.stateChip(t)}</div></li>`).join('');
+    const t = R.byId(setSel);
+    $('setH').textContent = 'Setup'; $('setSub').textContent = R.name(t);
+    $('setup').innerHTML = (t.state === 'paused' || t.state === 'ended' ? `<div class="note" style="margin-bottom:12px"><b>${t.state === 'paused' ? 'Paused' : 'Ended'}.</b> ${esc(t.reason)}</div>` : '') + (cm() ? R.setupForm(t) : '<div class="note warn">Only a Compliance Manager sets renewal up. Switch the acting user above.</div>') + `<h3 style="margin:16px 0 8px;font-size:.88rem">History</h3>${R.historyList(t)}`;
+  }
+  function renderSurfaces() {
+    $('tasks').innerHTML = R.myTasksHtml($('who').value);
+    $('orgCard').innerHTML = R.orgCard(R.byId('t3')) + '<div class="card-b" style="padding-top:0"><div class="muted-s">Dependent Systems read this as a freshness summary only: Customer Portal sees "Renewal under review at the source".</div></div>';
+    $('inhNote').innerHTML = R.inheritedNote();
+    $('ctab').innerHTML = R.controlsTab();
+  }
+  function render() { renderHead(); renderQueue(); renderTargets(); renderSurfaces(); Kit.countUp(); }
+  document.addEventListener('click', (e) => {
+    const l = e.target.closest('[data-lane]'); if (l) { filter = filter === l.dataset.lane ? null : l.dataset.lane; tab = 'queue'; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { sel = p.dataset.pick; render(); return; }
+    const s = e.target.closest('[data-set]'); if (s) { setSel = s.dataset.set; render(); return; }
+    const o = e.target.closest('[data-open]'); if (o && o.closest('#pane-surfaces')) { sel = o.dataset.open; tab = 'queue'; filter = null; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick],[data-set],[data-open]'); if (r) r.click(); } });
+  $('who').addEventListener('change', renderSurfaces);
+  R.bind(document, (t) => { sel = t.id; if (t.state === 'none' || t.state === 'ended') setSel = t.id; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'controls',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Evidence renewal', label: 'Open the renewal queue', icon: 'control', run: () => { tab = 'queue'; render(); } },
+      { group: 'Evidence renewal', label: 'Set up a renewal', icon: 'control', run: () => { tab = 'targets'; render(); } },
+      { group: 'Evidence renewal', label: 'Where the freshness signal shows', icon: 'control', run: () => { tab = 'surfaces'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

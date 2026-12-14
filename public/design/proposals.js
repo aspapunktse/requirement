@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "evidence-renewal",
+    name: "Evidence renewal",
+    added: "2026-12-14",
+    question: "How do a System owner or Control Owner renew Evidence, and how does a Compliance Manager reviewer accept or return it?",
+    proposals: [
+      {
+        id: "evidence-renewal-a",
+        label: "A",
+        title: "Reviewer's queue",
+        href: "/design/evidence-renewal/proposal-a.html",
+        summary: "One queue in lanes (Due soon, Awaiting review, Returned, Overdue) with the selected renewal open beside it for review, plus tabs for setup per target and for where the freshness signal shows.",
+      },
+      {
+        id: "evidence-renewal-b",
+        label: "B",
+        title: "Inside the Control pages",
+        href: "/design/evidence-renewal/proposal-b.html",
+        summary: "No page of its own: the freshness signal sits on the System Controls tab and the Organization Control page, and opens a drawer to submit, review, set up or read the history.",
+      },
+      {
+        id: "evidence-renewal-c",
+        label: "C",
+        title: "Guided walkthrough",
+        href: "/design/evidence-renewal/proposal-c.html",
+        summary: "Short step-by-step guides for the job at hand (renew, set up, review, where it shows), written for people who do this only now and then, with plain words on what happens next.",
+      },
+    ],
+  },
+  {
     id: "check-ups",
     name: "Check-ups",
     added: "2026-11-29",
