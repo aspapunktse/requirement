@@ -66,6 +66,7 @@ const profile = (over: Partial<VendorProfile> = {}): VendorProfile => ({
   systems: [{ id: "s1", name: "Payroll", status: "ONBOARDED", sensitivityLevel: 3, sensitivityLabel: "Confidential", movesWithDuplicate: true }],
   systemCount: 1,
   statusCounts: { ONBOARDED: 1 },
+  contracts: [],
   history: [{ id: "h1", kind: "CREATED", detail: 'Created the Vendor "Acme Cloud"', who: "Ada", at: "2026-12-01T10:00:00.000Z" }],
   ...over,
 });
@@ -177,5 +178,28 @@ describe("VendorProfileView", () => {
     await user.click(screen.getByRole("button", { name: "Retire" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("already retired");
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("VendorProfileView contracts", () => {
+  it("shows each System's renewal date, notice months and deadline, with Unknown for what is missing", () => {
+    const contracts = [
+      { systemId: "s1", systemName: "Payroll", renewalDate: "2027-05-31", noticePeriodMonths: 3, noticeDeadline: "2027-02-28" },
+      { systemId: "s2", systemName: "Chat", renewalDate: "2027-09-30", noticePeriodMonths: 1, noticeDeadline: "2027-08-30" },
+      { systemId: "s3", systemName: "Wiki", renewalDate: null, noticePeriodMonths: null, noticeDeadline: null },
+    ];
+    render(<VendorProfileView profile={profile({ contracts })} canCurate={false} />);
+    const section = within(screen.getByRole("region", { name: "Contracts" }));
+    expect(section.getAllByRole("row").slice(1).map((r) => r.textContent)).toEqual([
+      "Payroll31 May 20273 months28 Feb 2027",
+      "Chat30 Sep 20271 month30 Aug 2027",
+      "WikiUnknownUnknownUnknown",
+    ]);
+    expect(section.getByRole("link", { name: "Wiki" })).toHaveAttribute("href", "/systems/s3");
+  });
+
+  it("says so in one line when there are no Systems to show", () => {
+    render(<VendorProfileView profile={profile({ contracts: [] })} canCurate={false} />);
+    expect(within(screen.getByRole("region", { name: "Contracts" })).getByText("No Systems to show contract dates for.")).toBeInTheDocument();
   });
 });
