@@ -42,6 +42,8 @@ function row(code: string, over: Partial<OrgControlRow> = {}): OrgControlRow {
     frameworks: ["ISO/IEC 27001:2022"],
     origin: null,
     history: [],
+    evidenceValidityMonths: null,
+    evidence: [],
     ...over,
   };
 }

@@ -19,6 +19,7 @@ import { SensitivityChip } from "@/components/SensitivityChip";
 import type { SensitivityLevelInfo } from "@/lib/sensitivity-level";
 import { ControlQueries } from "./ControlQueries";
 import { EvidenceSection } from "./EvidenceSection";
+import { EvidenceRenewalCard } from "@/components/EvidenceRenewalCard";
 import type { EvidenceItemView } from "@/lib/evidence";
 import {
   rowSourceKey,
@@ -652,6 +653,9 @@ export function ControlDrawer({
             canEdit={!readOnly && editAccess === "full"}
             onChange={onEvidenceChanged}
           />
+
+          {/* Also on a stale Assessment: its setup is kept, and a Compliance Manager must still be able to reassign or disable it (#579 adds pausing). */}
+          <EvidenceRenewalCard endpoint={`/api/systems/${systemId}/assessments/${control.id}/renewal`} controlCode={control.code} />
 
           {!stale && canEdit && (
             <SelfAssessmentQuestion

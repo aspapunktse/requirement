@@ -1,4 +1,5 @@
 import type { ControlAssessmentStatus } from "@prisma/client";
+import type { EvidenceItemView } from "@/lib/evidence";
 
 /**
  * What the Organization Control Implementations page (design proposal A "Implementation register", issue #284)
@@ -40,6 +41,10 @@ export type OrgControlRow = {
   /** The origin Framework of a Supplementary Control (tab key and label); null for a base Control. */
   origin: { key: string; label: string } | null;
   history: OrgHistoryEntry[];
+  /** Months Evidence on the Control stays valid (#455, #576); null: it doesn't expire. */
+  evidenceValidityMonths: number | null;
+  /** The Organization Evidence links of the implementation (#576), oldest collected first, with their effective expiry. */
+  evidence: EvidenceItemView[];
 };
 
 export type OrgView = {
