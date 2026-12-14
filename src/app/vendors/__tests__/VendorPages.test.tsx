@@ -63,7 +63,7 @@ const profile = (over: Partial<VendorProfile> = {}): VendorProfile => ({
   vendor: view({}),
   createdAt: "2026-12-01T00:00:00.000Z",
   createdByName: "Ada",
-  systems: [{ id: "s1", name: "Payroll", status: "ONBOARDED", sensitivityLevel: 3, sensitivityLabel: "Confidential" }],
+  systems: [{ id: "s1", name: "Payroll", status: "ONBOARDED", sensitivityLevel: 3, sensitivityLabel: "Confidential", movesWithDuplicate: true }],
   systemCount: 1,
   statusCounts: { ONBOARDED: 1 },
   history: [{ id: "h1", kind: "CREATED", detail: 'Created the Vendor "Acme Cloud"', who: "Ada", at: "2026-12-01T10:00:00.000Z" }],
@@ -132,6 +132,39 @@ describe("VendorProfileView", () => {
     await user.type(screen.getByLabelText("Reason for reactivating"), "Renewed");
     await user.click(screen.getByRole("button", { name: "Reactivate" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/vendors/v1/status", expect.objectContaining({ body: JSON.stringify({ status: "ACTIVE", reason: "Renewed" }) })));
+  });
+
+  it("previews what moves and what stays, then posts the duplicate with the chosen Vendor and reason", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((url: string) =>
+      url.startsWith("/api/vendors?") ? respond({ vendors: [{ id: "v1", name: "Acme Cloud" }, { id: "v2", name: "Beta Systems" }] }) : respond({ target: { name: "Beta Systems" }, movedCount: 1, stayedCount: 1 }),
+    );
+    const systems = [
+      { id: "s1", name: "Payroll", status: "ONBOARDED" as const, sensitivityLevel: 3, sensitivityLabel: "Confidential", movesWithDuplicate: true },
+      { id: "s2", name: "Archive", status: "ONBOARDED" as const, sensitivityLevel: null, sensitivityLabel: null, movesWithDuplicate: false },
+    ];
+    render(<VendorProfileView profile={profile({ systems, systemCount: 2 })} canCurate />);
+    await user.click(screen.getByRole("button", { name: "Mark as duplicate of…" }));
+    const picker = await screen.findByLabelText("Keep this Vendor instead");
+    await waitFor(() => expect(within(picker).getAllByRole("option")).toHaveLength(2)); // placeholder + Beta only, not itself
+    expect(screen.getByText(/Moves to the kept Vendor \(1 you can see\): Payroll/)).toBeInTheDocument();
+    expect(screen.getByText(/Stays on this Vendor \(1 you can see\): Archive/)).toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: "Move Systems and retire" });
+    expect(confirm).toBeDisabled();
+    await user.selectOptions(picker, "v2");
+    await user.type(screen.getByLabelText("Reason for retiring this duplicate"), "Same supplier");
+    await user.click(confirm);
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith("/api/vendors/v1/duplicate", expect.objectContaining({ method: "POST", body: JSON.stringify({ targetVendorId: "v2", reason: "Same supplier" }) }));
+    expect(screen.getByRole("status")).toHaveTextContent("1 System moved, 1 stayed");
+  });
+
+  it("offers no duplicate action to a non-curator or on a retired Vendor", () => {
+    const { unmount } = render(<VendorProfileView profile={profile()} canCurate={false} />);
+    expect(screen.queryByRole("button", { name: "Mark as duplicate of…" })).not.toBeInTheDocument();
+    unmount();
+    render(<VendorProfileView profile={profile({ vendor: view({ retired: true }) })} canCurate />);
+    expect(screen.queryByRole("button", { name: "Mark as duplicate of…" })).not.toBeInTheDocument();
   });
 
   it("shows the server's refusal and does not refresh", async () => {

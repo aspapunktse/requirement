@@ -396,7 +396,8 @@ export async function readComparison(actor: Actor, id: string): Promise<Comparis
         summaries.push({
           systemId: candidate.systemId,
           name: candidate.system.name,
-          vendor: effectiveVendorName(candidate.system),
+          // A closed Comparison shows the Vendor captured at closure; one closed before the capture shows the live Vendor.
+          vendor: snapshot?.vendors?.[candidate.systemId] ? snapshot.vendors[candidate.systemId].name : effectiveVendorName(candidate.system),
           owner: candidate.system.owner,
           canOpen: openableIds.has(candidate.systemId),
           stage: candidate.system.evaluationStage,
@@ -764,7 +765,7 @@ export function removeCandidate(actor: Actor, id: string, systemId: string) {
   });
 }
 
-const POSITION_SELECT = { systemId: true, system: { select: { id: true, name: true, status: true, evaluationClosedAt: true } } } as const;
+const POSITION_SELECT = { systemId: true, system: { select: { id: true, name: true, status: true, evaluationClosedAt: true, vendor: true, ...VENDOR_NAME_SELECT, vendorId: true } } } as const;
 
 /**
  * Closes the Candidates `systemIds` of a Comparison as Not selected (#376), inside the caller's transaction (every query on `tx`), and writes
@@ -832,6 +833,7 @@ export function recordOutcome(actor: Actor, id: string, input: { chosenSystemId:
         candidates: frozen,
         controlGroups: live.controlGroups,
         classificationDifferences: live.classificationDifferences,
+        vendors: Object.fromEntries(candidates.map((candidate) => [candidate.systemId, { id: candidate.system.vendorId, name: effectiveVendorName(candidate.system) }])),
       };
       await tx.comparison.update({
         where: { id },

@@ -131,3 +131,20 @@ export const VENDOR_NAME_SELECT = { vendorRecord: { select: { name: true } } } a
 export function effectiveVendorName(system: { vendor: string | null; vendorRecord?: { name: string } | null }): string | null {
   return system.vendorRecord?.name ?? system.vendor;
 }
+
+/** `POST /api/vendors/[id]/duplicate`: the Vendor to keep, and why the duplicate is retired. */
+export const vendorDuplicateSchema = z.object({
+  targetVendorId: z.string({ message: "Pick the Vendor to keep" }).min(1, "Pick the Vendor to keep"),
+  reason: vendorStatusSchema.shape.reason,
+});
+
+/**
+ * Which linked Systems move when a duplicate Vendor is merged (#563). One rule, one place: a System whose evaluation is still open
+ * (`evaluationClosedAt` empty) moves to the kept Vendor; a System whose evaluation was closed keeps its link to the duplicate. The
+ * product owner can still widen it to every System by changing this one function.
+ */
+export function movesWithDuplicate(system: { evaluationClosedAt: Date | null }): boolean {
+  return system.evaluationClosedAt === null;
+}
+
+export const DUPLICATE_STAY_NOTE = "Evaluation closed: keeps its link to the duplicate Vendor";

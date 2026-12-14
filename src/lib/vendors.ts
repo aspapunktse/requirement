@@ -1,9 +1,11 @@
 import type { OnboardingStatus, Prisma, UserRole } from "@prisma/client";
+import { logChangeEvent } from "@/lib/change-events";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
 import {
   findLikelyMatches,
+  movesWithDuplicate,
   normalizeVendorName,
   type VendorMatchKind,
 } from "@/lib/vendor-rules";
@@ -96,7 +98,7 @@ export type VendorProfile = {
   createdAt: string;
   createdByName: string | null;
   /** The linked Systems the viewer can see, by name, with what a register row shows. */
-  systems: { id: string; name: string; status: OnboardingStatus; sensitivityLevel: number | null; sensitivityLabel: string | null }[];
+  systems: { id: string; name: string; status: OnboardingStatus; sensitivityLevel: number | null; sensitivityLabel: string | null; movesWithDuplicate: boolean }[];
   /** Counts over `systems` only. */
   systemCount: number;
   statusCounts: Partial<Record<OnboardingStatus, number>>;
@@ -114,7 +116,7 @@ export async function getVendorProfile(user: Actor, id: string): Promise<VendorP
     const visible = await visibleSystemsWhere(user, tx);
     const systems = await tx.system.findMany({
       where: { AND: [visible, { vendorId: id }] },
-      select: { id: true, name: true, status: true, sensitivityLevel: true, sensitivity: { select: { label: true } } },
+      select: { id: true, name: true, status: true, sensitivityLevel: true, sensitivity: { select: { label: true } }, evaluationClosedAt: true },
       orderBy: [{ name: "asc" }, { id: "asc" }],
     });
     const changes = await tx.vendorChange.findMany({ where: { vendorId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 });
@@ -132,6 +134,7 @@ export async function getVendorProfile(user: Actor, id: string): Promise<VendorP
         status: system.status,
         sensitivityLevel: system.sensitivityLevel,
         sensitivityLabel: system.sensitivity?.label ?? null,
+        movesWithDuplicate: movesWithDuplicate(system),
       })),
       systemCount: systems.length,
       statusCounts,
@@ -293,5 +296,99 @@ export async function setVendorStatus(actor: Actor, id: string, status: "RETIRED
     await tx.vendorChange.create({ data: { vendorId: id, kind: retire ? "RETIRED" : "REACTIVATED", detail, actorId: actor.id } });
     await recordOnLinkedSystems(tx, id, `Vendor "${before.name}" ${retire ? "retired" : "reactivated"}. Reason: ${reason}`, actor.id);
     return { status: 200, vendor: toVendorView(updated), changed: true };
+  });
+}
+
+// ---- Merging a duplicate (#563) ----
+
+export type DuplicateSystem = { id: string; name: string };
+
+export type MarkDuplicateResult =
+  | {
+      status: 200;
+      vendor: VendorView;
+      target: { id: string; name: string };
+      /** How many Systems moved to the kept Vendor, whoever can see them; `moved` names only those the actor can see. */
+      movedCount: number;
+      moved: DuplicateSystem[];
+      /** How many Systems stayed on the duplicate (`movesWithDuplicate` is false for them); `stayed` names only those the actor can see. */
+      stayedCount: number;
+      stayed: DuplicateSystem[];
+    }
+  | { status: 404; error: string }
+  | { status: 409; error: string };
+
+export const DUPLICATE_SAME_VENDOR = "A Vendor can't be a duplicate of itself";
+
+/**
+ * Marks a Vendor as a duplicate of another (Admin or Compliance Manager; the route checks): the Systems of the duplicate whose
+ * evaluation is open (`movesWithDuplicate`) are relinked to the active kept Vendor, and the duplicate is retired with the reason, in one
+ * transaction. Systems it leaves behind keep their link. Refused with nothing written: the duplicate or the target is missing (404),
+ * the target is the duplicate itself or retired, or the duplicate is already retired (409). Locks: both Vendor rows first in id order
+ * (the duplicate `FOR UPDATE`, the target `FOR SHARE`), then the duplicate's System rows in id order, the order a System edit takes them
+ * in. Each moved System gets a VENDOR_LINK_CHANGED event; the retirement writes a VendorChange and a VENDOR_CHANGED event on every
+ * System still linked, as `setVendorStatus` does. Every query uses `tx`.
+ */
+export async function markVendorDuplicate(
+  actor: Actor,
+  duplicateId: string,
+  targetId: string,
+  reason: string,
+): Promise<MarkDuplicateResult> {
+  if (duplicateId === targetId) return { status: 409, error: DUPLICATE_SAME_VENDOR };
+  return prisma.$transaction(async (tx) => {
+    const lockDuplicate = () => lockVendor(tx, duplicateId);
+    const lockTarget = () => lockVendorForLink(tx, targetId);
+    let duplicate: Awaited<ReturnType<typeof lockVendor>>;
+    let target: LockedVendor | null;
+    if (duplicateId < targetId) {
+      duplicate = await lockDuplicate();
+      target = await lockTarget();
+    } else {
+      target = await lockTarget();
+      duplicate = await lockDuplicate();
+    }
+    if (!duplicate) return { status: 404, error: "Vendor not found" };
+    const refusal = linkRefusal(target);
+    if (refusal || !target) return { status: refusal === VENDOR_NOT_FOUND ? 404 : 409, error: refusal ?? VENDOR_NOT_FOUND };
+    if (duplicate.retiredAt !== null) return { status: 409, error: "The Vendor is already retired" };
+
+    await tx.$queryRaw`SELECT "id" FROM "System" WHERE "vendorId" = ${duplicateId} ORDER BY "id" FOR UPDATE`;
+    const linked = await tx.system.findMany({ where: { vendorId: duplicateId }, select: { id: true, name: true, evaluationClosedAt: true } });
+    const moving = linked.filter(movesWithDuplicate);
+    const staying = linked.filter((system) => !movesWithDuplicate(system));
+
+    if (moving.length > 0) {
+      await tx.system.updateMany({ where: { id: { in: moving.map((system) => system.id) } }, data: { vendorId: targetId } });
+      for (const system of moving) {
+        await logChangeEvent(system.id, "VENDOR_LINK_CHANGED", describeLinkChange(duplicate.name, target.name), actor.id, tx);
+      }
+    }
+
+    const updated = await tx.vendor.update({
+      where: { id: duplicateId },
+      data: { retiredAt: new Date(), retiredById: actor.id, retiredReason: reason },
+      select: VENDOR_SELECT,
+    });
+    await tx.vendorChange.create({
+      data: { vendorId: duplicateId, kind: "RETIRED", detail: `Retired as a duplicate of "${target.name}" (${moving.length} moved, ${staying.length} stayed): ${reason}`, actorId: actor.id },
+    });
+    await recordOnLinkedSystems(tx, duplicateId, `Vendor "${duplicate.name}" retired as a duplicate of "${target.name}". Reason: ${reason}`, actor.id);
+
+    const visible = await tx.system.findMany({
+      where: { AND: [await visibleSystemsWhere(actor, tx), { id: { in: linked.map((system) => system.id) } }] },
+      select: { id: true },
+    });
+    const canSee = new Set(visible.map((system) => system.id));
+    const named = (list: typeof linked) => list.filter((system) => canSee.has(system.id)).map((system) => ({ id: system.id, name: system.name }));
+    return {
+      status: 200,
+      vendor: toVendorView(updated),
+      target: { id: target.id, name: target.name },
+      movedCount: moving.length,
+      moved: named(moving),
+      stayedCount: staying.length,
+      stayed: named(staying),
+    };
   });
 }
