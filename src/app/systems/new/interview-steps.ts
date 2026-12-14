@@ -25,7 +25,7 @@ export const INTERVIEW_STEPS: InterviewStep[] = [
     key: "about",
     label: "About the system",
     title: "What is the system?",
-    help: "Name it and say where to find the vendor and the service. Only the name is needed now. A system bought as a service also needs its vendor name and service URL.",
+    help: "Name it and pick the Vendor you buy it from; if the Vendor isn't listed, add it. Only the name is needed now. A system bought as a service also needs a Vendor and its service URL.",
   },
   {
     key: "delivery",

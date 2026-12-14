@@ -88,6 +88,7 @@ beforeEach(() => {
       if (url.endsWith("/api/systems") && init?.method === "POST") return Promise.resolve(new Response(JSON.stringify({ system: { id: "sys-new" } }), { status: 201 }));
       if (url.endsWith("/api/systems/bso-candidates")) return Promise.resolve(new Response(JSON.stringify({ users: [] }), { status: 200 }));
       if (url.endsWith("/classification")) return Promise.resolve(new Response(JSON.stringify(classification.body), { status: classification.status }));
+      if (url.startsWith("/api/vendors") && (init?.method ?? "GET") === "GET") return Promise.resolve(new Response(JSON.stringify({ vendors: [{ id: "v-acme", name: "Acme Cloud", websiteUrl: null, trustUrl: null, retired: false, systemCount: 0 }] }), { status: 200 }));
       throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
     }),
   );

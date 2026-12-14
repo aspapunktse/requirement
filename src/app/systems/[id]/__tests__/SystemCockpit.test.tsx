@@ -49,6 +49,8 @@ const view = (over: Partial<SystemPageView> = {}): SystemPageView => ({
       description: "IT service management.",
       vendor: "ServiceNow Inc",
       vendorWebsiteUrl: null,
+      vendorId: null,
+      linkedVendor: null,
       serviceUrl: null,
       productPlan: null,
       vendorTrustUrl: null,

@@ -78,42 +78,43 @@ describe("PATCH /api/systems/[id]/details (#246)", () => {
 
   it.each(["owner", "admin"])("lets the %s edit and records exactly one Change Event with old and new values", async (who) => {
     const response = await PATCH(
-      requestAs(systemId, users[who], { name: "  Test #246 Renamed  ", vendor: "Acme", description: "New text" }),
+      requestAs(systemId, users[who], { name: "  Test #246 Renamed  ", description: "New text" }),
       ctxFor(systemId),
     );
     expect(response.status).toBe(200);
-    expect((await response.json()).system).toMatchObject({ id: systemId, name: "Test #246 Renamed", vendor: "Acme", description: "New text" });
+    expect((await response.json()).system).toMatchObject({ id: systemId, name: "Test #246 Renamed", description: "New text" });
 
     const system = await row();
-    expect(system).toMatchObject({ name: "Test #246 Renamed", vendor: "Acme", description: "New text", status: "ONBOARDED" });
+    expect(system).toMatchObject({ name: "Test #246 Renamed", vendor: "Test #246 Vendor", description: "New text", status: "ONBOARDED" });
     const logged = await events();
     expect(logged).toHaveLength(1);
     expect(logged[0].actorId).toBe(users[who]);
     expect(logged[0].detail).toBe(
-      'Name: "Test #246 System" → "Test #246 Renamed"; Vendor: "Test #246 Vendor" → "Acme"; Description: "Test #246 description" → "New text"',
+      'Name: "Test #246 System" → "Test #246 Renamed"; Description: "Test #246 description" → "New text"',
     );
   });
 
   it("changes only the fields sent and names only those in the detail", async () => {
-    const response = await PATCH(requestAs(systemId, users.owner, { vendor: "Acme" }), ctxFor(systemId));
+    const response = await PATCH(requestAs(systemId, users.owner, { name: "Test #246 Only name" }), ctxFor(systemId));
     expect(response.status).toBe(200);
-    expect(await row()).toMatchObject({ name: "Test #246 System", vendor: "Acme", description: "Test #246 description" });
+    expect(await row()).toMatchObject({ name: "Test #246 Only name", vendor: "Test #246 Vendor", description: "Test #246 description" });
     const logged = await events();
     expect(logged).toHaveLength(1);
-    expect(logged[0].detail).toBe('Vendor: "Test #246 Vendor" → "Acme"');
+    expect(logged[0].detail).toBe('Name: "Test #246 System" → "Test #246 Only name"');
   });
 
-  it("stores an empty vendor and description as null (Built in-house) and says Not set in the detail", async () => {
-    const response = await PATCH(requestAs(systemId, users.owner, { vendor: "   ", description: "" }), ctxFor(systemId));
+  it("stores an empty description as null and says Not set in the detail", async () => {
+    const response = await PATCH(requestAs(systemId, users.owner, { description: "" }), ctxFor(systemId));
     expect(response.status).toBe(200);
-    expect(await row()).toMatchObject({ vendor: null, description: null });
-    expect((await events())[0].detail).toBe('Vendor: "Test #246 Vendor" → Not set; Description: "Test #246 description" → Not set');
+    expect(await row()).toMatchObject({ description: null });
+    expect((await events())[0].detail).toBe('Description: "Test #246 description" → Not set');
   });
 
-  it("accepts null to clear the vendor", async () => {
-    const response = await PATCH(requestAs(systemId, users.owner, { vendor: null }), ctxFor(systemId));
+  it("no longer edits the legacy free-text vendor: it is ignored and the old value stays (#561)", async () => {
+    const response = await PATCH(requestAs(systemId, users.owner, { vendor: "Typed", name: "Test #246 System", description: "Test #246 description" }), ctxFor(systemId));
     expect(response.status).toBe(200);
-    expect((await row()).vendor).toBeNull();
+    expect((await row()).vendor).toBe("Test #246 Vendor");
+    expect(await events()).toHaveLength(0);
   });
 
   it("cuts a long description short in the detail but stores it whole", async () => {
@@ -128,7 +129,7 @@ describe("PATCH /api/systems/[id]/details (#246)", () => {
 
   it("writes nothing when nothing changed, including after normalising", async () => {
     const response = await PATCH(
-      requestAs(systemId, users.owner, { name: " Test #246 System ", vendor: "Test #246 Vendor", description: "Test #246 description" }),
+      requestAs(systemId, users.owner, { name: " Test #246 System ", description: "Test #246 description" }),
       ctxFor(systemId),
     );
     expect(response.status).toBe(200);
@@ -172,7 +173,6 @@ describe("PATCH /api/systems/[id]/details (#246)", () => {
     ["an empty name", { name: "" }],
     ["a whitespace-only name", { name: "   " }],
     ["a name over 200 characters", { name: "n".repeat(201) }],
-    ["a vendor over 200 characters", { vendor: "v".repeat(201) }],
     ["a description over 2000 characters", { description: "d".repeat(2001) }],
     ["an empty body", {}],
     ["a body with none of the three fields", { owner: "x" }],
@@ -192,7 +192,7 @@ describe("PATCH /api/systems/[id]/details (#246)", () => {
 
   it("accepts values exactly at the limits", async () => {
     const response = await PATCH(
-      requestAs(systemId, users.owner, { name: "n".repeat(200), vendor: "v".repeat(200), description: "d".repeat(2000) }),
+      requestAs(systemId, users.owner, { name: "n".repeat(200), description: "d".repeat(2000) }),
       ctxFor(systemId),
     );
     expect(response.status).toBe(200);

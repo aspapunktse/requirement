@@ -22,6 +22,12 @@ const SCOPES = [
   { id: "fw3", name: "GDPR", version: "2016", description: null, status: "PUBLISHED", isBase: false },
 ];
 
+const VENDORS = [
+  { id: "v-sn", name: "ServiceNow Inc", websiteUrl: null, trustUrl: null, retired: false, systemCount: 1 },
+  { id: "v-acme", name: "Acme Cloud", websiteUrl: null, trustUrl: null, retired: false, systemCount: 0 },
+];
+const LINKED = { id: "v-sn", name: "ServiceNow Inc", websiteUrl: null, trustUrl: null, retired: false };
+
 const TYPES = [
   { id: "it-pay", name: "Payroll", description: "Salaries and bank details", sensitivityLevel: 4, systemCount: 0 },
   { id: "it-code", name: "Source code", description: "Our own software", sensitivityLevel: 3, systemCount: 0 },
@@ -38,6 +44,7 @@ beforeEach(() => {
     const url = String(input);
     if (url === "/api/deployment-facets") return respond({ deploymentFacets: FACETS });
     if (url === "/api/frameworks") return respond({ frameworks: FRAMEWORKS });
+    if (url === "/api/vendors?status=active") return respond({ vendors: VENDORS });
     if (url === "/api/information-types") return respond({ informationTypes: TYPES });
     if (url === "/api/business-units") return respond({ businessUnits: [{ id: "b1", name: "Finance" }, { id: "b2", name: "HR" }] });
     if (url.endsWith("/business-units")) return respond({ businessUnits: [{ id: "b1", name: "Finance", description: null }] });
@@ -63,6 +70,8 @@ const LEVELS = [
 
 const NO_DETAILS = {
   vendorWebsiteUrl: null,
+  vendorId: null,
+  linkedVendor: null,
   serviceUrl: null,
   productPlan: null,
   vendorTrustUrl: null,
@@ -76,7 +85,9 @@ const NO_DETAILS = {
 const ABOUT: SystemAbout = {
   ...NO_DETAILS,
   name: "ServiceNow",
-  vendor: "ServiceNow Inc",
+  vendor: null,
+  vendorId: "v-sn",
+  linkedVendor: LINKED,
   ownerName: "Marcus Lindqvist",
   createdAt: "2026-09-01T09:00:00.000Z",
   onboardedAt: null,
@@ -116,7 +127,7 @@ describe("About", () => {
   });
 
   it("says so for what is not set", () => {
-    renderProfile({ about: { ...ABOUT, vendor: null, ownerName: "Ola", onboardedAt: "2026-10-01T09:00:00.000Z", description: null } });
+    renderProfile({ about: { ...ABOUT, vendorId: null, linkedVendor: null, ownerName: "Ola", onboardedAt: "2026-10-01T09:00:00.000Z", description: null } });
     const about = within(screen.getByRole("region", { name: "About" }));
     expect(about.getAllByText("Not set").length).toBeGreaterThan(0);
     expect(about.getByText("No description")).toBeInTheDocument();
@@ -132,7 +143,7 @@ describe("About, editing (#246)", () => {
     renderProfile();
     await user.click(aboutRegion().getByRole("button", { name: "Edit" }));
     expect(aboutRegion().getByLabelText("Name")).toHaveValue("ServiceNow");
-    expect(aboutRegion().getByLabelText("Vendor")).toHaveValue("ServiceNow Inc");
+    expect(aboutRegion().getByLabelText("Vendor")).toHaveValue("v-sn");
     expect(aboutRegion().getByLabelText("Description")).toHaveValue("IT service management.");
     expect(aboutRegion().queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   });
@@ -144,13 +155,13 @@ describe("About, editing (#246)", () => {
     const name = aboutRegion().getByLabelText("Name");
     await user.clear(name);
     await user.type(name, "  ServiceNow ITSM ");
-    await user.clear(aboutRegion().getByLabelText("Vendor"));
+    await user.selectOptions(aboutRegion().getByLabelText("Vendor"), "");
     await user.click(aboutRegion().getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/systems/s1/details",
-      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ name: "ServiceNow ITSM", vendor: null, description: "IT service management." }) }),
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ name: "ServiceNow ITSM", description: "IT service management.", vendorId: null }) }),
     );
     expect(aboutRegion().queryByLabelText("Name")).not.toBeInTheDocument();
     expect(aboutRegion().getByRole("button", { name: "Edit" })).toBeInTheDocument();
@@ -218,13 +229,13 @@ describe("About, editing (#246)", () => {
     const user = userEvent.setup();
     renderProfile();
     await user.click(aboutRegion().getByRole("button", { name: "Edit" }));
-    await user.type(aboutRegion().getByLabelText("Vendor"), " changed");
+    await user.selectOptions(await aboutRegion().findByRole("combobox", { name: "Vendor" }), "v-acme");
     await user.click(aboutRegion().getByRole("button", { name: "Cancel" }));
     expect(aboutRegion().getByText("ServiceNow Inc")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith("/api/systems/s1/details", expect.anything());
 
     await user.click(aboutRegion().getByRole("button", { name: "Edit" }));
-    expect(aboutRegion().getByLabelText("Vendor")).toHaveValue("ServiceNow Inc");
+    expect(aboutRegion().getByLabelText("Vendor")).toHaveValue("v-sn");
   });
 });
 
@@ -232,10 +243,9 @@ describe("About, vendor and contract details (#357)", () => {
   const aboutRegion = () => within(screen.getByRole("region", { name: "About" }));
   const FILLED: SystemAbout = {
     ...ABOUT,
-    vendorWebsiteUrl: "https://www.acme.example",
+    linkedVendor: { ...LINKED, websiteUrl: "https://www.acme.example", trustUrl: "https://trust.acme.example" },
     serviceUrl: "https://app.acme.example",
     productPlan: "Premium",
-    vendorTrustUrl: "https://trust.acme.example",
     dataLocation: "EU_EEA",
     dataProcessingAgreement: "IN_PROGRESS",
     contractReference: "C-2026-14",
@@ -273,7 +283,7 @@ describe("About, vendor and contract details (#357)", () => {
       "/api/systems/s1/details",
       expect.objectContaining({
         method: "PATCH",
-        body: JSON.stringify({ name: "ServiceNow", vendor: "ServiceNow Inc", description: "IT service management.", dataLocation: "SWEDEN" }),
+        body: JSON.stringify({ name: "ServiceNow", description: "IT service management.", dataLocation: "SWEDEN" }),
       }),
     );
   });
@@ -282,25 +292,25 @@ describe("About, vendor and contract details (#357)", () => {
     const user = userEvent.setup();
     renderProfile({ about: FILLED });
     await user.click(aboutRegion().getByRole("button", { name: "Edit" }));
-    fireEvent.change(aboutRegion().getByLabelText("Vendor website"), { target: { value: "ftp://x.example" } });
+    fireEvent.change(aboutRegion().getByLabelText("Service URL"), { target: { value: "ftp://x.example" } });
     await user.click(aboutRegion().getByRole("button", { name: "Save" }));
-    expect(await aboutRegion().findByRole("alert")).toHaveTextContent("Vendor website must be a web address");
+    expect(await aboutRegion().findByRole("alert")).toHaveTextContent("Service URL must be a web address");
 
-    fireEvent.change(aboutRegion().getByLabelText("Vendor website"), { target: { value: "https://www.acme.example" } });
+    fireEvent.change(aboutRegion().getByLabelText("Service URL"), { target: { value: "https://app.acme.example" } });
     fireEvent.change(aboutRegion().getByLabelText("Notice period (months)"), { target: { value: "121" } });
     await user.click(aboutRegion().getByRole("button", { name: "Save" }));
     expect(await aboutRegion().findByRole("alert")).toHaveTextContent("Notice period must be a whole number of months");
     expect(fetchMock).not.toHaveBeenCalledWith("/api/systems/s1/details", expect.anything());
   });
 
-  it("marks vendor and service URL required on a System that needs them, and refuses clearing them", async () => {
+  it("marks the Vendor and service URL required on a System that needs them, and refuses clearing them", async () => {
     const user = userEvent.setup();
     renderProfile({ about: { ...FILLED, needsVendorDetails: true } });
     await user.click(aboutRegion().getByRole("button", { name: "Edit" }));
     expect(aboutRegion().getByLabelText("Vendor (required)")).toBeInTheDocument();
     await user.clear(aboutRegion().getByLabelText("Service URL (required)"));
     await user.click(aboutRegion().getByRole("button", { name: "Save" }));
-    expect(await aboutRegion().findByRole("alert")).toHaveTextContent("needs its vendor name and service URL");
+    expect(await aboutRegion().findByRole("alert")).toHaveTextContent("needs an active Vendor and a service URL");
     expect(fetchMock).not.toHaveBeenCalledWith("/api/systems/s1/details", expect.anything());
   });
 
@@ -313,17 +323,17 @@ describe("About, vendor and contract details (#357)", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/systems/s1/details",
-      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ name: "ServiceNow", vendor: "ServiceNow Inc", description: "New text" }) }),
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ name: "ServiceNow", description: "New text" }) }),
     );
   });
 
-  it("refuses clearing a populated vendor on a flagged System, without sending", async () => {
+  it("refuses clearing the Vendor on a flagged System, without sending", async () => {
     const user = userEvent.setup();
     renderProfile({ about: { ...ABOUT, needsVendorDetails: true, serviceUrl: null } });
     await user.click(aboutRegion().getByRole("button", { name: "Edit" }));
-    await user.clear(aboutRegion().getByLabelText("Vendor (required)"));
+    await user.selectOptions(aboutRegion().getByLabelText("Vendor (required)"), "");
     await user.click(aboutRegion().getByRole("button", { name: "Save" }));
-    expect(await aboutRegion().findByRole("alert")).toHaveTextContent("needs its vendor name and service URL");
+    expect(await aboutRegion().findByRole("alert")).toHaveTextContent("needs an active Vendor and a service URL");
     expect(fetchMock).not.toHaveBeenCalledWith("/api/systems/s1/details", expect.anything());
   });
 
@@ -686,5 +696,69 @@ describe("Business Units and Framework Scope", () => {
     expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.map((call) => String(call[0]))).not.toContain("/api/frameworks");
     expect(fetchMock.mock.calls.map((call) => String(call[0]))).not.toContain("/api/business-units");
+  });
+});
+
+describe("About, the shared Vendor (#561)", () => {
+  const aboutRegion = () => within(screen.getByRole("region", { name: "About" }));
+
+  it("shows the linked Vendor as a link to its profile, with the Vendor's own website and trust page", () => {
+    renderProfile({ about: { ...ABOUT, linkedVendor: { ...LINKED, websiteUrl: "https://sn.example", trustUrl: "https://trust.sn.example" } } });
+    expect(aboutRegion().getByRole("link", { name: "ServiceNow Inc" })).toHaveAttribute("href", "/vendors/v-sn");
+    expect(aboutRegion().getByRole("link", { name: "https://sn.example" })).toBeInTheDocument();
+    expect(aboutRegion().getByRole("link", { name: "https://trust.sn.example" })).toBeInTheDocument();
+  });
+
+  it("marks a retired Vendor as retired but still shows the link", () => {
+    renderProfile({ about: { ...ABOUT, linkedVendor: { ...LINKED, retired: true } } });
+    expect(aboutRegion().getByText("(retired)")).toBeInTheDocument();
+    expect(aboutRegion().getByRole("link", { name: "ServiceNow Inc" })).toBeInTheDocument();
+  });
+
+  it("shows an unresolved legacy row's own strings with a note that it is not linked yet", () => {
+    renderProfile({ about: { ...ABOUT, vendorId: null, linkedVendor: null, vendor: "Legacy Corp", vendorWebsiteUrl: "https://legacy.example" } });
+    expect(aboutRegion().getByText("Legacy Corp")).toBeInTheDocument();
+    expect(aboutRegion().getByText("Not linked to a Vendor yet")).toBeInTheDocument();
+    expect(aboutRegion().getByRole("link", { name: "https://legacy.example" })).toBeInTheDocument();
+  });
+
+  it("saves an unrelated edit on a legacy row without sending any vendor field", async () => {
+    const user = userEvent.setup();
+    renderProfile({ about: { ...ABOUT, vendorId: null, linkedVendor: null, vendor: "Legacy Corp" } });
+    await user.click(aboutRegion().getByRole("button", { name: "Edit" }));
+    expect(aboutRegion().getByText(/Recorded before Vendors existed as "Legacy Corp"/)).toBeInTheDocument();
+    fireEvent.change(aboutRegion().getByLabelText("Description"), { target: { value: "New" } });
+    await user.click(aboutRegion().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith("/api/systems/s1/details", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ name: "ServiceNow", description: "New" }) }));
+  });
+
+  it("sends the picked Vendor's id, and only when it changed", async () => {
+    const user = userEvent.setup();
+    renderProfile();
+    await user.click(aboutRegion().getByRole("button", { name: "Edit" }));
+    await waitFor(() => expect(aboutRegion().getByLabelText("Vendor")).toBeEnabled());
+    await user.selectOptions(aboutRegion().getByLabelText("Vendor"), "Acme Cloud");
+    await user.click(aboutRegion().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith("/api/systems/s1/details", expect.objectContaining({ body: JSON.stringify({ name: "ServiceNow", description: "IT service management.", vendorId: "v-acme" }) }));
+  });
+
+  it("lets the owner add a Vendor from the edit form and links it", async () => {
+    const user = userEvent.setup();
+    renderProfile();
+    fetchMock.mockImplementation((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/vendors" && init?.method === "POST") return respond({ vendor: { id: "v-new", name: "Gamma", websiteUrl: null, trustUrl: null, retired: false } }, 201);
+      if (url === "/api/vendors?status=active") return respond({ vendors: VENDORS });
+      return respond({});
+    });
+    await user.click(aboutRegion().getByRole("button", { name: "Edit" }));
+    await user.click(await aboutRegion().findByRole("button", { name: /Add a Vendor/ }));
+    await user.type(aboutRegion().getByLabelText("Vendor name"), "Gamma");
+    await user.click(aboutRegion().getByRole("button", { name: "Add Vendor" }));
+    await waitFor(() => expect(aboutRegion().getByLabelText("Vendor")).toHaveValue("v-new"));
+    await user.click(aboutRegion().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/systems/s1/details", expect.objectContaining({ body: expect.stringContaining('"vendorId":"v-new"') })));
   });
 });

@@ -1,0 +1,16 @@
+/* The Vendor register and profile (#561). Builds on the Home look (`src/app/home/home.css`) and the Systems register. */
+
+.vd .muted { color: var(--rg-muted); }
+.vd .vd-body { padding: 0 16px 16px; display: grid; gap: 12px; }
+.vd .vd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.vd .vd-bar input[type="search"] { min-width: 220px; padding: 6px 10px; border: 1px solid var(--rg-line); border-radius: 10px; background: var(--rg-surface); color: var(--rg-ink); }
+.vd table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.vd th, .vd td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rg-line); vertical-align: top; }
+.vd .vd-num { text-align: right; font-variant-numeric: tabular-nums; }
+.vd .vd-tag { display: inline-block; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--rg-line); font-size: 0.76rem; color: var(--rg-muted); }
+.vd .vd-err { color: var(--rg-danger); font-size: 0.88rem; }
+.vd form.vd-form { display: grid; gap: 8px; max-width: 520px; }
+.vd form.vd-form label { display: grid; gap: 2px; font-size: 0.88rem; }
+.vd form.vd-form input, .vd form.vd-form textarea { padding: 6px 10px; border: 1px solid var(--rg-line); border-radius: 10px; background: var(--rg-surface); color: var(--rg-ink); font: inherit; }
+.vd ul.vd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vd .vd-btns { display: flex; gap: 8px; flex-wrap: wrap; }

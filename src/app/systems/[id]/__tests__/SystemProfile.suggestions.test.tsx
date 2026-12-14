@@ -33,6 +33,8 @@ afterEach(() => {
 
 const NO_DETAILS = {
   vendorWebsiteUrl: null,
+  vendorId: null,
+  linkedVendor: null,
   serviceUrl: null,
   productPlan: null,
   vendorTrustUrl: null,

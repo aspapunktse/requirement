@@ -28,7 +28,7 @@ export const DATA_PROCESSING_AGREEMENT_LABELS: Record<DataProcessingAgreementVal
   NOT_NEEDED: "Not needed (no personal data)",
 };
 
-export const VENDOR_DETAILS_REQUIRED_MESSAGE = "A System delivered as a service needs its vendor name and service URL";
+export const VENDOR_DETAILS_REQUIRED_MESSAGE = "A System delivered as a service needs an active Vendor and a service URL";
 
 /** True for an absolute `http:` or `https:` URL, and nothing else (`javascript:`, `ftp:`, `data:` are refused). */
 export function isHttpUrl(value: string): boolean {
@@ -47,38 +47,36 @@ export function isCalendarDate(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-/** The two details a System with a "needs vendor details" Deployment Facet must have; empty when both are given. */
-export function missingVendorDetails(details: { vendor?: string | null; serviceUrl?: string | null }): ("vendor" | "serviceUrl")[] {
+/**
+ * The two details a System with a "needs vendor details" Deployment Facet must have, a linked Vendor and a service URL
+ * (#561: the Vendor is a shared record now, not a typed name); empty when both are given. Whether the Vendor is active is
+ * checked against the database, where the link is written.
+ */
+export function missingVendorDetails(details: { vendorId?: string | null; serviceUrl?: string | null }): ("vendor" | "serviceUrl")[] {
   const missing: ("vendor" | "serviceUrl")[] = [];
-  if (!details.vendor?.trim()) missing.push("vendor");
+  if (!details.vendorId?.trim()) missing.push("vendor");
   if (!details.serviceUrl?.trim()) missing.push("serviceUrl");
   return missing;
 }
 
 /** The "About the system" details as the text of their inputs (an empty string is "not set"). */
 export type AboutFieldTexts = {
-  vendor: string;
-  vendorWebsiteUrl: string;
+  /** The id of the linked Vendor ("" for none); the Vendor's own name and URLs are curated on its page (#561). */
+  vendorId: string;
   serviceUrl: string;
   productPlan: string;
-  vendorTrustUrl: string;
   contractReference: string;
   contractRenewalDate: string;
   noticePeriodMonths: string;
 };
 
-const URL_FIELDS = [
-  ["vendorWebsiteUrl", "Vendor website"],
-  ["serviceUrl", "Service URL"],
-  ["vendorTrustUrl", "Vendor trust or security page"],
-] as const;
+const URL_FIELDS = [["serviceUrl", "Service URL"]] as const;
 
 /**
  * The first thing wrong with the "About the system" texts, or null: the same rules the API enforces, so a
  * mistake is caught before the request. `needsVendorDetails` makes vendor name and service URL required.
  */
 export function validateAboutTexts(texts: AboutFieldTexts, needsVendorDetails: boolean): string | null {
-  if (texts.vendor.trim().length > TEXT_MAX) return `Vendor can be at most ${TEXT_MAX} characters`;
   for (const [key, label] of URL_FIELDS) {
     const value = texts[key].trim();
     if (value !== "" && !isHttpUrl(value)) return `${label} must be a web address starting with http:// or https://`;

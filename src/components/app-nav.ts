@@ -43,8 +43,8 @@ const everyone = () => true;
 /** In order, as in the design's header (`public/design/shared/appbar.js`), then the two role-only items. */
 export const NAV_ITEMS: NavItem[] = [
   { key: "home", label: "Home", icon: "home", href: "/home", prefixes: ["/home"], allows: everyone },
-  // Comparisons (#373) sit under Systems, not as an item of their own: their pages mark Systems as current.
-  { key: "systems", label: "Systems", icon: "system", href: "/systems", prefixes: ["/systems", "/comparisons"], allows: everyone },
+  // Comparisons (#373) and the Vendor register (#561) sit under Systems, not as items of their own: their pages mark Systems as current.
+  { key: "systems", label: "Systems", icon: "system", href: "/systems", prefixes: ["/systems", "/comparisons", "/vendors"], allows: everyone },
   // Everyone reads the catalogue, so it sits beside Systems for every role (#302, #303).
   { key: "information-types", label: "Information Types", icon: "infotype", href: "/information-types", prefixes: ["/information-types"], allows: everyone },
   // The Document Requirement catalogue (#323) sits beside the Information Types one: everyone reads it.
@@ -98,7 +98,10 @@ export function currentNavKey(pathname: string, role: UserRole | null | undefine
 export const GO_TO_GROUP = "Go to";
 
 /** Pages that sit under a main item (named by `parent`): listed in the palette, but with no item of their own in the header. */
-const SUB_PAGES: { parent: NavKey; label: string; href: string; icon: HomeIconKey }[] = [{ parent: "systems", label: "Comparisons", href: "/comparisons", icon: "layers" }];
+const SUB_PAGES: { parent: NavKey; label: string; href: string; icon: HomeIconKey }[] = [
+  { parent: "systems", label: "Comparisons", href: "/comparisons", icon: "layers" },
+  { parent: "systems", label: "Vendors", href: "/vendors", icon: "stack" },
+];
 
 export type NavPaletteItem = { group: string; icon: HomeIconKey; label: string; meta: string; href: string };
 

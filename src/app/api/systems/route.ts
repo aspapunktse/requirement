@@ -22,7 +22,8 @@ import {
 import { lockProvider, PROVIDER_TRANSACTION_TIMEOUT_MS } from "@/lib/provider-inheritance";
 import { SUGGESTING_TYPE_SELECT, declinesForCreate } from "@/lib/framework-suggestions-data";
 import { VENDOR_DETAILS_REQUIRED_MESSAGE, missingVendorDetails } from "@/lib/vendor-detail-labels";
-import { VENDOR_DETAIL_KEYS, dayDate, vendorDetailFields } from "@/lib/vendor-details";
+import { VENDOR_DETAIL_KEYS, dayDate, vendorDetailFields, vendorLinkField } from "@/lib/vendor-details";
+import { describeLinkChange, linkRefusal, lockVendorForLink } from "@/lib/vendors";
 
 const impactLevelSchema = z.nativeEnum(ImpactLevel).optional();
 
@@ -38,8 +39,9 @@ export async function GET(request: NextRequest) {
 const createSystemSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
-  // The "About the system" details (#357): vendor name, URLs, data location, contract. All optional here;
-  // vendor and service URL are required once a declared Deployment Facet needs vendor details (below).
+  // The "About the system" details (#357): service URL, data location, contract. All optional here; an active Vendor (#561, the
+  // shared record, picked by `vendorId`) and the service URL are required once a declared Deployment Facet needs vendor details (below).
+  ...vendorLinkField,
   ...vendorDetailFields,
   sensitivityLevel: sensitivityLevelSchema.optional(),
   // The Information Types the new System declares (#304); the level must meet their floor.
@@ -86,7 +88,7 @@ export async function POST(request: NextRequest) {
   const parsed = createSystemSchema.safeParse(await request.json());
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    const aboutDetail = typeof issue?.path[0] === "string" && (VENDOR_DETAIL_KEYS as string[]).includes(issue.path[0]);
+    const aboutDetail = typeof issue?.path[0] === "string" && ([...VENDOR_DETAIL_KEYS, "vendorId"] as string[]).includes(issue.path[0]);
     return NextResponse.json(
       { error: aboutDetail ? issue.message : "name and at least one deploymentFacetId are required" },
       { status: 400 },
@@ -104,7 +106,7 @@ export async function POST(request: NextRequest) {
   if (facets.length !== deploymentFacetIds.length) {
     return NextResponse.json({ error: "One or more Deployment Facet ids do not exist" }, { status: 400 });
   }
-  // A System declaring a Facet that needs vendor details can't be created without its vendor name and service URL.
+  // A System declaring a Facet that needs vendor details can't be created without a Vendor and a service URL.
   if (facets.some((facet) => facet.requiresVendorDetails) && missingVendorDetails(rest).length > 0) {
     return NextResponse.json({ error: VENDOR_DETAILS_REQUIRED_MESSAGE }, { status: 400 });
   }
@@ -117,6 +119,12 @@ export async function POST(request: NextRequest) {
   try {
     const system = await prisma.$transaction(
       async (tx) => {
+        // The Vendor to link, locked first (see `lockVendorForLink`): it must exist and be active, so a retired Vendor is refused here, in the API.
+        const vendor = rest.vendorId ? await lockVendorForLink(tx, rest.vendorId) : null;
+        if (rest.vendorId) {
+          const refusal = linkRefusal(vendor);
+          if (refusal) throw new CreateRefused(400, refusal);
+        }
         // The creator becomes the owner, so can't also be the Business System Owner (#321); the User must exist.
         if (businessSystemOwnerId === auth.user.id) throw new CreateRefused(400, BSO_IS_CREATOR);
         const businessSystemOwner = businessSystemOwnerId
@@ -174,6 +182,7 @@ export async function POST(request: NextRequest) {
           auth.user.id,
           tx,
         );
+        if (vendor) await logChangeEvent(created.id, "VENDOR_LINK_CHANGED", describeLinkChange(null, vendor.name), auth.user.id, tx);
         // A Business System Owner picked in the interview is its own event (old none, new the pick), in the same transaction.
         if (staged) await logChangeEvent(created.id, "EVALUATION_STAGE_CHANGED", "Staged evaluation started: first round", auth.user.id, tx);
         if (businessSystemOwner) {

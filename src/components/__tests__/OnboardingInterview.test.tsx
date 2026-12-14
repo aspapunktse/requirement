@@ -85,6 +85,7 @@ function mockFetch(overrides: { onPost?: () => Response; catalogResponse?: () =>
         ),
       );
     }
+    if (url.startsWith("/api/vendors") && (init?.method ?? "GET") === "GET") return Promise.resolve(new Response(JSON.stringify({ vendors: [{ id: "v-acme", name: "Acme Cloud", websiteUrl: null, trustUrl: null, retired: false, systemCount: 0 }] }), { status: 200 }));
     throw new Error(`Unexpected fetch: ${method} ${url}`);
   });
 }
@@ -321,7 +322,7 @@ describe("OnboardingInterview", () => {
     await user.click(screen.getByRole("button", { name: "Review" }));
 
     await user.click(screen.getByRole("button", { name: "About the system" }));
-    await fill(user, screen.getByLabelText("Vendor (optional)"), "Acme");
+    await user.selectOptions(screen.getByLabelText("Vendor (optional)"), "Acme Cloud");
     await fill(user, screen.getByLabelText("Description (optional)"), "Pays people");
     await user.click(screen.getByRole("button", { name: "Review" }));
     await user.click(screen.getByRole("button", { name: "Create System" }));
@@ -329,7 +330,7 @@ describe("OnboardingInterview", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/systems/sys1"));
     expect(postedBody()).toEqual({
       name: "Payroll",
-      vendor: "Acme",
+      vendorId: "v-acme",
       description: "Pays people",
       sensitivityLevel: 4,
       deploymentFacetIds: ["f-prem"],
@@ -501,9 +502,7 @@ describe("OnboardingInterview", () => {
         "System name",
         "Description (optional)",
         "Vendor (optional)",
-        "Vendor website (optional)",
         "Product and plan (optional)",
-        "Vendor trust or security page (optional)",
         "Data location (optional)",
         "Data processing agreement (optional)",
         "Contract reference (optional)",
@@ -515,16 +514,16 @@ describe("OnboardingInterview", () => {
       expect(screen.queryByLabelText(/Service URL/)).not.toBeInTheDocument();
     });
 
-    it("asks for vendor name and service URL once a flagged Facet is picked, and holds Create until they are given", async () => {
+    it("asks for a Vendor and service URL once a flagged Facet is picked, and holds Create until they are given", async () => {
       const user = await setup();
       await nameIt(user, "Payroll");
       await user.click(screen.getByRole("checkbox", { name: "Bought as a service" }));
-      expect(screen.getByText(/needs its vendor name and service URL/)).toBeInTheDocument();
+      expect(screen.getByText(/needs a Vendor and a service URL/)).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Review" }));
       expect(screen.getByRole("button", { name: "Create System" })).toBeDisabled();
 
       await user.click(screen.getByRole("button", { name: "About the system" }));
-      await fill(user, screen.getByLabelText("Vendor (required)"), "Acme");
+      await user.selectOptions(await screen.findByLabelText("Vendor (required)"), "Acme Cloud");
       await fill(user, screen.getByLabelText("Service URL (required)"), "https://app.acme.example");
       await user.click(screen.getByRole("button", { name: "Review" }));
       expect(screen.getByRole("button", { name: "Create System" })).toBeEnabled();
@@ -539,11 +538,12 @@ describe("OnboardingInterview", () => {
 
     it("blocks Create on an address that is not http or https", async () => {
       const user = await setup();
-      await user.click(screen.getByRole("checkbox", { name: "On-premises" }));
+      await user.click(screen.getByRole("checkbox", { name: "Bought as a service" }));
       await nameIt(user, "Payroll");
       await user.click(screen.getByRole("button", { name: "About the system" }));
-      await fill(user, screen.getByLabelText("Vendor website (optional)"), "javascript:alert(1)");
-      expect(screen.getByRole("status")).toHaveTextContent("Vendor website must be a web address");
+      await user.selectOptions(await screen.findByLabelText("Vendor (required)"), "Acme Cloud");
+      await fill(user, screen.getByLabelText("Service URL (required)"), "javascript:alert(1)");
+      expect(screen.getByRole("status")).toHaveTextContent("Service URL must be a web address");
       await user.click(screen.getByRole("button", { name: "Review" }));
       expect(screen.getByRole("button", { name: "Create System" })).toBeDisabled();
     }, LONG_WALKTHROUGH);
@@ -553,7 +553,7 @@ describe("OnboardingInterview", () => {
       await user.click(screen.getByRole("checkbox", { name: "Bought as a service" }));
       await user.click(screen.getByRole("button", { name: "About the system" }));
       await fill(user, screen.getByLabelText("System name"), "Payroll");
-      await fill(user, screen.getByLabelText("Vendor (required)"), "Acme");
+      await user.selectOptions(await screen.findByLabelText("Vendor (required)"), "Acme Cloud");
       await fill(user, screen.getByLabelText("Service URL (required)"), "https://app.acme.example");
       await fill(user, screen.getByLabelText("Product and plan (optional)"), "Premium");
       await user.selectOptions(screen.getByLabelText("Data location (optional)"), "EU_EEA");
@@ -567,7 +567,7 @@ describe("OnboardingInterview", () => {
       await waitFor(() => expect(push).toHaveBeenCalledWith("/systems/sys1"));
       expect(postedBody()).toMatchObject({
         name: "Payroll",
-        vendor: "Acme",
+        vendorId: "v-acme",
         serviceUrl: "https://app.acme.example",
         productPlan: "Premium",
         dataLocation: "EU_EEA",
