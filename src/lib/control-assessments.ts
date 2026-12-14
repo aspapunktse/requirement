@@ -86,6 +86,8 @@ export function diffApplicabilityOps(
         ...UNTOUCHED_ASSESSMENT_WHERE,
         // Evidence records (#455) are somebody's work even on a row with no status yet: deleting the row would cascade them away.
         evidenceItems: { none: {} },
+        // The same for an Evidence renewal setup (#576): its history would cascade away with the row.
+        renewalSetup: null,
       },
     }),
     // Lazy like `deleteOp`: it runs when awaited. The rows really created also get their creation record (#456), on the same `db`.

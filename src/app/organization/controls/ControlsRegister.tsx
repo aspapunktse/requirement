@@ -10,9 +10,11 @@ import { ORGANIZATION_BULK_MAX_CONTROLS, bulkLimitMessage } from "@/lib/organiza
 import { downloadCsv } from "@/lib/download-csv";
 import "@/app/home/home.css";
 import "@/app/systems/systems.css";
+import "@/app/systems/[id]/system-cockpit.css";
 import "./controls.css";
 import { BulkStatusDialog, type SavedControl } from "./BulkStatusDialog";
 import { ImplementationEditor } from "./ImplementationEditor";
+import { EvidencePanel } from "./EvidencePanel";
 import { OwnerCell, StatusBar, StatusChip, StatusCountList, STATUS_COLOR, describeStatuses } from "./controls-parts";
 import {
   ALL_TAB,
@@ -268,6 +270,14 @@ export function ControlsRegister({ view, initialMine = false }: { view: OrgView;
                     autoFocus={focusEditorId === row.id}
                     onSave={(input, andNext) => saveRow(row, input, andNext)}
                     onCancel={() => setOpenId(null)}
+                  />
+                  <EvidencePanel
+                    controlId={row.id}
+                    code={row.code}
+                    validityMonths={row.evidenceValidityMonths}
+                    items={row.evidence}
+                    canEdit={row.canEdit}
+                    onChange={(evidence) => setRows((current) => current.map((candidate) => (candidate.id === row.id ? { ...candidate, evidence } : candidate)))}
                   />
                 </div>
                 <div className="oc-facts">

@@ -85,6 +85,7 @@
 .oc tr.oc-exp > td { background: var(--rg-accent-soft); padding: 4px 16px 18px 50px; border-bottom: 1px solid var(--rg-line); }
 .oc-expin { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr); gap: 18px; background: var(--rg-surface); border: 1px solid var(--hc-line-soft); border-radius: 14px; padding: 16px; }
 @media (max-width: 900px) { .oc-expin { grid-template-columns: 1fr; } }
+.oc-expin > div:first-child { display: grid; gap: 14px; align-content: start; min-width: 0; }
 .oc-facts { display: grid; gap: 12px; font-size: 0.84rem; align-content: start; }
 .oc-facts h3 { font-size: 0.72rem; font-weight: 750; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rg-muted); margin-bottom: 4px; }
 .oc-facts p { color: var(--rg-muted); overflow-wrap: anywhere; }

@@ -33,15 +33,22 @@ export function EvidenceSection({
   items,
   canEdit,
   onChange,
+  endpoint,
+  linksOnly = false,
 }: {
-  systemId: string;
-  controlId: string;
+  /** A System's Evidence: its id and the Control's. Not needed when `endpoint` names the records' route. */
+  systemId?: string;
+  controlId?: string;
   controlCode: string;
   /** The Control's validity period in months, for the hint; null = Evidence doesn't expire. */
   validityMonths: number | null;
   items: EvidenceItemView[];
   canEdit: boolean;
   onChange: (items: EvidenceItemView[], assessmentId: string | null) => void;
+  /** The route that adds (`POST`) and removes (`DELETE .../[id]`) the records; default: the System's Assessment's. An Organization Control's Evidence (#576) uses its own. */
+  endpoint?: string;
+  /** Links only, no System document to pick (an Organization Control's Evidence, #576). */
+  linksOnly?: boolean;
 }) {
   const [kind, setKind] = useState<"LINK" | "DOCUMENT">("LINK");
   const [url, setUrl] = useState("");
@@ -53,7 +60,7 @@ export function EvidenceSection({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const base = `/api/systems/${systemId}/assessments/${controlId}/evidence`;
+  const base = endpoint ?? `/api/systems/${systemId}/assessments/${controlId}/evidence`;
 
   async function pickDocument() {
     setKind("DOCUMENT");
@@ -177,9 +184,11 @@ export function EvidenceSection({
             <button type="button" className="hc-btn" aria-pressed={kind === "LINK"} onClick={() => setKind("LINK")}>
               Link
             </button>
-            <button type="button" className="hc-btn" aria-pressed={kind === "DOCUMENT"} onClick={() => void pickDocument()}>
-              Document
-            </button>
+            {!linksOnly && (
+              <button type="button" className="hc-btn" aria-pressed={kind === "DOCUMENT"} onClick={() => void pickDocument()}>
+                Document
+              </button>
+            )}
           </div>
           {kind === "LINK" ? (
             <label className="sc-field">

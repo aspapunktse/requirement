@@ -184,6 +184,8 @@ model User {
   oscalReleasesCreated               OscalRelease[]                      @relation("OscalReleaseCreatedBy")
   statusChanges                      StatusChange[]                      @relation("StatusChangeActor")
   evidenceItemsCreated               EvidenceItem[]                      @relation("EvidenceItemCreatedBy")
+  organizationEvidenceCreated        OrganizationEvidenceItem[]          @relation("OrganizationEvidenceItemCreatedBy")
+  evidenceRenewalsReviewed           EvidenceRenewalSetup[]              @relation("EvidenceRenewalReviewer")
   riskAnalysesRecorded               RiskAnalysis[]                      @relation("RiskAnalysisRecordedBy")
   riskAnalysesCompleted              RiskAnalysis[]                      @relation("RiskAnalysisCompletedBy")
   riskAnalysesAttended               RiskAnalysis[]                      @relation("RiskAnalysisParticipants")
@@ -1100,18 +1102,21 @@ model ControlRevision {
 // Change Event, so `updatedById`/`updatedAt` are the whole record. Deleting
 // the User who last edited it leaves the row and drops the attribution.
 model OrganizationControlImplementation {
-  id          String                  @id @default(cuid())
-  controlId   String                  @unique
-  control     Control                 @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  id            String                     @id @default(cuid())
+  controlId     String                     @unique
+  control       Control                    @relation(fields: [controlId], references: [id], onDelete: Cascade)
   // Same status set as a Control Assessment. Starts Not Started.
-  status      ControlAssessmentStatus @default(NOT_STARTED)
+  status        ControlAssessmentStatus    @default(NOT_STARTED)
   // How the Organization implements the Control. Required (non-empty) once
   // the status is Waived or Not Applicable (`implementationDescriptionRefusal`).
-  description String?
-  updatedById String?
-  updatedBy   User?                   @relation("OrganizationImplementationUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  createdAt   DateTime                @default(now())
-  updatedAt   DateTime                @updatedAt
+  description   String?
+  updatedById   String?
+  updatedBy     User?                      @relation("OrganizationImplementationUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+  // Evidence recorded for this implementation (#576) and its Evidence renewal setup, if a Compliance Manager made one.
+  evidenceItems OrganizationEvidenceItem[]
+  renewalSetup  EvidenceRenewalSetup?
 
   @@index([updatedById])
 }
@@ -1196,6 +1201,8 @@ model ControlAssessment {
   queries              AssessmentQuery[]
   // The Evidence records attached to this Assessment (#455). Cascade: they go with it. `evidence` above stays as the free-text Evidence note.
   evidenceItems        EvidenceItem[]
+  // The Evidence renewal setup of this Assessment (#576), if a Compliance Manager made one. Cascade: removing the Assessment removes it.
+  renewalSetup         EvidenceRenewalSetup?
 
   @@unique([systemId, controlId])
 }
@@ -1227,6 +1234,82 @@ model EvidenceItem {
 
   @@index([controlAssessmentId])
   @@index([systemDocumentId])
+}
+
+// One piece of Evidence for the Organization's implementation of a Control (#576, mirroring EvidenceItem of #455): a link with
+// its title, collected date and optional expiry. Links only: documents (SystemDocument) belong to one System. `expiresAt` is the
+// person's own override, else the Control's `evidenceValidityMonths` after `collectedAt` decides (`src/lib/evidence.ts`).
+model OrganizationEvidenceItem {
+  id                                  String                            @id @default(cuid())
+  organizationControlImplementationId String
+  implementation                      OrganizationControlImplementation @relation(fields: [organizationControlImplementationId], references: [id], onDelete: Cascade)
+  url                                 String
+  title                               String?
+  description                         String?
+  collectedAt                         DateTime                          @default(now())
+  expiresAt                           DateTime?
+  createdAt                           DateTime                          @default(now())
+  createdById                         String?
+  createdBy                           User?                             @relation("OrganizationEvidenceItemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([organizationControlImplementationId])
+}
+
+enum EvidenceRenewalMode {
+  EXPIRY
+  CADENCE
+}
+
+enum EvidenceRenewalHistoryKind {
+  ENABLED
+  UPDATED
+  REASSIGNED
+  DISABLED
+  RE_ENABLED
+}
+
+// The Evidence renewal setup of one target (#576, slice 1 of #548): a System's Control Assessment OR an Organization Control
+// Implementation, exactly one of the two foreign keys (CHECK "EvidenceRenewalSetup_one_target", written by hand in the migration
+// and not declared here; `prisma migrate diff` ignores it), and at most one setup per target (the two unique keys). Names the
+// reviewer (a Compliance Manager) and how the due date is found: EXPIRY (the Evidence's own expiry drives it; `firstDueDate`
+// applies until an accepted set exists) or CADENCE (every `cadenceMonths` months from `firstDueDate`; CHECK
+// "EvidenceRenewalSetup_cadence" ties the months to the mode). The owner is never stored: it is the System's current owner, or
+// the Control's current Control Owner. "Unavailable" is derived too: the reviewer is deactivated, no longer a Compliance
+// Manager, or is the owner. Disabling keeps the row (`enabled` false) so its history and settings survive. Nothing reads it for
+// status, scoring, gates, Review Steps or findings. No schedule or submission yet (#577, #578).
+model EvidenceRenewalSetup {
+  id                                  String                             @id @default(cuid())
+  controlAssessmentId                 String?                            @unique
+  controlAssessment                   ControlAssessment?                 @relation(fields: [controlAssessmentId], references: [id], onDelete: Cascade)
+  organizationControlImplementationId String?                            @unique
+  implementation                      OrganizationControlImplementation? @relation(fields: [organizationControlImplementationId], references: [id], onDelete: Cascade)
+  enabled                             Boolean                            @default(true)
+  reviewerId                          String
+  reviewer                            User                               @relation("EvidenceRenewalReviewer", fields: [reviewerId], references: [id])
+  mode                                EvidenceRenewalMode
+  cadenceMonths                       Int?
+  firstDueDate                        DateTime                           @db.Date
+  allowAttestationOnly                Boolean                            @default(false)
+  createdAt                           DateTime                           @default(now())
+  updatedAt                           DateTime                           @updatedAt
+  history                             EvidenceRenewalHistory[]
+
+  @@index([reviewerId])
+}
+
+// The history of a renewal setup (#576): who enabled, changed, reassigned or disabled it, and why. Append-only, like
+// VendorReviewHistory, and never a Change Event: renewal setup touches no System record. `actorId` is a soft reference.
+model EvidenceRenewalHistory {
+  id        String                     @id @default(cuid())
+  setupId   String
+  setup     EvidenceRenewalSetup       @relation(fields: [setupId], references: [id], onDelete: Cascade)
+  kind      EvidenceRenewalHistoryKind
+  detail    String
+  reason    String?
+  actorId   String
+  createdAt DateTime                   @default(now())
+
+  @@index([setupId, createdAt])
 }
 
 // A lightweight, non-blocking question/reply thread scoped to one specific

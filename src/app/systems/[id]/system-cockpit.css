@@ -389,3 +389,9 @@ fieldset.sc-field { border: 0; padding: 0; margin: 0; min-width: 0; }
 .sc-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; font-size: 0.9rem; }
 .sc-dl dt { color: var(--rg-muted); }
 .sc-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* The Renewal card (#576): the setup as a short list of label and value rows. */
+.sc-rn { display: grid; gap: 4px; margin: 0; }
+.sc-rn > div { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.sc-rn dt { font-weight: 650; min-width: 9.5rem; }
+.sc-rn dd { margin: 0; }

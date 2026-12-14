@@ -15,6 +15,8 @@ import {
 } from "@/lib/organization-implementation-rules";
 import type { OrgControlRow, OrgHistoryEntry, OrgView } from "./controls-types";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
+import { toOrganizationEvidenceView } from "@/lib/organization-evidence";
+import type { EvidenceItemView } from "@/lib/evidence";
 import { EFFECTIVE_SCOPE_SELECT, withEffectiveScope } from "@/lib/effective-framework-scope";
 
 const collator = new Intl.Collator("en", { numeric: true });
@@ -52,12 +54,13 @@ export async function loadOrganizationControlsView(user: { id: string; name: str
           applicability: true,
           ownerId: true,
           owner: { select: { name: true } },
+          evidenceValidityMonths: true,
           minSensitivityLevel: true,
           minIntegrityImpactLevel: true,
           minAvailabilityImpactLevel: true,
           deploymentFacets: { select: { id: true } },
           originFramework: { select: { id: true, name: true, version: true, status: true, isBase: true } },
-          organizationImplementation: { select: { status: true, description: true, updatedAt: true, updatedBy: { select: { name: true } } } },
+          organizationImplementation: { select: { id: true, status: true, description: true, updatedAt: true, updatedBy: { select: { name: true } } } },
           mappings: {
             select: {
               requirement: { select: { framework: { select: { id: true, name: true, version: true, status: true, isBase: true } } } },
@@ -75,6 +78,16 @@ export async function loadOrganizationControlsView(user: { id: string; name: str
           ...EFFECTIVE_SCOPE_SELECT,
         },
       })).map(withEffectiveScope);
+      // Every Organization Evidence link in one read, grouped by implementation (#576).
+      const evidenceItems = await tx.organizationEvidenceItem.findMany({
+        orderBy: [{ collectedAt: "asc" }, { id: "asc" }],
+        select: { id: true, organizationControlImplementationId: true, url: true, title: true, collectedAt: true, expiresAt: true },
+      });
+      const evidenceByImplementation = new Map<string, typeof evidenceItems>();
+      for (const item of evidenceItems) {
+        evidenceByImplementation.set(item.organizationControlImplementationId, [...(evidenceByImplementation.get(item.organizationControlImplementationId) ?? []), item]);
+      }
+      const now = new Date();
       const events = await tx.changeEvent.findMany({
         where: { action: "ORGANIZATION_IMPLEMENTATION_CHANGED", systemId: null, detail: { contains: ORGANIZATION_IMPLEMENTATION_CHANGE_MARKER } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -128,6 +141,10 @@ export async function loadOrganizationControlsView(user: { id: string; name: str
             ? { key: origin.id, label: origin.status === "PUBLISHED" || showDrafts ? frameworkLabel(origin) : "Draft Framework" }
             : null,
           history: historyByCode.get(control.code) ?? [],
+          evidenceValidityMonths: control.evidenceValidityMonths,
+          evidence: (implementation ? (evidenceByImplementation.get(implementation.id) ?? []) : []).map(
+            (item): EvidenceItemView => toOrganizationEvidenceView(item, control.evidenceValidityMonths, now),
+          ),
         };
       });
 
