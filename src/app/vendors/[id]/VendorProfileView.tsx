@@ -193,10 +193,10 @@ export function VendorProfileView({ profile, canCurate }: { profile: VendorProfi
           )}
           {canCurate && (
             <div className="vd-form">
-              <label>
-                {vendor.retired ? "Reason for reactivating" : "Reason for retiring"}
-                <textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy} />
-              </label>
+              <label htmlFor="vd-status-reason">{vendor.retired ? "Reason for reactivating" : "Reason for retiring"}</label>
+              <div>
+                <textarea id="vd-status-reason" rows={2} value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy} />
+              </div>
               <div className="vd-btns">
                 <button type="button" className="hc-btn" disabled={busy || reason.trim() === ""} onClick={() => send(`/api/vendors/${vendor.id}/status`, "POST", { status: retire, reason: reason.trim() }, "Failed to change the Vendor's status", () => setReason(""))}>
                   {vendor.retired ? "Reactivate" : "Retire"}
@@ -218,9 +218,9 @@ export function VendorProfileView({ profile, canCurate }: { profile: VendorProfi
           )}
           {canCurate && merging && (
             <div className="vd-form" aria-label="Mark as duplicate">
-              <label>
-                Keep this Vendor instead
-                <select value={targetId} onChange={(event) => setTargetId(event.target.value)} disabled={busy || choices === null}>
+              <div>
+                <label htmlFor="vd-dup-target">Vendor to keep</label>
+                <select id="vd-dup-target" value={targetId} onChange={(event) => setTargetId(event.target.value)} disabled={busy || choices === null}>
                   <option value="">{choices === null ? "Loading…" : "Pick an active Vendor"}</option>
                   {(choices ?? []).map((choice) => (
                     <option key={choice.id} value={choice.id}>
@@ -228,17 +228,19 @@ export function VendorProfileView({ profile, canCurate }: { profile: VendorProfi
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                Reason for retiring this duplicate
-                <textarea rows={2} value={mergeReason} onChange={(event) => setMergeReason(event.target.value)} disabled={busy} />
-              </label>
-              <p>
-                Moves to the kept Vendor ({moving.length} you can see): {moving.length === 0 ? "none" : moving.map((system) => system.name).join(", ")}. Systems you can&apos;t see are moved too when their evaluation is open.
-              </p>
-              <p>
-                Stays on this Vendor ({staying.length} you can see): {staying.length === 0 ? "none" : staying.map((system) => `${system.name} (${DUPLICATE_STAY_NOTE})`).join(", ")}. This Vendor is then retired.
-              </p>
+              </div>
+              <div>
+                <label htmlFor="vd-dup-reason">Reason for retiring this duplicate</label>
+                <textarea id="vd-dup-reason" rows={2} value={mergeReason} onChange={(event) => setMergeReason(event.target.value)} disabled={busy} />
+              </div>
+              <ul>
+                <li>
+                  Moves to the kept Vendor ({moving.length} you can see): {moving.length === 0 ? "none" : moving.map((system) => system.name).join(", ")}. Systems you can&apos;t see are moved too when their evaluation is open.
+                </li>
+                <li>
+                  Stays on this Vendor ({staying.length} you can see): {staying.length === 0 ? "none" : staying.map((system) => `${system.name} (${DUPLICATE_STAY_NOTE})`).join(", ")}. This Vendor is then retired.
+                </li>
+              </ul>
               <div className="vd-btns">
                 <button type="button" className="hc-btn primary" disabled={busy || targetId === "" || mergeReason.trim() === ""} onClick={confirmMerge}>
                   Move Systems and retire

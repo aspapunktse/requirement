@@ -145,10 +145,12 @@ describe("VendorProfileView", () => {
     ];
     render(<VendorProfileView profile={profile({ systems, systemCount: 2 })} canCurate />);
     await user.click(screen.getByRole("button", { name: "Mark as duplicate of…" }));
-    const picker = await screen.findByLabelText("Keep this Vendor instead");
+    const picker = await screen.findByLabelText("Vendor to keep");
     await waitFor(() => expect(within(picker).getAllByRole("option")).toHaveLength(2)); // placeholder + Beta only, not itself
     expect(screen.getByText(/Moves to the kept Vendor \(1 you can see\): Payroll/)).toBeInTheDocument();
     expect(screen.getByText(/Stays on this Vendor \(1 you can see\): Archive/)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Reason for retiring this duplicate" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Vendor to keep" })).toBe(picker);
     const confirm = screen.getByRole("button", { name: "Move Systems and retire" });
     expect(confirm).toBeDisabled();
     await user.selectOptions(picker, "v2");
