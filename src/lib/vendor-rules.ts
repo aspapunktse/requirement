@@ -148,3 +148,22 @@ export function movesWithDuplicate(system: { evaluationClosedAt: Date | null }):
 }
 
 export const DUPLICATE_STAY_NOTE = "Evaluation closed: keeps its link to the duplicate Vendor";
+
+/** The most Systems one legacy-link request may carry. */
+export const LEGACY_LINK_MAX = 500;
+
+/**
+ * `POST /api/legacy-vendors/link` (#562): link unresolved legacy Systems to an existing Vendor (`vendorId`) or to a new one made
+ * from legacy values (`create`, the body of `POST /api/vendors`). Exactly one of the two.
+ */
+export const legacyLinkSchema = z
+  .object({
+    systemIds: z
+      .array(z.string({ message: "System ids must be text" }).min(1, "System ids must not be empty"), { message: "Choose the Systems to link" })
+      .min(1, "Choose at least one System")
+      .max(LEGACY_LINK_MAX, `Link at most ${LEGACY_LINK_MAX} Systems at a time`),
+    vendorId: z.string({ message: "Vendor must be text" }).min(1, "Choose a Vendor").optional(),
+    create: vendorCreateSchema.optional(),
+  })
+  .strict()
+  .refine((data) => (data.vendorId === undefined) !== (data.create === undefined), { message: "Choose an existing Vendor or create a new one, not both" });

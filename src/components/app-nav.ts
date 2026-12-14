@@ -44,7 +44,7 @@ const everyone = () => true;
 export const NAV_ITEMS: NavItem[] = [
   { key: "home", label: "Home", icon: "home", href: "/home", prefixes: ["/home"], allows: everyone },
   // Comparisons (#373) and the Vendor register (#561) sit under Systems, not as items of their own: their pages mark Systems as current.
-  { key: "systems", label: "Systems", icon: "system", href: "/systems", prefixes: ["/systems", "/comparisons", "/vendors"], allows: everyone },
+  { key: "systems", label: "Systems", icon: "system", href: "/systems", prefixes: ["/systems", "/comparisons", "/vendors", "/admin/legacy-vendors"], allows: everyone },
   // Everyone reads the catalogue, so it sits beside Systems for every role (#302, #303).
   { key: "information-types", label: "Information Types", icon: "infotype", href: "/information-types", prefixes: ["/information-types"], allows: everyone },
   // The Document Requirement catalogue (#323) sits beside the Information Types one: everyone reads it.
@@ -74,6 +74,8 @@ export const ADMIN_PAGES: { label: string; href: string }[] = [
   { label: "Business Units", href: "/admin/business-units" },
   { label: "Users", href: "/admin/users" },
   { label: "Business Risk Owners", href: "/admin/business-risk-owners" },
+  // Also open to a Compliance Manager (who has no Admin menu): it is linked from the Vendors page and listed in the palette for them (#562).
+  { label: "Legacy vendors", href: "/admin/legacy-vendors" },
   { label: "Settings", href: "/admin/settings" },
 ];
 
@@ -98,9 +100,11 @@ export function currentNavKey(pathname: string, role: UserRole | null | undefine
 export const GO_TO_GROUP = "Go to";
 
 /** Pages that sit under a main item (named by `parent`): listed in the palette, but with no item of their own in the header. */
-const SUB_PAGES: { parent: NavKey; label: string; href: string; icon: HomeIconKey }[] = [
+const SUB_PAGES: { parent: NavKey; label: string; href: string; icon: HomeIconKey; allows?: (role: UserRole) => boolean }[] = [
   { parent: "systems", label: "Comparisons", href: "/comparisons", icon: "layers" },
   { parent: "systems", label: "Vendors", href: "/vendors", icon: "stack" },
+  // An Admin gets it from the Admin menu; a Compliance Manager, who has no Admin item, from here (#562).
+  { parent: "systems", label: "Legacy vendors", href: "/admin/legacy-vendors", icon: "stack", allows: (role) => role === "COMPLIANCE_MANAGER" },
 ];
 
 export type NavPaletteItem = { group: string; icon: HomeIconKey; label: string; meta: string; href: string };
@@ -115,7 +119,7 @@ export function goToPaletteItems(role: UserRole | null | undefined, pathname = "
       if (item.key !== currentKey) items.push({ group: GO_TO_GROUP, icon: item.icon, label: item.title ?? item.label, meta: item.title ? item.label : "", href: item.href });
       // A sub-page follows its parent, except on its own pages.
       for (const page of SUB_PAGES) {
-        if (page.parent === item.key && !on(page.href)) items.push({ group: GO_TO_GROUP, icon: page.icon, label: page.label, meta: item.label, href: page.href });
+        if (page.parent === item.key && (!page.allows || (role && page.allows(role))) && !on(page.href)) items.push({ group: GO_TO_GROUP, icon: page.icon, label: page.label, meta: item.label, href: page.href });
       }
     }
     else if (item.key === "admin") {
