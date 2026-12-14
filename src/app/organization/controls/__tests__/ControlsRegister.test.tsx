@@ -590,3 +590,30 @@ describe("ControlsRegister: CSV and palette (#284)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("ControlsRegister: links from the Evidence renewal tasks (#576)", () => {
+  const JSON_VIEW = { canManage: false, readOnlyReason: null, setup: null, owner: null, problems: [], history: [], reviewers: [] };
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(JSON_VIEW), { status: 200, headers: { "Content-Type": "application/json" } })));
+  });
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("opens the row and its Evidence and renewal panel named by #control-<id>/renewal on load", async () => {
+    window.history.replaceState(null, "", "/organization/controls#control-id-A.5.2/renewal");
+    renderRegister();
+    expect(await screen.findByText("Evidence renewal is not set up on this target.")).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Edit A.5.2" })).toBeInTheDocument();
+  });
+
+  it("opens only the row for #control-<id>, and follows a later hash change", async () => {
+    window.history.replaceState(null, "", "/organization/controls#control-id-A.5.2");
+    renderRegister();
+    expect(await screen.findByRole("form", { name: "Edit A.5.2" })).toBeInTheDocument();
+    expect(screen.queryByText("Evidence renewal is not set up on this target.")).not.toBeInTheDocument();
+    window.history.replaceState(null, "", "/organization/controls#control-id-A.5.1/renewal");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByText("Evidence renewal is not set up on this target.")).toBeInTheDocument();
+  });
+});

@@ -654,7 +654,8 @@ export function ControlDrawer({
             onChange={onEvidenceChanged}
           />
 
-          {!stale && <EvidenceRenewalCard endpoint={`/api/systems/${systemId}/assessments/${control.id}/renewal`} controlCode={control.code} />}
+          {/* Also on a stale Assessment: its setup is kept, and a Compliance Manager must still be able to reassign or disable it (#579 adds pausing). */}
+          <EvidenceRenewalCard endpoint={`/api/systems/${systemId}/assessments/${control.id}/renewal`} controlCode={control.code} />
 
           {!stale && canEdit && (
             <SelfAssessmentQuestion

@@ -444,6 +444,15 @@ describe("Control drawer: removing a stale Assessment (#109)", () => {
     expect(drawer.queryByRole("button", { name: "Reset to inherited" })).not.toBeInTheDocument();
   });
 
+  it("still shows the Renewal card on a stale Assessment, so a Compliance Manager can reassign or disable its setup (#576)", async () => {
+    const view = { canManage: true, readOnlyReason: null, setup: { enabled: true, reviewer: { id: "r1", name: "Rita Reviewer" }, mode: "EXPIRY", cadenceMonths: null, firstDueDate: "2027-03-01", allowAttestationOnly: false }, owner: null, problems: [], history: [], reviewers: [{ id: "r2", name: "Rolf" }] };
+    const { calls } = stubApi([], { stale: [staleOf()], handle: (call) => (call.url === "/api/systems/s1/assessments/stale-c1/renewal" ? json(view) : undefined) });
+    const { drawer } = await renderDrawer("STALE-1", { userRole: "COMPLIANCE_MANAGER", currentUserId: "cm" });
+    expect(await drawer.findByRole("button", { name: "Reassign reviewer" })).toBeInTheDocument();
+    expect(drawer.getByRole("button", { name: "Disable renewal" })).toBeInTheDocument();
+    expect(calls.some((call) => call.url.endsWith("/renewal"))).toBe(true);
+  });
+
   it.each([
     ["the System's owner", "SYSTEM_OWNER", "owner", "owner"],
     ["an owning Risk Owner", "RISK_OWNER", "ro", "ro"],

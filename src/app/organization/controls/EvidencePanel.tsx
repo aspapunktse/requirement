@@ -16,6 +16,7 @@ export function EvidencePanel({
   items,
   canEdit,
   onChange,
+  defaultOpen = false,
 }: {
   controlId: string;
   code: string;
@@ -23,8 +24,10 @@ export function EvidencePanel({
   items: EvidenceItemView[];
   canEdit: boolean;
   onChange: (items: EvidenceItemView[]) => void;
+  /** Open on mount: a link to `#control-<id>/renewal` (a My tasks item) lands here. */
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <div>
       <button type="button" className="hc-btn" aria-expanded={open} aria-controls={`oc-evidence-${controlId}`} onClick={() => setOpen((value) => !value)}>

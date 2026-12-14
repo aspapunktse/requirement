@@ -97,7 +97,7 @@ export async function getEvidenceRenewalTasks(user: { id: string; role: UserRole
     for (const setup of organizationSetups) {
       const control = setup.implementation?.control;
       if (!control) continue;
-      add(`organization:${control.id}`, { title: `${control.code} · Organization`, href: `/organization/controls#control-${control.id}` }, setup, control.owner);
+      add(`organization:${control.id}`, { title: `${control.code} · Organization`, href: `/organization/controls#control-${control.id}/renewal` }, setup, control.owner);
     }
     return rows;
   }, READ_SNAPSHOT);

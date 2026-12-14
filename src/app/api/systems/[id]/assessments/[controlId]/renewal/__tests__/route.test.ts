@@ -296,7 +296,7 @@ describe("Evidence renewal tasks", () => {
     await reset();
     await call("organization", "PUT", users.cm, setup(users.cm2), { orgId: ownerlessOrgControlId });
     for (const who of [users.cm, users.cm2, users.cm3]) {
-      expect(await mine(who)).toMatchObject([{ status: "Evidence renewal needs an owner", href: `/organization/controls#control-${ownerlessOrgControlId}` }]);
+      expect(await mine(who)).toMatchObject([{ status: "Evidence renewal needs an owner", href: `/organization/controls#control-${ownerlessOrgControlId}/renewal` }]);
     }
     for (const who of [users.admin, users.owner, users.riskOwner]) expect(await mine(who)).toEqual([]);
   });

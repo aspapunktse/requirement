@@ -64,6 +64,8 @@ export function ControlsRegister({ view, initialMine = false }: { view: OrgView;
   const [applies, setApplies] = useState<AppliesFilter>("all");
   const [groupBy, setGroupBy] = useState<GroupBy>("status");
   const [openId, setOpenId] = useState<string | null>(null);
+  // The row whose Evidence and renewal panel a link asked to open.
+  const [panelId, setPanelId] = useState<string | null>(null);
   const [focusEditorId, setFocusEditorId] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -128,6 +130,26 @@ export function ControlsRegister({ view, initialMine = false }: { view: OrgView;
     setOpenId(id);
     setScrollTo((current) => ({ id, n: (current?.n ?? 0) + 1 }));
   }
+
+  // A link `#control-<id>` opens that Control's row, and `#control-<id>/renewal` also its Evidence and renewal panel (the My tasks
+  // items of Evidence renewal link there). Read on mount and whenever the hash changes; the mount read is deferred a tick so it is a callback, not a render-time update.
+  useEffect(() => {
+    const follow = () => {
+      const match = /^#control-([^/]+)(\/renewal)?$/.exec(window.location.hash);
+      if (!match) return;
+      const id = decodeURIComponent(match[1]);
+      if (!view.rows.some((row) => row.id === id)) return;
+      setPanelId(match[2] ? id : null);
+      jumpTo(id);
+    };
+    const timer = setTimeout(follow, 0);
+    window.addEventListener("hashchange", follow);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("hashchange", follow);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `jumpTo` only sets state, and the rows' ids never change
+  }, []);
 
   function chooseView(key: ViewKey) {
     setViewKey(viewKey === key ? "all" : key);
@@ -272,6 +294,8 @@ export function ControlsRegister({ view, initialMine = false }: { view: OrgView;
                     onCancel={() => setOpenId(null)}
                   />
                   <EvidencePanel
+                    key={`${row.id}:${panelId === row.id}`}
+                    defaultOpen={panelId === row.id}
                     controlId={row.id}
                     code={row.code}
                     validityMonths={row.evidenceValidityMonths}
