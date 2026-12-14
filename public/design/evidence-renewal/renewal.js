@@ -285,7 +285,7 @@
         } else {
           if (!val('reviewer')) { Kit.toast('Name a Compliance Manager reviewer first.'); return; }
           const mode = form.querySelector('[data-f="mode"]:checked').value;
-          if (mode === 'cadence' && !val('first')) { Kit.toast('A cadence needs a first due date.'); return; }
+          if (!val('first') && !(t.state !== 'none' && t.state !== 'ended' && t.due)) { Kit.toast(mode === 'cadence' ? 'A cadence needs a first due date.' : 'Set a first due date: no Evidence has been accepted yet.'); return; }
           Object.assign(t, { reviewer: val('reviewer'), mode, cadence: val('cadence') || t.cadence, attestOnly: form.querySelector('[data-f="attest"]').checked });
           if (val('first')) t.due = val('first');
           if (t.state === 'none' || t.state === 'ended') { t.state = 'open'; t.opened = TODAY; t.history.unshift({ when: TODAY, who: WHO.COMPLIANCE_MANAGER, what: 'Enabled renewal and named the reviewer.' }); }

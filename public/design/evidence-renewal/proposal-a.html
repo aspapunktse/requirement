@@ -73,8 +73,9 @@
   let tab = 'queue', filter = null, sel = 't3', setSel = 't11';
   const cm = () => Appbar.role().key === 'COMPLIANCE_MANAGER';
   const canReview = (t) => cm() && t.reviewer === R.WHO.COMPLIANCE_MANAGER;
+  const isOwner = (t) => R.WHO[Appbar.role().key] === t.owner;
   const enabled = () => R.targets.filter((t) => t.state !== 'none' && t.state !== 'ended' && t.state !== 'paused');
-  const inLane = (k) => R.targets.filter((t) => t.state === k);
+  const inLane = (k) => R.targets.filter((t) => t.state === k && t.due);
 
   function renderHead() {
     const ok = R.targets.filter((t) => t.state === 'accepted').length, all = enabled().length;
@@ -94,7 +95,7 @@
     const shown = LANES.filter(([k]) => !filter || filter === k);
     $('qSub').textContent = filter ? 'Filtered: ' + LANES.find((l) => l[0] === filter)[1] : 'Oldest due date first';
     $('lanes').innerHTML = shown.map(([k, l, c]) => {
-      const rows = inLane(k).sort((a, b) => a.due.localeCompare(b.due));
+      const rows = inLane(k).sort((a, b) => (a.due || '').localeCompare(b.due || ''));
       return `<div class="lane-h"><i style="background:${c}"></i>${l}<small>${rows.length}</small></div>` + (rows.length ? `<ul class="rl">${rows.map((t) => `<li class="pick" tabindex="0" data-pick="${t.id}" aria-current="${sel === t.id}">
         <div><div>${R.scopeTag(t)}</div><div class="t">${esc(R.name(t))}</div><div class="s">${t.scope === 'System' ? 'System owner' : 'Control Owner'} ${esc(t.owner)} · Reviewer ${esc(t.reviewer)}</div></div>
         <div class="side">${R.stateChip(t)}<span class="s">${k === 'awaiting' ? 'Original due ' : 'Due '}${R.fmt(t.due)}</span></div></li>`).join('')}</ul>` : '<p class="muted-s" style="padding:12px 18px">Nothing here.</p>');
@@ -104,6 +105,7 @@
     if (!t) { $('detail').innerHTML = '<p class="muted-s">Pick a renewal from the queue.</p>'; return; }
     let body = '';
     if (t.state === 'awaiting') body = R.reviewPanel(t, canReview(t));
+    else if (['open', 'overdue', 'returned'].includes(t.state) && isOwner(t)) body = R.submitForm(t);
     else if (t.state === 'returned') body = `<div class="fm"><div class="note warn"><b>With the owner.</b> ${esc(t.returnedBy)} returned it on ${R.fmt(t.returnedOn)}: ${esc(t.returnReason)}</div><div class="note">Original due date <b>${R.fmt(t.due)}</b> is unchanged. ${esc(t.owner)} resubmits on the same request.</div></div>`;
     else if (t.state === 'open' || t.state === 'overdue') body = `<div class="fm"><div class="note ${t.state === 'overdue' ? 'bad' : ''}"><b>${t.state === 'overdue' ? 'Overdue.' : 'Waiting for the owner.'}</b> ${esc(t.owner)} has not submitted. Due ${R.fmt(t.due)} (${R.rel(R.days(t.due))}).</div><p class="muted-s">${esc(t.basis)}</p></div>`;
     else body = R.recordPanel(t);
