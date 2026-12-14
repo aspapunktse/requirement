@@ -18,6 +18,9 @@ const HISTORY_LABEL = {
   SCOPE_REMOVED: "Scope",
   REVIEW_SUBMITTED: "Submitted",
   REVIEW_RETURNED: "Returned",
+  REVIEW_DECIDED: "Decision",
+  ESCALATION_ACKNOWLEDGED: "Escalation acknowledged",
+  FOLLOW_UP_DONE: "Follow-up done",
 } as const;
 
 const STATE_LABEL = { OPEN: "Open", OVERDUE: "Overdue" } as const;
@@ -128,6 +131,19 @@ export function VendorReviewProgramme({ vendorId, view }: { vendorId: string; vi
               <dd>{running ? formatDay(programme.nextDueDate) : `Stopped: ${programme.stoppedReason ?? ""}`}</dd>
             </div>
             <div>
+              <dt>Last decision</dt>
+              <dd>
+                {view.summary.lastDecision ? (
+                  <>
+                    {view.summary.lastDecision.label}, {formatDay(view.summary.lastDecision.date)}{" "}
+                    <Link href={`/vendors/${vendorId}/reviews/${view.summary.lastDecision.reviewId}`}>Open the review</Link>
+                  </>
+                ) : (
+                  "None yet"
+                )}
+              </dd>
+            </div>
+            <div>
               <dt>Current review</dt>
               <dd>
                 {currentReview ? (
@@ -142,6 +158,26 @@ export function VendorReviewProgramme({ vendorId, view }: { vendorId: string; vi
               </dd>
             </div>
           </dl>
+        )}
+
+        {view.summary.openFollowUps.length > 0 && (
+          <>
+            <h3>Open follow-ups</h3>
+            <ul className="vd-list" aria-label="Open follow-ups">
+              {view.summary.openFollowUps.map((item) => (
+                <li key={item.id}>
+                  <Link href={`/vendors/${vendorId}/follow-ups/${item.id}`}>{item.title}</Link>: {item.owner.name}, due {formatDay(item.dueDate)}
+                  {item.overdue ? " (overdue)" : ""}
+                  {item.risk && (
+                    <>
+                      {", Risk "}
+                      <Link href={item.risk.href}>{item.risk.title}</Link>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
 
         {running && (programme.unavailable.owner || programme.unavailable.reviewer) && (

@@ -14,9 +14,12 @@ import {
   utcToday,
   type AnswerType,
   type Choice,
+  isEscalationRecipient,
+  type Decision,
   type RevisionSnapshot,
 } from "@/lib/vendor-review-rules";
 import { lockVendor, writeHistory } from "@/lib/vendor-reviews";
+import { followUpsOfReview, openFollowUpsOfVendor, readableRiskIds, type FollowUpView } from "@/lib/vendor-review-follow-ups";
 
 /**
  * The questionnaire, answers, evidence, scope and submissions of a Vendor review (#569, slice 3 of #549).
@@ -36,7 +39,7 @@ type Actor = { id: string; role: UserRole };
 type Db = Prisma.TransactionClient;
 
 export type SubmissionResult<T = object> = ({ status: 200 } & T) | { status: 400 | 403 | 404 | 409; error: string };
-const refuse = (status: 400 | 403 | 404 | 409, error: string): { status: 400 | 403 | 404 | 409; error: string } => ({ status, error });
+export const refuse = (status: 400 | 403 | 404 | 409, error: string): { status: 400 | 403 | 404 | 409; error: string } => ({ status, error });
 
 const NOT_FOUND = "Vendor review not found";
 const CANT_SEE = "You can't see this Vendor's reviews";
@@ -52,7 +55,7 @@ async function readableSystemIds(tx: Db, user: Actor, ids: string[]): Promise<Se
 type Loaded = { id: string; vendorId: string; ownerId: string; reviewerId: string; state: "OPEN" | "COMPLETED" | "ENDED"; templateVersionId: string | null; submittedAt: Date | null };
 
 /** A review under the Vendor's lock, after the visibility check: the 404 or 403 to refuse with, or the review. */
-async function lockReview(tx: Db, actor: Actor, vendorId: string, reviewId: string): Promise<{ refusal: ReturnType<typeof refuse> } | { review: Loaded }> {
+export async function lockReview(tx: Db, actor: Actor, vendorId: string, reviewId: string): Promise<{ refusal: ReturnType<typeof refuse> } | { review: Loaded }> {
   const vendor = await lockVendor(tx, vendorId);
   if (!vendor) return { refusal: refuse(404, "Vendor not found") };
   const review = await tx.vendorReview.findFirst({
@@ -273,7 +276,22 @@ export type ReviewPageView = {
     returnComment: string | null;
     templateVersion: number | null;
   };
-  can: { answer: boolean; submit: boolean; return: boolean; changeScope: boolean };
+  can: { answer: boolean; submit: boolean; return: boolean; changeScope: boolean; decide: boolean; acknowledge: boolean };
+  /** The decision (#570) of a Completed review, with its rationale; null until then. */
+  decision: null | {
+    kind: Decision;
+    rationale: string;
+    decidedBy: string;
+    decidedAt: string;
+    escalatedTo: { id: string; name: string } | null;
+    acknowledged: null | { by: string; at: string };
+  };
+  /** The follow-up actions this review made (a Completed review's), with whether each is done now. */
+  followUps: FollowUpView[];
+  /** Open follow-ups from this Vendor's earlier reviews, read-only with their original owner and date; only while the review is open. */
+  carriedFollowUps: FollowUpView[];
+  /** What the reviewer picks from when deciding (only while they can decide): people for follow-ups and the escalation, Risks to link. */
+  decideOptions: null | { people: { id: string; name: string }[]; recipients: { id: string; name: string }[]; risks: { id: string; title: string }[] };
   questions: RevisionSnapshot["questions"];
   answers: RevisionSnapshot["answers"];
   evidence: (Omit<RevisionSnapshot["evidence"][number], "systems"> & { systems: { id: string; name: string }[] })[];
@@ -307,13 +325,16 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
   return prisma.$transaction(async (tx) => {
     const review = await tx.vendorReview.findFirst({
       where: { id: reviewId, vendorId },
-      include: { vendor: { select: { name: true } }, owner: { select: { id: true, name: true } }, reviewer: { select: { id: true, name: true } }, templateVersion: { select: { version: true } } },
+      include: { vendor: { select: { name: true } }, owner: { select: { id: true, name: true } }, reviewer: { select: { id: true, name: true } }, templateVersion: { select: { version: true } }, escalatedTo: { select: { id: true, name: true } } },
     });
     if (!review) return { status: 404, error: NOT_FOUND };
     if (!canSeeVendorReviews(user, review)) return { status: 403, error: CANT_SEE };
 
-    const content = await currentContent(tx, review);
     const revisions = await tx.vendorReviewRevision.findMany({ where: { reviewId }, orderBy: { number: "desc" } });
+    // A decided review renders from its latest revision's stored snapshot, so later edits to the Vendor's Systems, the evidence rows or the
+    // template never change it. (A review completed with no revision, only possible outside the decision, falls back to live content.)
+    const frozen = review.state === "COMPLETED" && revisions.length > 0;
+    const content = frozen ? (revisions[0].snapshot as unknown as RevisionSnapshot) : await currentContent(tx, review);
     const history = await tx.vendorReviewHistory.findMany({ where: { reviewId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 });
     const linked = review.state === "OPEN" && review.reviewerId === user.id ? await tx.system.findMany({ where: { vendorId }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }) : [];
 
@@ -327,7 +348,7 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
     ]);
     const readable = await readableSystemIds(tx, user, [...candidateIds]);
     const filtered = filterSnapshot(content, readable);
-    const closed = await tx.system.findMany({ where: { id: { in: filtered.scope.map((system) => system.id) }, evaluationClosedAt: { not: null } }, select: { id: true } });
+    const closed = frozen ? [] : await tx.system.findMany({ where: { id: { in: filtered.scope.map((system) => system.id) }, evaluationClosedAt: { not: null } }, select: { id: true } });
     const closedIds = new Set(closed.map((system) => system.id));
 
     const submitters = await tx.user.findMany({
@@ -336,6 +357,23 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
     });
     const names = new Map(submitters.map((person) => [person.id, person.name]));
     const open = review.state === "OPEN";
+    const canDecide = open && review.reviewerId === user.id && review.submittedAt !== null && user.role === "COMPLIANCE_MANAGER";
+    const decided = review.decision !== null && review.decisionRationale !== null && review.decidedAt !== null;
+    const involved = decided ? await tx.user.findMany({ where: { id: { in: [review.decidedById, review.escalationAcknowledgedById].filter((id): id is string => id !== null) } }, select: { id: true, name: true } }) : [];
+    const involvedNames = new Map(involved.map((person) => [person.id, person.name]));
+    const followUps = await followUpsOfReview(tx, user, reviewId, now);
+    const carriedFollowUps = open ? await openFollowUpsOfVendor(tx, user, vendorId, reviewId, now) : [];
+    let decideOptions: ReviewPageView["decideOptions"] = null;
+    if (canDecide) {
+      const people = await tx.user.findMany({ where: { deactivatedAt: null }, select: { id: true, name: true, role: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
+      const risks = await tx.risk.findMany({ where: { status: { not: "CLOSED" } }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }], take: 500 });
+      const readableRisks = await readableRiskIds(tx, user, risks.map((risk) => risk.id));
+      decideOptions = {
+        people: people.map(({ id, name }) => ({ id, name })),
+        recipients: people.filter((person) => person.id !== user.id && isEscalationRecipient({ role: person.role, deactivatedAt: null })).map(({ id, name }) => ({ id, name })),
+        risks: risks.filter((risk) => readableRisks.has(risk.id)),
+      };
+    }
     const today = utcToday(now);
     const inScope = new Set(content.scope.map((system) => system.id));
     return {
@@ -359,7 +397,22 @@ export async function getReviewPageView(user: Actor, vendorId: string, reviewId:
           submit: open && review.ownerId === user.id && review.reviewerId !== user.id && review.submittedAt === null,
           return: open && review.reviewerId === user.id && review.submittedAt !== null,
           changeScope: open && review.reviewerId === user.id,
+          decide: canDecide,
+          acknowledge: decided && review.decision === "ESCALATED" && review.escalatedToId === user.id && review.escalationAcknowledgedAt === null,
         },
+        decision: decided
+          ? {
+              kind: review.decision!,
+              rationale: review.decisionRationale!,
+              decidedBy: (review.decidedById && involvedNames.get(review.decidedById)) || "Unknown user",
+              decidedAt: review.decidedAt!.toISOString(),
+              escalatedTo: review.escalatedTo,
+              acknowledged: review.escalationAcknowledgedAt ? { by: (review.escalationAcknowledgedById && involvedNames.get(review.escalationAcknowledgedById)) || "Unknown user", at: review.escalationAcknowledgedAt.toISOString() } : null,
+            }
+          : null,
+        followUps,
+        carriedFollowUps,
+        decideOptions,
         questions: filtered.questions,
         answers: filtered.answers,
         evidence: filtered.evidence,

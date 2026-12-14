@@ -42,6 +42,7 @@ const view = (over: Partial<VendorReviewView> = {}): VendorReviewView => ({
   retired: false,
   programme,
   currentReview: null,
+  summary: { lastDecision: null, nextDueDate: "2027-05-31", openFollowUps: [] },
   history: [],
   people,
   ...over,
@@ -112,5 +113,34 @@ describe("VendorReviewProgramme (#568)", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(fetchMock.mock.calls[0][0]).toBe("/api/vendors/v1/review-programme/stop");
     expect(bodyOf(0)).toEqual({ reason: "Contract ended" });
+  });
+  it("shows the last decision and the open follow-ups, with a Risk link only when one is given (#570)", () => {
+    const base = { id: "f1", title: "Renew the DPA", owner: { id: "u9", name: "Dana Doer" }, dueDate: "2027-09-01", overdue: false, done: null, canMarkDone: false, fromReviewDue: "2027-05-31" };
+    render(
+      <VendorReviewProgramme
+        vendorId="v1"
+        view={view({
+          summary: {
+            lastDecision: { reviewId: "r0", date: "2026-06-01", decision: "APPROVED_WITH_FOLLOW_UP", label: "Approved with follow-up" },
+            nextDueDate: "2027-05-31",
+            openFollowUps: [
+              { ...base, risk: null },
+              { ...base, id: "f2", title: "Pen test", risk: { id: "k1", title: "Supplier outage", href: "/systems/s1#risk-k1" } },
+            ],
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/Approved with follow-up, /)).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Open follow-ups" });
+    expect(list).toHaveTextContent("Renew the DPA");
+    expect(list).toHaveTextContent("Dana Doer");
+    expect(screen.getAllByRole("link", { name: "Supplier outage" })).toHaveLength(1);
+  });
+
+  it("shows no follow-up list when none is open", () => {
+    render(<VendorReviewProgramme vendorId="v1" view={view()} />);
+    expect(screen.queryByRole("list", { name: "Open follow-ups" })).toBeNull();
+    expect(screen.getByText("None yet")).toBeInTheDocument();
   });
 });
