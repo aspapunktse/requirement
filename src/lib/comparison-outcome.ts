@@ -9,8 +9,10 @@ import { z } from "zod";
  * open Risks by severity, its classification (Deployment Facets and Framework Scope by name) and its status on every first-round
  * Control; for the whole Comparison the Control-by-Control table's grouping and the classification differences. They are stored in one
  * JSON column, `Comparison.outcomeSnapshot`, and validated with `outcomeSnapshotSchema` when read, so a malformed value fails loudly
- * instead of showing wrong figures. Reopening clears it. The Candidate's name, vendor, owner and stage are not frozen: they say who
- * the System is now, not how it scored.
+ * instead of showing wrong figures. Reopening clears it. The Candidate's name, owner and stage are not frozen: they say who the System is now, not how it
+ * scored. Its Vendor is captured (#563, #358): the Vendor the Candidate was linked to (or the legacy vendor text) when the outcome was
+ * recorded, in `vendors`, by System id, so a later rename, retirement or relink of the Vendor never changes what the closed Comparison
+ * shows. An outcome recorded before the capture has no `vendors`, and shows the live Vendor as before; nothing is backfilled.
  */
 
 const named = z.object({ id: z.string(), name: z.string() });
@@ -48,6 +50,11 @@ export const controlGroupsSchema = z.array(
 
 export type ControlGroups = z.infer<typeof controlGroupsSchema>;
 
+/** A Candidate's Vendor as captured at closure: the Vendor record's id and name, or the legacy text (no id), or neither. */
+export const capturedVendorSchema = z.object({ id: z.string().nullable(), name: z.string().nullable() });
+
+export type CapturedVendor = z.infer<typeof capturedVendorSchema>;
+
 export const outcomeSnapshotSchema = z.object({
   version: z.literal(1),
   /** The chosen Candidate when the outcome was recorded, by id and name (the System may be deleted later); null is "None chosen". */
@@ -55,6 +62,8 @@ export const outcomeSnapshotSchema = z.object({
   candidates: z.record(z.string(), candidateFiguresSchema),
   controlGroups: controlGroupsSchema,
   classificationDifferences: z.array(z.string()),
+  /** The Vendor of each Candidate, by System id, when the outcome was recorded. Absent on an outcome recorded before #563. */
+  vendors: z.record(z.string(), capturedVendorSchema).optional(),
 });
 
 export type OutcomeSnapshot = z.infer<typeof outcomeSnapshotSchema>;

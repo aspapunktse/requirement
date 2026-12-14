@@ -60,6 +60,7 @@ Recording the outcome:
 
 - closes the Comparison, which becomes read-only;
 - freezes each Candidate's score and counts as they were at that moment, shown with the date;
+- captures each Candidate's Vendor as it was at that moment, so renaming, relinking or retiring the Vendor later does not change the closed Comparison (an outcome recorded before this shows the current Vendor);
 - writes an entry in each Candidate's history, saying which Candidate was chosen, or that none was.
 
 A Candidate rejected at a gate stays in the Comparison, is shown as Rejected and can't be chosen; "None chosen" is always allowed. An outcome can't be recorded with fewer than two Candidates. The dialog warns when the pick is not the top scorer, and the closed page says so; it never blocks the pick.
