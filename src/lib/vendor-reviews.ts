@@ -4,11 +4,13 @@ import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
+import { openFollowUpsOfVendor, type FollowUpView } from "@/lib/vendor-review-follow-ups";
 import {
   addDays,
   canManageVendorReviews,
   canSeeVendorReviews,
   canSetCritical,
+  DECISION_LABEL,
   formatDate,
   hasOpened,
   isEligibleReviewer,
@@ -346,6 +348,16 @@ export type VendorReviewView = {
     unavailable: { owner: boolean; reviewer: boolean };
   };
   currentReview: null | { id: string; dueDate: string; state: "OPEN" | "OVERDUE"; openedAt: string; submitted: boolean; returned: boolean };
+  /**
+   * The summary of the review programme (#570), for the same readers as the rest of this view: the last decided review, the next
+   * due date and the open follow-ups. It has no count of Systems or evidence and no hint of a Risk the reader can't read, so
+   * nothing restricted can be inferred from it.
+   */
+  summary: {
+    lastDecision: null | { reviewId: string; date: string; decision: string; label: string };
+    nextDueDate: string | null;
+    openFollowUps: FollowUpView[];
+  };
   history: { id: string; kind: VendorReviewHistoryKind; detail: string; reason: string | null; who: string; at: string }[];
   /** For a Compliance Manager's forms: active Users (owner) and active Compliance Managers (reviewer). Null for everyone else. */
   people: { id: string; name: string; role: UserRole }[] | null;
@@ -370,6 +382,8 @@ export async function getVendorReviewView(user: Actor, vendorId: string, now = n
     if (!canSeeVendorReviews(user, programme)) return { status: 403, error: "You can't see this Vendor's reviews" };
 
     const open = await tx.vendorReview.findFirst({ where: { vendorId, state: "OPEN" } });
+    const lastDecided = await tx.vendorReview.findFirst({ where: { vendorId, decision: { not: null } }, orderBy: [{ decidedAt: "desc" }, { id: "desc" }], select: { id: true, decision: true, decidedAt: true } });
+    const openFollowUps = await openFollowUpsOfVendor(tx, user, vendorId, undefined, now);
     const today = utcToday(now);
     const allHistory = await tx.vendorReviewHistory.findMany({ where: { vendorId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100 });
     // A scope change names a System: only a reader who can read that System is shown it.
@@ -402,6 +416,11 @@ export async function getVendorReviewView(user: Actor, vendorId: string, now = n
           unavailable: unavailablePeople(programme.owner, programme.reviewer),
         },
         currentReview: open && { id: open.id, dueDate: formatDate(open.dueDate), state: isOverdue(open.dueDate, today) ? "OVERDUE" : "OPEN", openedAt: open.openedAt.toISOString(), submitted: open.submittedAt !== null, returned: open.returnedAt !== null },
+        summary: {
+          lastDecision: lastDecided && lastDecided.decision && lastDecided.decidedAt ? { reviewId: lastDecided.id, date: formatDate(lastDecided.decidedAt), decision: lastDecided.decision, label: DECISION_LABEL[lastDecided.decision] } : null,
+          nextDueDate: programme && programme.stoppedAt === null ? formatDate(programme.nextDueDate) : null,
+          openFollowUps,
+        },
         history: history.map((entry) => ({
           id: entry.id,
           kind: entry.kind,

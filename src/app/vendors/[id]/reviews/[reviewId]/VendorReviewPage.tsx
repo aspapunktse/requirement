@@ -1,12 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
-import { CHOICES, CHOICE_LABEL, type Choice } from "@/lib/vendor-review-rules";
+import { CHOICES, CHOICE_LABEL, DECISIONS, DECISION_LABEL, type Choice, type Decision } from "@/lib/vendor-review-rules";
 import type { ReviewPageView } from "@/lib/vendor-review-submission";
 
 type Draft = { text: string; choice: Choice | ""; comment: string };
+
+type FollowUpDraft = { title: string; ownerId: string; dueDate: string; riskId: string };
+const BLANK_FOLLOW_UP: FollowUpDraft = { title: "", ownerId: "", dueDate: "", riskId: "" };
 
 const STATE_LABEL = { OPEN: "Open", OVERDUE: "Overdue", COMPLETED: "Completed", ENDED: "Ended" } as const;
 
@@ -70,7 +74,62 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
   const [returning, setReturning] = useState(false);
   const [comment, setComment] = useState("");
 
+  const [decision, setDecision] = useState<Decision | "">("");
+  const [rationale, setRationale] = useState("");
+  const [followUps, setFollowUps] = useState<FollowUpDraft[]>([{ ...BLANK_FOLLOW_UP }]);
+  const [escalateToId, setEscalateToId] = useState("");
+
   const base = `/api/vendors/${review.vendorId}/reviews/${review.id}`;
+  const options = view.decideOptions;
+  const hasGap = view.gaps.length > 0 || view.hiddenGapCount > 0;
+  const followUpsComplete = followUps.length > 0 && followUps.every((item) => item.title.trim() !== "" && item.ownerId !== "" && item.dueDate !== "");
+  const decisionReady =
+    decision !== "" && rationale.trim() !== "" && (decision === "APPROVED" ? !hasGap : decision === "APPROVED_WITH_FOLLOW_UP" ? followUpsComplete : escalateToId !== "");
+
+  async function decide(event: React.FormEvent) {
+    event.preventDefault();
+    if (decision === "") return;
+    const body = {
+      decision,
+      rationale: rationale.trim(),
+      ...(decision === "APPROVED_WITH_FOLLOW_UP" && {
+        followUps: followUps.map((item) => ({ title: item.title.trim(), ownerId: item.ownerId, dueDate: item.dueDate, riskId: item.riskId || null })),
+      }),
+      ...(decision === "ESCALATED" && { escalateToId }),
+    };
+    if (await send(`${base}/decision`, "POST", body, "Failed to record the decision")) router.refresh();
+  }
+
+  async function acknowledge() {
+    if (await send(`${base}/acknowledge`, "POST", undefined, "Failed to acknowledge the escalation")) router.refresh();
+  }
+
+  async function markDone(followUpId: string) {
+    if (await send(`/api/vendors/${review.vendorId}/follow-ups/${followUpId}/done`, "POST", undefined, "Failed to mark the follow-up done")) router.refresh();
+  }
+
+  const setFollowUp = (index: number, patch: Partial<FollowUpDraft>) => setFollowUps((current) => current.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+
+  const followUpLine = (item: ReviewPageView["followUps"][number]) => (
+    <li key={item.id}>
+      <strong>{item.title}</strong>: {item.owner.name}, due {formatDay(item.dueDate)}
+      {item.done ? `, done ${formatDay(item.done.at)} by ${item.done.by}` : item.overdue ? " (overdue)" : ""}
+      {item.risk && (
+        <>
+          {", Risk "}
+          <Link href={item.risk.href}>{item.risk.title}</Link>
+        </>
+      )}
+      {item.canMarkDone && (
+        <>
+          {" "}
+          <button type="button" className="hc-btn" disabled={busy} onClick={() => void markDone(item.id)} aria-label={`Mark ${item.title} done`}>
+            Mark done
+          </button>
+        </>
+      )}
+    </li>
+  );
 
   async function send(url: string, method: string, body: unknown, fallback: string): Promise<boolean> {
     setBusy(true);
@@ -195,7 +254,7 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
             </div>
             <div>
               <dt>Status</dt>
-              <dd>{review.submittedAt ? `Submitted ${formatDay(review.submittedAt)}, waiting for the reviewer` : review.returnedAt ? "Returned for updates" : view.revisions.length > 0 ? "Open for edits" : "Draft"}</dd>
+              <dd>{review.state === "COMPLETED" ? "Decided" : review.submittedAt ? `Submitted ${formatDay(review.submittedAt)}, waiting for the reviewer` : review.returnedAt ? "Returned for updates" : view.revisions.length > 0 ? "Open for edits" : "Draft"}</dd>
             </div>
           </dl>
           {review.returnedAt && review.returnComment && (
@@ -228,6 +287,160 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
           )}
         </div>
       </section>
+
+      {view.decision && (
+        <section className="hc-card" aria-labelledby="vr-d-h">
+          <div className="hc-card-h">
+            <h2 id="vr-d-h">Decision</h2>
+            <span className="vd-tag">{DECISION_LABEL[view.decision.kind]}</span>
+          </div>
+          <div className="vd-body">
+            <p>
+              <strong>{DECISION_LABEL[view.decision.kind]}</strong> by {view.decision.decidedBy}, {formatDay(view.decision.decidedAt)}.
+            </p>
+            <p>{view.decision.rationale}</p>
+            {view.decision.escalatedTo && (
+              <p>
+                Escalated to {view.decision.escalatedTo.name}.{" "}
+                {view.decision.acknowledged ? `Acknowledged by ${view.decision.acknowledged.by}, ${formatDay(view.decision.acknowledged.at)}.` : "Not acknowledged yet."}
+              </p>
+            )}
+            {can.acknowledge && (
+              <div className="vd-btns">
+                <button type="button" className="hc-btn primary" disabled={busy} onClick={() => void acknowledge()}>
+                  Acknowledge the escalation
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {can.scopeChangedSinceSubmission && (
+        <section className="hc-card" aria-labelledby="vr-dec-h">
+          <div className="hc-card-h">
+            <h2 id="vr-dec-h">Decide</h2>
+          </div>
+          <p className="muted" role="status">The scope changed after submission: return the review so the owner can resubmit.</p>
+        </section>
+      )}
+
+      {can.decide && options && (
+        <section className="hc-card" aria-labelledby="vr-dec-h">
+          <div className="hc-card-h">
+            <h2 id="vr-dec-h">Decide</h2>
+          </div>
+          <div className="vd-body">
+            <form className="vd-form" onSubmit={decide} aria-label="Decide the review">
+              <div className="vd-btns" role="radiogroup" aria-label="Decision">
+                {DECISIONS.map((kind) => (
+                  <span key={kind}>
+                    <input id={`vr-dec-${kind}`} type="radio" name="vr-decision" checked={decision === kind} onChange={() => setDecision(kind)} disabled={busy || (kind === "APPROVED" && hasGap)} />{" "}
+                    <label htmlFor={`vr-dec-${kind}`}>{DECISION_LABEL[kind]}</label>
+                  </span>
+                ))}
+              </div>
+              {hasGap && <p className="muted">The review has a coverage gap, so it can&apos;t be approved as it is: choose Approved with follow-up or Escalate.</p>}
+              <label htmlFor="vr-dec-rationale">
+                Rationale
+                <textarea id="vr-dec-rationale" rows={3} value={rationale} onChange={(event) => setRationale(event.target.value)} disabled={busy} />
+              </label>
+              {decision === "APPROVED_WITH_FOLLOW_UP" && (
+                <>
+                  {followUps.map((item, index) => (
+                    <fieldset key={index} className="vd-form">
+                      <legend>Follow-up {index + 1}</legend>
+                      <label htmlFor={`vr-fu-title-${index}`}>
+                        Action
+                        <input id={`vr-fu-title-${index}`} value={item.title} onChange={(event) => setFollowUp(index, { title: event.target.value })} disabled={busy} />
+                      </label>
+                      <label htmlFor={`vr-fu-owner-${index}`}>
+                        Owner
+                        <select id={`vr-fu-owner-${index}`} value={item.ownerId} onChange={(event) => setFollowUp(index, { ownerId: event.target.value })} disabled={busy}>
+                          <option value="">Pick an active User</option>
+                          {options.people.map((person) => (
+                            <option key={person.id} value={person.id}>
+                              {person.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label htmlFor={`vr-fu-due-${index}`}>
+                        Due date
+                        <input id={`vr-fu-due-${index}`} type="date" value={item.dueDate} onChange={(event) => setFollowUp(index, { dueDate: event.target.value })} disabled={busy} />
+                      </label>
+                      <label htmlFor={`vr-fu-risk-${index}`}>
+                        Linked Risk (optional)
+                        <select id={`vr-fu-risk-${index}`} value={item.riskId} onChange={(event) => setFollowUp(index, { riskId: event.target.value })} disabled={busy}>
+                          <option value="">No Risk</option>
+                          {options.risks.map((risk) => (
+                            <option key={risk.id} value={risk.id}>
+                              {risk.title}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {followUps.length > 1 && (
+                        <div className="vd-btns">
+                          <button type="button" className="hc-btn" disabled={busy} onClick={() => setFollowUps((current) => current.filter((_, i) => i !== index))}>
+                            Remove follow-up {index + 1}
+                          </button>
+                        </div>
+                      )}
+                    </fieldset>
+                  ))}
+                  <div className="vd-btns">
+                    <button type="button" className="hc-btn" disabled={busy} onClick={() => setFollowUps((current) => [...current, { ...BLANK_FOLLOW_UP }])}>
+                      Add another follow-up
+                    </button>
+                  </div>
+                </>
+              )}
+              {decision === "ESCALATED" && (
+                <label htmlFor="vr-dec-to">
+                  Escalate to
+                  <select id="vr-dec-to" value={escalateToId} onChange={(event) => setEscalateToId(event.target.value)} disabled={busy}>
+                    <option value="">Pick an Admin or Compliance Manager</option>
+                    {options.recipients.map((person) => (
+                      <option key={person.id} value={person.id}>
+                        {person.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="vd-btns">
+                <button type="submit" className="hc-btn primary" disabled={busy || !decisionReady}>
+                  Record the decision
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      )}
+
+      {(view.followUps.length > 0 || view.carriedFollowUps.length > 0) && (
+        <section className="hc-card" aria-labelledby="vr-fu-h">
+          <div className="hc-card-h">
+            <h2 id="vr-fu-h">Follow-ups</h2>
+          </div>
+          <div className="vd-body">
+            {view.followUps.length > 0 && (
+              <ul className="vd-list" aria-label="Follow-ups from this review">
+                {view.followUps.map(followUpLine)}
+              </ul>
+            )}
+            {view.carriedFollowUps.length > 0 && (
+              <>
+                <h3>Still open from earlier reviews</h3>
+                <ul className="vd-list" aria-label="Open follow-ups from earlier reviews">
+                  {view.carriedFollowUps.map(followUpLine)}
+                </ul>
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="hc-card" aria-labelledby="vr-q-h">
         <div className="hc-card-h">

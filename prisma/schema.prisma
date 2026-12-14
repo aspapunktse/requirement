@@ -123,6 +123,8 @@ model User {
   vendorReviewProgrammesReviewed VendorReviewProgramme[] @relation("VendorReviewProgrammeReviewer")
   vendorReviewsOwned             VendorReview[]          @relation("VendorReviewOwner")
   vendorReviewsReviewed          VendorReview[]          @relation("VendorReviewReviewer")
+  vendorReviewsEscalatedToMe     VendorReview[]          @relation("VendorReviewEscalatedTo")
+  vendorReviewFollowUps          VendorReviewFollowUp[]  @relation("VendorReviewFollowUpOwner")
 
   statSnapshots                      StatSnapshot[]
   appSettingsChanged                 AppSetting[]                        @relation("AppSettingUpdatedBy")
@@ -415,6 +417,7 @@ model Vendor {
   reviewProgramme VendorReviewProgramme?
   reviews         VendorReview[]
   reviewHistory   VendorReviewHistory[]
+  reviewFollowUps VendorReviewFollowUp[]
 
   @@index([name])
   @@index([retiredAt])
@@ -514,10 +517,56 @@ model VendorReview {
   scope             VendorReviewScope[]
   revisions         VendorReviewRevision[]
 
+  // The decision (#570): set once, by the reviewer, on a submitted review, in the same transaction that completes it. The rationale
+  // is required. `escalatedToId` is the Admin or Compliance Manager an Escalate names; their My tasks item stays until they
+  // acknowledge it (`escalationAcknowledged*`, also recorded in the history). The follow-up actions are VendorReviewFollowUp rows.
+  decision                   VendorReviewDecision?
+  decisionRationale          String?
+  decidedById                String?
+  decidedAt                  DateTime?
+  escalatedToId              String?
+  escalatedTo                User?                  @relation("VendorReviewEscalatedTo", fields: [escalatedToId], references: [id], onDelete: Restrict)
+  escalationAcknowledgedAt   DateTime?
+  escalationAcknowledgedById String?
+  followUps                  VendorReviewFollowUp[]
+
   @@unique([vendorId, dueDate])
+  @@index([escalatedToId])
   @@index([templateVersionId])
   @@index([ownerId])
   @@index([reviewerId])
+}
+
+enum VendorReviewDecision {
+  APPROVED
+  APPROVED_WITH_FOLLOW_UP
+  ESCALATED
+}
+
+// A follow-up action of a decision "Approved with follow-up" (#570): what is to be done, who does it and by when. It outlives its
+// review: it stays open (in its owner's My tasks, and on the Vendor's next review with the same owner and date) until the owner, the
+// reviewer or a Compliance Manager marks it done. `riskId` links a Risk the person deciding could read; it is shown only to readers
+// of that Risk, and deleting the Risk clears the link. `doneById` is a soft reference (no foreign key).
+model VendorReviewFollowUp {
+  id        String       @id @default(cuid())
+  vendorId  String
+  vendor    Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  reviewId  String
+  review    VendorReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  title     String
+  ownerId   String
+  owner     User         @relation("VendorReviewFollowUpOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  dueDate   DateTime     @db.Date
+  riskId    String?
+  risk      Risk?        @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  createdAt DateTime     @default(now())
+  doneAt    DateTime?
+  doneById  String?
+
+  @@index([vendorId, doneAt])
+  @@index([reviewId])
+  @@index([ownerId, doneAt])
+  @@index([riskId])
 }
 
 enum VendorReviewHistoryKind {
@@ -531,6 +580,9 @@ enum VendorReviewHistoryKind {
   SCOPE_REMOVED
   REVIEW_SUBMITTED
   REVIEW_RETURNED
+  REVIEW_DECIDED
+  ESCALATION_ACKNOWLEDGED
+  FOLLOW_UP_DONE
 }
 
 // The history of a Vendor's review programme (#568): who set it, reassigned the owner or reviewer, stopped it, and when a review
@@ -1281,10 +1333,12 @@ model Risk {
 
   // The Risk Analysis meeting this Risk was raised in (#325): set when it is logged from that meeting's form.
   // Kept (set to null) if the analysis is ever deleted; nothing deletes one today.
-  raisedInAnalysisId String?
-  raisedInAnalysis   RiskAnalysis?  @relation("RiskAnalysisRaised", fields: [raisedInAnalysisId], references: [id], onDelete: SetNull)
+  raisedInAnalysisId    String?
+  raisedInAnalysis      RiskAnalysis?          @relation("RiskAnalysisRaised", fields: [raisedInAnalysisId], references: [id], onDelete: SetNull)
+  // Vendor review follow-ups that link this Risk (#570); deleting the Risk clears the link.
+  vendorReviewFollowUps VendorReviewFollowUp[]
   // The Risk Analyses that reviewed this Risk (#325).
-  reviewedInAnalyses RiskAnalysis[] @relation("RiskAnalysisReviewed")
+  reviewedInAnalyses    RiskAnalysis[]         @relation("RiskAnalysisReviewed")
 
   @@index([raisedInAnalysisId])
 }

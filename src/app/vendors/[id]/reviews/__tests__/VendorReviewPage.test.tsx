@@ -32,7 +32,7 @@ const view = (over: Partial<ReviewPageView> = {}, can: Partial<ReviewPageView["c
     returnComment: null,
     templateVersion: 1,
   },
-  can: { answer: true, submit: true, return: false, changeScope: false, ...can },
+  can: { answer: true, submit: true, return: false, changeScope: false, decide: false, acknowledge: false, scopeChangedSinceSubmission: false, ...can },
   questions: [
     { id: "q1", text: "ISO 27001?", helpText: "Attach it", answerType: "YES_NO_NA" },
     { id: "q2", text: "Incident process", helpText: null, answerType: "FREE_TEXT" },
@@ -43,6 +43,10 @@ const view = (over: Partial<ReviewPageView> = {}, can: Partial<ReviewPageView["c
   gaps: [{ id: "s2", name: "Intranet" }],
   hiddenGapCount: 0,
   addable: [{ id: "s3", name: "Wiki" }],
+  decision: null,
+  followUps: [],
+  carriedFollowUps: [],
+  decideOptions: null,
   revisions: [],
   history: [],
   ...over,
@@ -107,7 +111,7 @@ describe("VendorReviewPage", () => {
     const { rerender } = render(<VendorReviewPage view={view({}, { answer: false, submit: false })} />);
     expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Remove SOC 2/ })).toBeNull();
-    rerender(<VendorReviewPage view={view({}, { answer: false, submit: false, changeScope: true, return: true })} />);
+    rerender(<VendorReviewPage view={view({}, { answer: false, submit: false, changeScope: true, return: true, decide: false, acknowledge: false })} />);
     await user.click(screen.getByRole("button", { name: "Remove Intranet from the scope" }));
     const submit = screen.getByRole("button", { name: "Remove from scope" });
     expect(submit).toBeDisabled();
@@ -138,5 +142,83 @@ describe("VendorReviewPage", () => {
     render(<VendorReviewPage view={view()} />);
     await user.click(screen.getByRole("button", { name: "Submit for review" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The review is submitted");
+  });
+  describe("the decision (#570)", () => {
+    const options = { people: [{ id: "u9", name: "Dana Doer" }], recipients: [{ id: "u7", name: "Ada Admin" }], risks: [{ id: "k1", title: "Supplier outage" }] };
+    const deciding = (over: Partial<ReviewPageView> = {}) => view({ decideOptions: options, ...over }, { answer: false, submit: false, return: true, decide: true });
+
+    it("blocks a plain Approved while there is a gap, and sends an escalation with its recipient", async () => {
+      const user = userEvent.setup();
+      render(<VendorReviewPage view={deciding()} />);
+      expect(screen.getByRole("radio", { name: "Approved" })).toBeDisabled();
+      expect(screen.getByText(/coverage gap/)).toBeInTheDocument();
+      await user.click(screen.getByRole("radio", { name: "Escalated" }));
+      const submit = screen.getByRole("button", { name: "Record the decision" });
+      expect(submit).toBeDisabled();
+      await user.type(screen.getByLabelText("Rationale"), "No certificate");
+      expect(submit).toBeDisabled();
+      await user.selectOptions(screen.getByLabelText("Escalate to"), "u7");
+      await user.click(submit);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(fetchMock.mock.calls[0][0]).toBe("/api/vendors/v1/reviews/r1/decision");
+      expect(bodyOf(0)).toEqual({ decision: "ESCALATED", rationale: "No certificate", escalateToId: "u7" });
+      expect(refresh).toHaveBeenCalled();
+    });
+
+    it("sends each follow-up with an owner, a date and an optional Risk, and needs them all", async () => {
+      const user = userEvent.setup();
+      render(<VendorReviewPage view={deciding({ gaps: [], hiddenGapCount: 0 })} />);
+      expect(screen.getByRole("radio", { name: "Approved" })).toBeEnabled();
+      await user.click(screen.getByRole("radio", { name: "Approved with follow-up" }));
+      await user.type(screen.getByLabelText("Rationale"), "Open actions");
+      const submit = screen.getByRole("button", { name: "Record the decision" });
+      expect(submit).toBeDisabled();
+      await user.type(screen.getByLabelText("Action"), "Renew the DPA");
+      await user.selectOptions(screen.getByLabelText("Owner"), "u9");
+      expect(submit).toBeDisabled();
+      await user.type(screen.getByLabelText("Due date"), "2027-09-01");
+      await user.selectOptions(screen.getByLabelText("Linked Risk (optional)"), "k1");
+      await user.click(submit);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(bodyOf(0)).toEqual({ decision: "APPROVED_WITH_FOLLOW_UP", rationale: "Open actions", followUps: [{ title: "Renew the DPA", ownerId: "u9", dueDate: "2027-09-01", riskId: "k1" }] });
+    });
+
+    it("shows a message instead of the form when the scope changed after submission", () => {
+      render(<VendorReviewPage view={view({ decideOptions: null }, { answer: false, submit: false, return: true, decide: false, scopeChangedSinceSubmission: true })} />);
+      expect(screen.getByText(/The scope changed after submission: return the review so the owner can resubmit/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Record the decision" })).toBeNull();
+    });
+
+    it("shows no decision form to anyone who can't decide", () => {
+      render(<VendorReviewPage view={view()} />);
+      expect(screen.queryByRole("form", { name: "Decide the review" })).toBeNull();
+    });
+
+    it("shows the decision, lets the recipient acknowledge it, and lists follow-ups with a Risk link only when given", async () => {
+      const user = userEvent.setup();
+      const followUp = { id: "f1", title: "Renew the DPA", owner: { id: "u9", name: "Dana Doer" }, dueDate: "2027-09-01", overdue: false, done: null, risk: null, canMarkDone: true, fromReviewDue: "2027-05-31" };
+      render(
+        <VendorReviewPage
+          view={view(
+            {
+              review: { ...view().review, state: "COMPLETED" },
+              decision: { kind: "ESCALATED", rationale: "No certificate", decidedBy: "Rita Reviewer", decidedAt: "2027-05-20T00:00:00.000Z", escalatedTo: { id: "u7", name: "Ada Admin" }, acknowledged: null },
+              followUps: [followUp, { ...followUp, id: "f2", title: "Pen test", canMarkDone: false, risk: { id: "k1", title: "Supplier outage", href: "/systems/s1#risk-k1" } }],
+            },
+            { answer: false, submit: false, acknowledge: true },
+          )}
+        />,
+      );
+      expect(screen.getByText("No certificate")).toBeInTheDocument();
+      expect(screen.getByText(/Not acknowledged yet/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Supplier outage" })).toHaveAttribute("href", "/systems/s1#risk-k1");
+      expect(screen.getAllByRole("button", { name: /^Mark .* done$/ })).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: "Acknowledge the escalation" }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(fetchMock.mock.calls[0][0]).toBe("/api/vendors/v1/reviews/r1/acknowledge");
+      await user.click(screen.getByRole("button", { name: "Mark Renew the DPA done" }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      expect(fetchMock.mock.calls[1][0]).toBe("/api/vendors/v1/follow-ups/f1/done");
+    });
   });
 });

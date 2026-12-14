@@ -275,3 +275,53 @@ export type RevisionSnapshot = {
   scope: { id: string; name: string }[];
   gaps: { id: string; name: string }[];
 };
+
+// ---- Decisions and follow-ups (#570) ----
+
+export const RATIONALE_MAX = 4000;
+export const FOLLOW_UP_TITLE_MAX = 300;
+export const FOLLOW_UPS_MAX = 20;
+
+export const DECISIONS = ["APPROVED", "APPROVED_WITH_FOLLOW_UP", "ESCALATED"] as const;
+export type Decision = (typeof DECISIONS)[number];
+export const DECISION_LABEL: Record<Decision, string> = { APPROVED: "Approved", APPROVED_WITH_FOLLOW_UP: "Approved with follow-up", ESCALATED: "Escalated" };
+
+const followUpDate = z
+  .string({ message: "Each follow-up needs a due date" })
+  .transform((value, ctx) => {
+    const date = parseDate(value);
+    if (!date) ctx.addIssue({ code: "custom", message: "A follow-up due date must be a date (YYYY-MM-DD)" });
+    return date ?? new Date(NaN);
+  });
+
+/** `POST .../reviews/[reviewId]/decision`. The rules between the fields (follow-ups only with a follow-up decision, a recipient only for Escalate) are checked in the server function, with 400. */
+export const decisionSchema = z
+  .object({
+    decision: z.enum(DECISIONS, { message: "Choose Approved, Approved with follow-up or Escalate" }),
+    rationale: text("A rationale", RATIONALE_MAX),
+    followUps: z
+      .array(
+        z
+          .object({
+            title: text("Each follow-up needs a title, and the title", FOLLOW_UP_TITLE_MAX),
+            ownerId: z.string({ message: "Each follow-up needs an owner" }).min(1, "Each follow-up needs an owner"),
+            dueDate: followUpDate,
+            riskId: z.string().min(1).nullish().transform((value) => value ?? null),
+          })
+          .strict(),
+      )
+      .max(FOLLOW_UPS_MAX, `A decision can have at most ${FOLLOW_UPS_MAX} follow-ups`)
+      .default([]),
+    escalateToId: z.string().min(1, "Choose who the escalation goes to").nullish().transform((value) => value ?? null),
+  })
+  .strict();
+
+/** Who may mark a follow-up done: its owner, the reviewer of the review that made it, or any Compliance Manager. */
+export function canMarkFollowUpDone(user: { id: string; role: UserRole }, followUp: { ownerId: string }, review: { reviewerId: string }): boolean {
+  return user.id === followUp.ownerId || user.id === review.reviewerId || user.role === "COMPLIANCE_MANAGER";
+}
+
+/** Who an escalation can go to: an active Admin or Compliance Manager, the two roles that can always see a Vendor's reviews. */
+export function isEscalationRecipient(person: { role: UserRole; deactivatedAt: Date | null }): boolean {
+  return person.deactivatedAt === null && (person.role === "ADMIN" || person.role === "COMPLIANCE_MANAGER");
+}
