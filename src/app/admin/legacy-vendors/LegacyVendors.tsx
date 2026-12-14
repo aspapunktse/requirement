@@ -42,7 +42,7 @@ export function LegacyVendors({ report, vendors }: { report: LegacyReport; vendo
             {report.systemCount} System{report.systemCount === 1 ? "" : "s"} in {report.groups.length} group{report.groups.length === 1 ? "" : "s"}.
           </p>
           {report.groups.map((group) => (
-            <GroupCard key={group.key} group={group} vendors={vendors} />
+            <GroupCard key={`${group.key}:${group.systems.map((system) => system.id).join(",")}`} group={group} vendors={vendors} />
           ))}
         </>
       )}
@@ -56,8 +56,8 @@ function GroupCard({ group, vendors }: { group: LegacyGroup; vendors: VendorOpti
   const [mode, setMode] = useState<"existing" | "new">(() => (group.likelyVendors.some((vendor) => !vendor.retired) ? "existing" : "new"));
   const [vendorId, setVendorId] = useState(() => group.likelyVendors.find((vendor) => !vendor.retired)?.id ?? "");
   const [name, setName] = useState(group.name);
-  const [websiteUrl, setWebsiteUrl] = useState(group.websiteUrls.length === 1 ? group.websiteUrls[0] : "");
-  const [trustUrl, setTrustUrl] = useState(group.trustUrls.length === 1 ? group.trustUrls[0] : "");
+  const [websiteUrl, setWebsiteUrl] = useState(group.websiteUrls[0] ?? "");
+  const [trustUrl, setTrustUrl] = useState(group.trustUrls[0] ?? "");
   const [confirming, setConfirming] = useState(false);
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -247,7 +247,7 @@ function UrlField({ label, value, options, onChange }: { label: string; value: s
       {label}
       {options.length > 1 && (
         <select aria-label={`${label}: choose from the legacy values`} value={options.includes(value) ? value : ""} onChange={(event) => onChange(event.target.value)}>
-          <option value="">None</option>
+          <option value="">None (leave empty)</option>
           {options.map((option) => (
             <option key={option} value={option}>
               {option}

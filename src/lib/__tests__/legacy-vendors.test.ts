@@ -18,6 +18,11 @@ describe("groupLegacySystems", () => {
     expect(groups[0].spellings).toEqual([{ name: "Acme Corp.", count: 2 }, { name: "ACME corp", count: 1 }]);
   });
 
+  it("on a count tie prefers the spelling with more capitals over all lowercase", () => {
+    const { groups } = groupLegacySystems([sys("a", "atlassian"), sys("b", "Atlassian")], []);
+    expect(groups[0].name).toBe("Atlassian");
+  });
+
   it("reports URL conflicts but not case or trailing-slash differences", () => {
     const same = groupLegacySystems([sys("a", "Acme", "https://acme.example/"), sys("b", "Acme", "HTTPS://acme.example")], []).groups[0];
     expect(same.websiteConflict).toBe(false);

@@ -45,6 +45,9 @@ export function legacyGroupKey(name: string): string {
   return normalizeVendorName(name) || name.trim().toLowerCase();
 }
 
+/** Capital letters in a name: on a count tie the spelling with more is shown, so "Atlassian" wins over "atlassian". */
+const upperCount = (name: string) => (name.match(/\p{Lu}/gu) ?? []).length;
+
 const urlKey = (url: string) => url.trim().toLowerCase().replace(/\/+$/, "");
 
 function distinctUrls(values: (string | null)[]): string[] {
@@ -71,7 +74,7 @@ export function groupLegacySystems(systems: LegacySystem[], vendors: VendorLite[
   const groups: LegacyGroup[] = [...byKey.entries()].map(([key, members]) => {
     const counts = new Map<string, number>();
     for (const member of members) counts.set(member.vendor.trim(), (counts.get(member.vendor.trim()) ?? 0) + 1);
-    const spellings = [...counts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    const spellings = [...counts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || upperCount(b.name) - upperCount(a.name) || a.name.localeCompare(b.name));
     const websiteUrls = distinctUrls(members.map((member) => member.vendorWebsiteUrl));
     const trustUrls = distinctUrls(members.map((member) => member.vendorTrustUrl));
     const name = spellings[0].name;

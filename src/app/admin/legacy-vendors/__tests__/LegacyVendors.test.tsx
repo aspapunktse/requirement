@@ -68,4 +68,32 @@ describe("LegacyVendors", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("already linked");
     expect(refresh).not.toHaveBeenCalled();
   });
+
+  it("ticks every remaining System again when the report reloads after a split", () => {
+    const three = groupLegacySystems(
+      [1, 2, 3].map((n) => ({ id: `t${n}`, name: `Sys ${n}`, status: "ONBOARDED" as const, vendor: "Acme", vendorWebsiteUrl: null, vendorTrustUrl: null })),
+      [],
+    );
+    const { rerender } = render(<LegacyVendors report={three} vendors={vendors} />);
+    return userEvent.setup().click(screen.getByLabelText("Link Sys 1")).then(() => {
+      expect(screen.getByText(/Link 2 selected Systems/)).toBeTruthy();
+      const remaining = { groups: [{ ...three.groups[0], systems: [three.groups[0].systems[0]] }], systemCount: 1 };
+      rerender(<LegacyVendors report={remaining} vendors={vendors} />);
+      expect(screen.getByText(/Link 1 selected System\b/)).toBeTruthy();
+      expect((screen.getByLabelText("Link Sys 1") as HTMLInputElement).checked).toBe(true);
+    });
+  });
+
+  it("defaults the URL to the first legacy value, keeps None as a choice, and marks the chosen target", async () => {
+    const user = userEvent.setup();
+    render(<LegacyVendors report={report} vendors={vendors} />);
+    expect(screen.getByRole("button", { name: "An existing Vendor" }).getAttribute("aria-pressed")).toBe("true");
+    await user.click(screen.getByRole("button", { name: "A new Vendor" }));
+    expect(screen.getByRole("button", { name: "A new Vendor" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "An existing Vendor" }).getAttribute("aria-pressed")).toBe("false");
+    expect((screen.getByLabelText("Vendor website: choose from the legacy values") as HTMLSelectElement).value).toBe("https://acme.eu");
+    expect((screen.getAllByPlaceholderText("https://")[0] as HTMLInputElement).value).toBe("https://acme.eu");
+    await user.selectOptions(screen.getByLabelText("Vendor website: choose from the legacy values"), "");
+    expect(screen.getAllByPlaceholderText("https://")[0]).toHaveProperty("value", "");
+  });
 });
