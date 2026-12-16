@@ -24,6 +24,8 @@ export function CreateCorrectiveActionControl({ checkUpId }: { checkUpId: string
         return;
       }
       router.push(`/corrective-actions/${result.correctiveAction.id}`);
+    } catch {
+      setError("Failed to create the Corrective Action: the request didn't reach the server. Try again.");
     } finally {
       setBusy(false);
     }

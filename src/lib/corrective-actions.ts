@@ -103,7 +103,9 @@ export type CorrectiveActionDetail = {
 
 /** One Corrective Action, or null if there is none. Authorisation is the caller's (`canReadCorrectiveAction`). */
 export async function getCorrectiveActionDetail(id: string): Promise<CorrectiveActionDetail | null> {
-  const action = await prisma.correctiveAction.findUnique({
+  // One snapshot: the action and the Check-up, Control, audit, evaluation and Risk it reads can't disagree under a concurrent delete.
+  return prisma.$transaction(async (tx) => {
+  const action = await tx.correctiveAction.findUnique({
     where: { id },
     select: {
       id: true,
@@ -141,4 +143,5 @@ export async function getCorrectiveActionDetail(id: string): Promise<CorrectiveA
     },
     risk: action.checkUp.risk,
   };
+  }, { isolationLevel: "RepeatableRead" });
 }
