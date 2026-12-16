@@ -198,7 +198,7 @@ function ReviewForm({ revision, endpoint, controlCode, done }: { revision: Renew
       aria-label={`Review revision ${revision.number} of ${controlCode}`}
       onSubmit={(event) => {
         event.preventDefault();
-        void decide({ decision: "ACCEPT", marks: revision.items.map((item) => ({ itemId: item.id, required: required[item.id] === true })) }, "Couldn't accept the renewal");
+        void decide({ decision: "ACCEPT", revisionId: revision.id, marks: revision.items.map((item) => ({ itemId: item.id, required: required[item.id] === true })) }, "Couldn't accept the renewal");
       }}
     >
       {error && (
@@ -234,7 +234,7 @@ function ReviewForm({ revision, endpoint, controlCode, done }: { revision: Renew
         <input aria-label={`Return reason for ${controlCode}`} value={reason} onChange={(event) => setReason(event.target.value)} />
       </label>
       <div className="sc-btnrow">
-        <button type="button" className="hc-btn" disabled={busy || reason.trim() === ""} onClick={() => void decide({ decision: "RETURN", reason: reason.trim() }, "Couldn't return the renewal")}>
+        <button type="button" className="hc-btn" disabled={busy || reason.trim() === ""} onClick={() => void decide({ decision: "RETURN", revisionId: revision.id, reason: reason.trim() }, "Couldn't return the renewal")}>
           Return to the owner
         </button>
       </div>

@@ -316,8 +316,9 @@ export const reviewRenewalSchema = z.discriminatedUnion("decision", [
   z
     .object({
       decision: z.literal("ACCEPT"),
+      revisionId: z.string().min(1),
       marks: z.array(z.object({ itemId: z.string().min(1), required: z.boolean({ message: "Mark each item required or optional" }) }).strict()).max(MAX_RENEWAL_ITEMS),
     })
     .strict(),
-  z.object({ decision: z.literal("RETURN"), reason }).strict(),
+  z.object({ decision: z.literal("RETURN"), revisionId: z.string().min(1), reason }).strict(),
 ]);

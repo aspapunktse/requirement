@@ -31,6 +31,10 @@ async function lockedRequest(tx: Db, target: RenewalTarget) {
   const found = await findSetup(tx, target);
   if (!found || !found.enabled) throw new Refusal(404, "Renewal is not enabled on this target");
   await lockTargetOf(tx, found);
+  // Then the row that holds the owner, so a handover can't commit between the owner read and the write. The order is always the
+  // target first, then the System or Control: the owner-change writes lock only that one row, so there is no inversion.
+  if (target.kind === "SYSTEM") await tx.$queryRaw`SELECT "id" FROM "System" WHERE "id" = ${target.systemId} FOR UPDATE`;
+  else await tx.$queryRaw`SELECT "id" FROM "Control" WHERE "id" = ${target.controlId} FOR UPDATE`;
   const setup = await findSetup(tx, target);
   if (!setup || !setup.enabled) throw new Refusal(409, "Renewal was just disabled on this target");
   const request = await tx.evidenceRenewalRequest.findFirst({ where: { setupId: setup.id, state: NON_FINAL_REQUEST } });
@@ -44,9 +48,9 @@ async function lockedRequest(tx: Db, target: RenewalTarget) {
  */
 export async function submitRenewal(actor: Actor, target: RenewalTarget, input: SubmitInput, now = new Date()): Promise<RenewalResult> {
   return write(async (tx) => {
-    const { owner, closed } = await readOwner(tx, target);
-    if (closed) throw new Refusal(409, closed);
     const { setup, request } = await lockedRequest(tx, target);
+    const { owner, closed } = await readOwner(tx, target); // under the locks
+    if (closed) throw new Refusal(409, closed);
     if (!owner || owner.deactivatedAt !== null || owner.id !== actor.id) throw new Refusal(403, "Only the current owner can submit renewed Evidence");
     if (!request) throw new Refusal(409, "There is no renewal request to submit to yet");
     if (request.state === "AWAITING_REVIEW") throw new Refusal(409, "This renewal is already awaiting review");
@@ -98,14 +102,15 @@ export async function submitRenewal(actor: Actor, target: RenewalTarget, input: 
  */
 export async function reviewRenewal(actor: Actor, target: RenewalTarget, input: ReviewInput, now = new Date()): Promise<RenewalResult<{ outcome?: "EVIDENCE" | "ATTESTATION" }>> {
   return write(async (tx) => {
-    const { owner, closed } = await readOwner(tx, target);
-    if (closed) throw new Refusal(409, closed);
     const { setup, request } = await lockedRequest(tx, target);
+    const { owner, closed } = await readOwner(tx, target); // under the locks
+    if (closed) throw new Refusal(409, closed);
     if (setup.reviewerId !== actor.id) throw new Refusal(403, "Only the named reviewer can review this renewal");
     if (owner && owner.id === actor.id) throw new Refusal(403, "The owner can't review their own renewal");
     if (!request || request.state !== "AWAITING_REVIEW") throw new Refusal(409, "No submission is awaiting review");
     const revision = await tx.evidenceRenewalRevision.findFirst({ where: { requestId: request.id }, orderBy: { number: "desc" }, include: { items: { orderBy: { position: "asc" } } } });
     if (!revision || revision.decision !== null) throw new Refusal(409, "No submission is awaiting review");
+    if (input.revisionId !== revision.id) throw new Refusal(409, "This submission changed; reload it and review the current one");
     if (revision.submittedById === actor.id) throw new Refusal(403, "The reviewer can't review a submission they made");
     const problems = renewalProblems(owner, setup.reviewer);
     if (problems.includes("REVIEWER_UNAVAILABLE") || problems.includes("REVIEWER_IS_OWNER") || !isEligibleRenewalReviewer(setup.reviewer)) {

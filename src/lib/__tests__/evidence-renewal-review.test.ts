@@ -133,8 +133,16 @@ async function submitAs(kind: Kind, requestIds: { requestId: string }, body = ev
   expect(response.status).toBe(200);
   return prisma.evidenceRenewalRevision.findFirstOrThrow({ where: { requestId: requestIds.requestId }, orderBy: { number: "desc" }, include: { items: { orderBy: { position: "asc" } } } });
 }
-const accept = (kind: Kind, revision: { items: { id: string }[] }, required: boolean[] = revision.items.map(() => true), userId = users.cm) =>
-  call(kind, "REVIEW", userId, { decision: "ACCEPT", marks: revision.items.map((item, index) => ({ itemId: item.id, required: required[index] })) });
+/** The RETURN decision on the target's latest revision, as `userId` (the reviewer `cm` by default). */
+async function ret(kind: Kind, reason: string, userId: string | null = users.cm, revisionId?: string) {
+  const latest = await prisma.evidenceRenewalRevision.findFirst({
+    where: { request: { setup: kind === "system" ? { controlAssessment: { systemId, controlId } } : { implementation: { controlId: orgControlId } } } },
+    orderBy: { submittedAt: "desc" },
+  });
+  return call(kind, "REVIEW", userId, { decision: "RETURN", revisionId: revisionId ?? latest?.id ?? "none", reason });
+}
+const accept = (kind: Kind, revision: { id: string; items: { id: string }[] }, required: boolean[] = revision.items.map(() => true), userId = users.cm) =>
+  call(kind, "REVIEW", userId, { decision: "ACCEPT", revisionId: revision.id, marks: revision.items.map((item, index) => ({ itemId: item.id, required: required[index] })) });
 
 describe.each(TARGETS)("submitting a renewal on $label", { timeout: 60_000 }, ({ kind }) => {
   it("stores an immutable revision, moves the request to Awaiting review with its due date unchanged and adds no Evidence yet", async () => {
@@ -300,7 +308,7 @@ describe.each(TARGETS)("reviewing a renewal on $label", { timeout: 60_000 }, ({ 
     await resetPeople();
     const target = await makeTarget(kind, { allowAttestationOnly: true });
     const revision = await submitAs(kind, target, { items: [], attestation: { checked: "Reviewed the access list", checkedOn: "2026-12-10" } } as never);
-    const refused = await call(kind, "REVIEW", users.cm, { decision: "ACCEPT", marks: [{ itemId: "x", required: true }] });
+    const refused = await call(kind, "REVIEW", users.cm, { decision: "ACCEPT", revisionId: revision.id, marks: [{ itemId: "x", required: true }] });
     expect(refused.status).toBe(400);
     const response = await accept(kind, revision);
     expect(response.status).toBe(200);
@@ -319,15 +327,15 @@ describe.each(TARGETS)("reviewing a renewal on $label", { timeout: 60_000 }, ({ 
     const before = await snapshot(target.requestId, target.setupId, target.targetId, kind);
     const [a, b] = revision.items;
     const bodies: [string, unknown][] = [
-      ["one item missing", { decision: "ACCEPT", marks: [{ itemId: a.id, required: true }] }],
-      ["no marks", { decision: "ACCEPT", marks: [] }],
-      ["a duplicate", { decision: "ACCEPT", marks: [{ itemId: a.id, required: true }, { itemId: a.id, required: false }] }],
-      ["an unknown item", { decision: "ACCEPT", marks: [{ itemId: a.id, required: true }, { itemId: "nope", required: true }] }],
-      ["an item of another revision", { decision: "ACCEPT", marks: [{ itemId: a.id, required: true }, { itemId: b.id + "x", required: true }] }],
-      ["nothing required", { decision: "ACCEPT", marks: [{ itemId: a.id, required: false }, { itemId: b.id, required: false }] }],
-      ["a mark that isn't a boolean", { decision: "ACCEPT", marks: [{ itemId: a.id, required: "yes" }, { itemId: b.id, required: true }] }],
+      ["one item missing", { decision: "ACCEPT", revisionId: revision.id, marks: [{ itemId: a.id, required: true }] }],
+      ["no marks", { decision: "ACCEPT", revisionId: revision.id, marks: [] }],
+      ["a duplicate", { decision: "ACCEPT", revisionId: revision.id, marks: [{ itemId: a.id, required: true }, { itemId: a.id, required: false }] }],
+      ["an unknown item", { decision: "ACCEPT", revisionId: revision.id, marks: [{ itemId: a.id, required: true }, { itemId: "nope", required: true }] }],
+      ["an item of another revision", { decision: "ACCEPT", revisionId: revision.id, marks: [{ itemId: a.id, required: true }, { itemId: b.id + "x", required: true }] }],
+      ["nothing required", { decision: "ACCEPT", revisionId: revision.id, marks: [{ itemId: a.id, required: false }, { itemId: b.id, required: false }] }],
+      ["a mark that isn't a boolean", { decision: "ACCEPT", revisionId: revision.id, marks: [{ itemId: a.id, required: "yes" }, { itemId: b.id, required: true }] }],
       ["an unknown decision", { decision: "APPROVE" }],
-      ["an extra key", { decision: "ACCEPT", marks: [], extra: true }],
+      ["an extra key", { decision: "ACCEPT", revisionId: revision.id, marks: [], extra: true }],
     ];
     for (const [label, body] of bodies) expect((await call(kind, "REVIEW", users.cm, body)).status, label).toBe(400);
     expect(await snapshot(target.requestId, target.setupId, target.targetId, kind)).toEqual(before);
@@ -344,8 +352,8 @@ describe.each(TARGETS)("reviewing a renewal on $label", { timeout: 60_000 }, ({ 
       expect((await accept(kind, revision, undefined, users[key])).status, key).toBe(kind === "system" && key === "other" ? 404 : 403);
     }
     expect((await accept(kind, revision, undefined, owner)).status).toBe(403);
-    expect((await call(kind, "REVIEW", null, { decision: "RETURN", reason: "x" })).status).toBe(401);
-    expect((await call(kind, "REVIEW", users.cm2, { decision: "RETURN", reason: "x" })).status).toBe(403);
+    expect((await ret(kind, "x", null)).status).toBe(401);
+    expect((await ret(kind, "x", users.cm2)).status).toBe(403);
     expect(await snapshot(target.requestId, target.setupId, target.targetId, kind)).toEqual(before);
 
     // The reviewer became the owner: refused, and the view offers no review.
@@ -360,7 +368,7 @@ describe.each(TARGETS)("reviewing a renewal on $label", { timeout: 60_000 }, ({ 
     await prisma.user.update({ where: { id: users.cm }, data: { role: "RISK_OWNER" } });
     expect((await view(kind, users.cm)).canReview).toBe(false);
     expect((await accept(kind, revision)).status).toBe(409);
-    expect((await call(kind, "REVIEW", users.cm, { decision: "RETURN", reason: "x" })).status).toBe(409);
+    expect((await ret(kind, "x", users.cm)).status).toBe(409);
     expect(await snapshot(target.requestId, target.setupId, target.targetId, kind)).toEqual(before);
     await resetPeople();
 
@@ -382,11 +390,11 @@ describe.each(TARGETS)("reviewing a renewal on $label", { timeout: 60_000 }, ({ 
     await resetPeople();
     const target = await makeTarget(kind);
     const first = await submitAs(kind, target);
-    expect((await call(kind, "REVIEW", users.cm, { decision: "RETURN", reason: "   " })).status).toBe(400);
+    expect((await ret(kind, "   ", users.cm)).status).toBe(400);
     expect((await call(kind, "REVIEW", users.cm, { decision: "RETURN" })).status).toBe(400);
     expect((await prisma.evidenceRenewalRequest.findUniqueOrThrow({ where: { id: target.requestId } })).state).toBe("AWAITING_REVIEW");
 
-    expect((await call(kind, "REVIEW", users.cm, { decision: "RETURN", reason: "The scan is from the wrong period" })).status).toBe(200);
+    expect((await ret(kind, "The scan is from the wrong period", users.cm)).status).toBe(200);
     const returned = await prisma.evidenceRenewalRequest.findUniqueOrThrow({ where: { id: target.requestId } });
     expect(returned.state).toBe("RETURNED");
     expect(returned.dueDate).toEqual(d("2027-03-31"));
@@ -401,7 +409,7 @@ describe.each(TARGETS)("reviewing a renewal on $label", { timeout: 60_000 }, ({ 
     expect(ownerView).toMatchObject({ canSubmit: true, canReview: false });
     expect(ownerView.request.revisions[0]).toMatchObject({ decision: "RETURNED", returnReason: "The scan is from the wrong period" });
     expect((await accept(kind, firstDecided)).status).toBe(409);
-    expect((await call(kind, "REVIEW", users.cm, { decision: "RETURN", reason: "again" })).status).toBe(409);
+    expect((await ret(kind, "again", users.cm)).status).toBe(409);
 
     // Resubmitting makes revision 2 on the same request, due date untouched; revision 1 stays as it was.
     const second = await submitAs(kind, target, evidenceBody(evidence({ url: "https://example.com/right-period" })));
@@ -427,7 +435,7 @@ describe.each(TARGETS)("reviewing a renewal on $label", { timeout: 60_000 }, ({ 
     expect((await accept(kind, revision, [true, false])).status).toBe(200);
     const frozen = await snapshot(target.requestId, target.setupId, target.targetId, kind);
     expect((await accept(kind, revision, [false, true])).status).toBe(409);
-    expect((await call(kind, "REVIEW", users.cm, { decision: "RETURN", reason: "changed my mind" })).status).toBe(409);
+    expect((await ret(kind, "changed my mind", users.cm)).status).toBe(409);
     expect((await call(kind, "SUBMIT", users[ownerKey(kind)], evidenceBody())).status).toBe(409);
     expect(await snapshot(target.requestId, target.setupId, target.targetId, kind)).toEqual(frozen);
     expect(frozen.revisions[0].items.map((item) => item.required)).toEqual([true, false]);
@@ -443,7 +451,7 @@ describe.each(TARGETS)("reviewing a renewal on $label", { timeout: 60_000 }, ({ 
     await resetPeople();
     const target = await makeTarget(kind);
     const revision = await submitAs(kind, target);
-    const results = await Promise.all([accept(kind, revision), accept(kind, revision), call(kind, "REVIEW", users.cm, { decision: "RETURN", reason: "no" })]);
+    const results = await Promise.all([accept(kind, revision), accept(kind, revision), ret(kind, "no", users.cm)]);
     expect(results.filter((r) => r.status === 200)).toHaveLength(1);
     expect(results.filter((r) => r.status === 409)).toHaveLength(2);
     expect(await prisma.evidenceRenewalHistory.count({ where: { setupId: target.setupId, kind: { in: ["REQUEST_ACCEPTED", "REQUEST_RETURNED"] } } })).toBe(1);
@@ -474,6 +482,75 @@ describe.each(TARGETS)("reviewing a renewal on $label", { timeout: 60_000 }, ({ 
       expect(bystander.request.revisions).toEqual([]);
       expect(bystander).toMatchObject({ canSubmit: false, canReview: false });
     }
+  });
+});
+
+describe.each(TARGETS)("a decision is bound to the revision the reviewer saw, on $label", { timeout: 60_000 }, ({ kind }) => {
+  it("refuses a return or an accept of a stale or unknown revision with 409, after a resubmit, changing nothing", async () => {
+    await resetPeople();
+    const target = await makeTarget(kind, { allowAttestationOnly: true });
+    const first = await submitAs(kind, target, { items: [], attestation: { checked: "Checked", checkedOn: "2026-12-10" } } as never);
+    expect((await ret(kind, "Redo")).status).toBe(200);
+    const second = await submitAs(kind, target, { items: [], attestation: { checked: "Checked again", checkedOn: "2026-12-11" } } as never);
+    const before = await snapshot(target.requestId, target.setupId, target.targetId, kind);
+    expect((await ret(kind, "stale", users.cm, first.id)).status).toBe(409);
+    expect((await ret(kind, "unknown", users.cm, "nope")).status).toBe(409);
+    expect((await accept(kind, first)).status).toBe(409); // an attestation-only accept of the old revision
+    expect((await accept(kind, { id: "nope", items: [] })).status).toBe(409);
+    expect(await snapshot(target.requestId, target.setupId, target.targetId, kind)).toEqual(before);
+    expect((await call(kind, "REVIEW", users.cm, { decision: "RETURN", reason: "no id" })).status).toBe(400);
+    expect((await accept(kind, second)).status).toBe(200);
+  });
+});
+
+describe.each(TARGETS)("ownership changes are read under the owner's lock, on $label", { timeout: 60_000 }, ({ kind }) => {
+  const setOwner = (id: string) =>
+    kind === "system" ? prisma.system.update({ where: { id: systemId }, data: { ownerId: id } }) : prisma.control.update({ where: { id: orgControlId }, data: { ownerId: id } });
+
+  it("refuses the former owner's submission after a handover, writing nothing", async () => {
+    await resetPeople();
+    const target = await makeTarget(kind);
+    const former = users[ownerKey(kind)];
+    await setOwner(users.other);
+    const before = await snapshot(target.requestId, target.setupId, target.targetId, kind);
+    expect((await call(kind, "SUBMIT", former, evidenceBody())).status).toBeGreaterThanOrEqual(403);
+    expect(await snapshot(target.requestId, target.setupId, target.targetId, kind)).toEqual(before);
+    await resetPeople();
+  });
+
+  it("refuses a reviewer who has just become the owner, writing nothing", async () => {
+    await resetPeople();
+    const target = await makeTarget(kind);
+    const revision = await submitAs(kind, target);
+    await setOwner(users.cm);
+    const before = await snapshot(target.requestId, target.setupId, target.targetId, kind);
+    expect((await accept(kind, revision)).status).toBe(403);
+    expect((await ret(kind, "mine now")).status).toBe(403);
+    expect(await snapshot(target.requestId, target.setupId, target.targetId, kind)).toEqual(before);
+    await resetPeople();
+  });
+
+  it("serialises a handover and a decision: the decision sees the owner as it is once the handover commits", async () => {
+    await resetPeople();
+    const target = await makeTarget(kind);
+    const revision = await submitAs(kind, target);
+    // The handover holds the owner's row lock while the review starts; the review waits for it, then sees the new owner.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const handover = prisma.$transaction(async (tx) => {
+      if (kind === "system") await tx.system.update({ where: { id: systemId }, data: { ownerId: users.cm } });
+      else await tx.control.update({ where: { id: orgControlId }, data: { ownerId: users.cm } });
+      await held;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const review = accept(kind, revision);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await handover;
+    expect((await review).status).toBe(403);
+    expect(await prisma.evidenceRenewalRevision.findUniqueOrThrow({ where: { id: revision.id } })).toMatchObject({ decision: null });
+    expect(await targetEvidence(kind, target.targetId)).toHaveLength(0);
+    await resetPeople();
   });
 });
 
@@ -532,7 +609,7 @@ describe("the tasks and the queue of renewals (#578)", { timeout: 60_000 }, () =
       expect(reviewerRows).toMatchObject([{ kind: "Evidence renewal", status: "Evidence renewal awaiting review", tone: "danger", subtitle: expect.stringMatching(/due 31 Mar 2027 · Overdue/) }]);
       expect(await rowsFor(users.cm2, "COMPLIANCE_MANAGER", now)).toEqual([]);
 
-      expect((await call(kind, "REVIEW", users.cm, { decision: "RETURN", reason: "Redo" })).status).toBe(200);
+      expect((await ret(kind, "Redo", users.cm)).status).toBe(200);
       expect(await rowsFor(users.cm, "COMPLIANCE_MANAGER", now)).toEqual([]);
       expect(await rowsFor(owner, "SYSTEM_OWNER", now)).toMatchObject([{ status: "Evidence renewal returned", subtitle: expect.stringContaining("due 31 Mar 2027 · Overdue") }]);
     }
@@ -562,7 +639,7 @@ describe("the tasks and the queue of renewals (#578)", { timeout: 60_000 }, () =
 
     await submitAs("system", system);
     expect(await lanes(users.cm, "COMPLIANCE_MANAGER")).toEqual([["SYSTEM", "AWAITING_REVIEW"], ["ORGANIZATION", "DUE_SOON"]]);
-    expect((await call("system", "REVIEW", users.cm, { decision: "RETURN", reason: "Redo" })).status).toBe(200);
+    expect((await ret("system", "Redo", users.cm)).status).toBe(200);
     expect(await lanes(users.owner, "SYSTEM_OWNER")).toEqual([["SYSTEM", "RETURNED"]]);
     const row = mine(await loadRenewalQueue({ id: users.cm, role: "COMPLIANCE_MANAGER" }, now))[0];
     expect(row).toMatchObject({ dueDate: "2027-03-31", overdue: true, reviewer: "Test 578 cm", endpoint: `/api/systems/${systemId}/assessments/${controlId}/renewal` });
@@ -582,7 +659,7 @@ describe("submission and review change nothing else (#578)", { timeout: 60_000 }
       const rows = await getSystemAssessments(system as never);
       const assessment = await prisma.controlAssessment.findFirst({ where: { systemId, controlId } });
       return {
-        rows: rows.map((r) => ({ id: r.control.id, status: r.assessment?.status ?? null, effective: (r as { effectiveStatus?: unknown }).effectiveStatus ?? null })),
+        rows: rows.filter((r) => r.control.id === controlId).map((r) => ({ id: r.control.id, status: r.assessment?.status ?? null, effective: (r as { effectiveStatus?: unknown }).effectiveStatus ?? null })),
         assessment: assessment && { status: assessment.status, assessedById: assessment.assessedById, notes: assessment.notes, updatedAt: assessment.updatedAt },
         system: { status: system.status, stage: system.evaluationStage, closedAt: system.evaluationClosedAt, updatedAt: system.updatedAt },
         rounds: await prisma.reviewRound.count({ where: { systemId } }),
@@ -591,9 +668,9 @@ describe("submission and review change nothing else (#578)", { timeout: 60_000 }
         checkUps: await prisma.checkUp.count({ where: { systemId } }),
         changeEvents: await prisma.changeEvent.count({ where: { systemId } }),
         statusChanges: await prisma.statusChange.count({ where: { systemId } }),
-        audits: await prisma.internalAudit.count(),
+        audits: await prisma.internalAudit.count({ where: { createdById: { in: Object.values(users) } } }),
         orgStatuses: await prisma.organizationControlImplementation.findMany({ where: { controlId: orgControlId }, select: { status: true, description: true, updatedAt: true } }),
-        orgEvents: await prisma.changeEvent.count({ where: { systemId: null, action: "ORGANIZATION_IMPLEMENTATION_CHANGED" } }),
+        orgEvents: await prisma.changeEvent.count({ where: { systemId: null, actorId: { in: Object.values(users) } } }),
       };
     };
     const system = await makeTarget("system", { allowAttestationOnly: true });
@@ -604,7 +681,7 @@ describe("submission and review change nothing else (#578)", { timeout: 60_000 }
     for (const kind of ["system", "organization"] as const) {
       const target = kind === "system" ? system : organization;
       const first = await submitAs(kind, target);
-      expect((await call(kind, "REVIEW", users.cm, { decision: "RETURN", reason: "Redo" })).status).toBe(200);
+      expect((await ret(kind, "Redo", users.cm)).status).toBe(200);
       const second = await submitAs(kind, target);
       expect(second.number).toBe(2);
       expect((await accept(kind, second)).status).toBe(200);

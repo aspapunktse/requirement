@@ -186,7 +186,7 @@ describe("EvidenceRenewalCard", () => {
       await user.click(screen.getByRole("button", { name: "Accept" }));
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
       expect(post?.[0]).toBe("/r/review");
-      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ decision: "ACCEPT", marks: [{ itemId: "i1", required: true }, { itemId: "i2", required: false }] });
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ decision: "ACCEPT", revisionId: "v1", marks: [{ itemId: "i1", required: true }, { itemId: "i2", required: false }] });
     });
 
     it("blocks accepting with nothing required, and returns only with a reason", async () => {
@@ -203,7 +203,7 @@ describe("EvidenceRenewalCard", () => {
       await user.type(screen.getByLabelText("Return reason for A.5.1"), "Wrong period");
       await user.click(ret);
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
-      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ decision: "RETURN", reason: "Wrong period" });
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ decision: "RETURN", revisionId: "v1", reason: "Wrong period" });
     });
 
     it("tells Accepted Evidence from an Accepted owner attestation, with the marks of a decided revision", async () => {
