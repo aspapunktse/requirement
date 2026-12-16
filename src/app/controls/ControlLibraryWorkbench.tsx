@@ -390,6 +390,9 @@ export function ControlLibraryWorkbench({ view }: { view: LibraryView }) {
               Download CSV
             </button>
             {canEdit && <span className="cl-later">Import: coming later</span>}
+            <Link className="hc-btn" href="/controls/renewals">
+              Evidence renewals
+            </Link>
           </div>
         </div>
         {implemented > 0 && (

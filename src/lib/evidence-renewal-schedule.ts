@@ -2,15 +2,17 @@ import { Prisma, type EvidenceRenewalHistoryKind, type EvidenceRenewalRequestSta
 import { SYSTEM_ACTOR } from "@/lib/change-events";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { prisma } from "@/lib/prisma";
-import { nextCadenceDateAfter, nextRenewalDueDate, renewalHasOpened, type FinalRequest } from "@/lib/evidence-renewal-rules";
+import { expiryDueFromAccepted, nextCadenceDateAfter, nextRenewalDueDate, renewalHasOpened, type FinalRequest } from "@/lib/evidence-renewal-rules";
+import type { EvidenceDates } from "@/lib/evidence";
 import { utcToday } from "@/lib/vendor-review-rules";
 
 /**
  * The Evidence renewal schedule (#577, slice 2 of #548): the daily job that opens a request, completing one, and ending one when
  * renewal is disabled. The due-date maths is `nextRenewalDueDate` in `evidence-renewal-rules.ts`.
  *
- * Required Evidence: until #578 lets the reviewer mark items required or optional, EVERY current Evidence item on the target
- * counts as required (and "the accepted set" is simply the target's current Evidence). #578 narrows it to the required ones.
+ * Required Evidence (#578): once a reviewer has accepted a revision, the items they marked required in the LATEST accepted revision
+ * drive an expiry-driven due date (`latestAcceptedRequired`); optional items and Evidence added by hand since don't. Before any
+ * accepted revision exists, every current Evidence item on the target counts, as slice 2 had it.
  *
  * Every write and its history row commit in one transaction, every query on `tx`. The target's row (the Assessment or the
  * implementation) is the lock, taken `FOR UPDATE` first, the same one the setup writes take, so the job, a disable and a completion
@@ -31,7 +33,7 @@ async function history(db: Db, setupId: string, kind: EvidenceRenewalHistoryKind
 }
 
 /** Locks the target row of a setup (its Assessment or its implementation) `FOR UPDATE`. */
-async function lockTargetOf(db: Db, setup: { controlAssessmentId: string | null; organizationControlImplementationId: string | null }) {
+export async function lockTargetOf(db: Db, setup: { controlAssessmentId: string | null; organizationControlImplementationId: string | null }) {
   if (setup.controlAssessmentId) await db.$queryRaw`SELECT "id" FROM "ControlAssessment" WHERE "id" = ${setup.controlAssessmentId} FOR UPDATE`;
   else if (setup.organizationControlImplementationId) {
     await db.$queryRaw`SELECT "id" FROM "OrganizationControlImplementation" WHERE "id" = ${setup.organizationControlImplementationId} FOR UPDATE`;
@@ -47,6 +49,42 @@ export async function endOpenRenewalRequest(tx: Db, setupId: string, reason: str
   if (!open) return null;
   await tx.evidenceRenewalRequest.update({ where: { id: open.id }, data: { state: "ENDED", endedAt: now, endReason: reason } });
   return open.dueDate;
+}
+
+/**
+ * The Evidence items the reviewer marked required in the setup's latest accepted revision (dates only), or null when no revision
+ * was ever accepted (an attestation alone gives an empty list: accepted, with nothing that expires). Read on `db`.
+ */
+export async function latestAcceptedRequired(db: Db, setupId: string): Promise<{ items: EvidenceDates[]; attestedOn: Date | null } | null> {
+  const revision = await db.evidenceRenewalRevision.findFirst({
+    where: { decision: "ACCEPTED", request: { setupId } },
+    orderBy: [{ decidedAt: "desc" }, { id: "desc" }],
+    select: { attestationCheckedOn: true, items: { where: { required: true }, select: { collectedAt: true, expiresAt: true } } },
+  });
+  return revision ? { items: revision.items, attestedOn: revision.attestationCheckedOn } : null;
+}
+
+/**
+ * True when an enabled, expiry-driven setup has an accepted revision, no request open, and nothing to count the next due date
+ * from: no required item expires and the Control has no Evidence validity period (or there is no attestation date). The daily job
+ * skips such a setup without error; Compliance Managers are told on the Renewal card and in the queue. Read on `db`.
+ */
+export async function cannotScheduleNext(db: Db, setupId: string): Promise<boolean> {
+  const setup = await db.evidenceRenewalSetup.findUnique({
+    where: { id: setupId },
+    select: {
+      enabled: true,
+      mode: true,
+      controlAssessment: { select: { control: { select: { evidenceValidityMonths: true } } } },
+      implementation: { select: { control: { select: { evidenceValidityMonths: true } } } },
+    },
+  });
+  if (!setup || !setup.enabled || setup.mode !== "EXPIRY") return false;
+  if (await db.evidenceRenewalRequest.findFirst({ where: { setupId, state: NON_FINAL_REQUEST }, select: { id: true } })) return false;
+  const accepted = await latestAcceptedRequired(db, setupId);
+  if (!accepted) return false;
+  const validityMonths = (setup.controlAssessment ?? setup.implementation)?.control.evidenceValidityMonths ?? null;
+  return expiryDueFromAccepted(accepted.items, accepted.attestedOn, validityMonths) === null;
 }
 
 export type OpenRenewalsSummary = { setups: number; opened: number; existing: number; failed: number };
@@ -93,7 +131,8 @@ export async function openDueEvidenceRenewals(now = new Date(), options: { setup
           where: { setupId: id, state: { in: FINAL_STATES } },
           select: { state: true, dueDate: true, acceptedAt: true, endedAt: true },
         })) as FinalRequest[];
-        const dueDate = nextRenewalDueDate(setup, evidence, validityMonths, finals);
+        const accepted = await latestAcceptedRequired(tx, id);
+        const dueDate = nextRenewalDueDate(setup, evidence, validityMonths, finals, accepted?.items ?? null, accepted?.attestedOn ?? null);
         if (!dueDate || !renewalHasOpened(dueDate, today)) return "skipped";
         await tx.evidenceRenewalRequest.create({ data: { setupId: id, dueDate, openedAt: now } });
         await history(tx, id, "REQUEST_OPENED", `Opened the renewal request due ${formatDay(dueDate.toISOString())}`, SYSTEM_ACTOR);
@@ -123,7 +162,7 @@ export async function openDueEvidenceRenewals(now = new Date(), options: { setup
  * so nothing more is stored. An expiry-driven setup returns null: its next date comes from the Evidence accepted with it.
  * Throws `EvidenceRenewalRequestError`, with nothing written, when the request is missing or already final. Every query uses `tx`.
  */
-export async function completeEvidenceRenewalRequest(tx: Db, requestId: string, acceptedAt: Date, options: { actorId?: string } = {}): Promise<{ nextDueDate: Date | null }> {
+export async function completeEvidenceRenewalRequest(tx: Db, requestId: string, acceptedAt: Date, options: { actorId?: string; note?: string } = {}): Promise<{ nextDueDate: Date | null }> {
   const found = await tx.evidenceRenewalRequest.findUnique({
     where: { id: requestId },
     select: { setup: { select: { controlAssessmentId: true, organizationControlImplementationId: true } } },
@@ -141,7 +180,7 @@ export async function completeEvidenceRenewalRequest(tx: Db, requestId: string, 
     tx,
     setup.id,
     "REQUEST_ACCEPTED",
-    `Accepted the renewal request due ${formatDay(request.dueDate.toISOString())}${nextDueDate ? `; the next is due ${formatDay(nextDueDate.toISOString())}` : ""}`,
+    `Accepted the renewal request due ${formatDay(request.dueDate.toISOString())}${nextDueDate ? `; the next is due ${formatDay(nextDueDate.toISOString())}` : ""}${options.note ? ` (${options.note})` : ""}`,
     options.actorId ?? SYSTEM_ACTOR,
   );
   return { nextDueDate };

@@ -5,14 +5,17 @@ import { closedRefusalText } from "@/lib/system-closed";
 import { ensureAssessment } from "@/lib/status-history";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { formatDate, utcToday } from "@/lib/vendor-review-rules";
-import { endOpenRenewalRequest, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
+import { cannotScheduleNext, endOpenRenewalRequest, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
+import { loadLastAccepted, loadRevisionViews } from "@/lib/evidence-renewal-revisions";
 import {
   canManageEvidenceRenewal,
   isEligibleRenewalReviewer,
   renewalProblems,
   RENEWAL_MODE_LABEL,
+  type RenewalProblem,
   renewalIsOverdue,
   type RenewalMode,
+  type RenewalRequestState,
   type RenewalView,
 } from "@/lib/evidence-renewal-rules";
 
@@ -29,13 +32,13 @@ import {
 
 export type RenewalTarget = { kind: "SYSTEM"; systemId: string; controlId: string } | { kind: "ORGANIZATION"; controlId: string };
 
-type Actor = { id: string; role: UserRole };
-type Db = Prisma.TransactionClient;
-export type RenewalResult<T = object> = ({ status: 200 } & T) | { status: 400 | 404 | 409; error: string };
+export type Actor = { id: string; role: UserRole };
+export type Db = Prisma.TransactionClient;
+export type RenewalResult<T = object> = ({ status: 200 } & T) | { status: 400 | 403 | 404 | 409; error: string };
 
-class Refusal extends Error {
+export class Refusal extends Error {
   constructor(
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 403 | 404 | 409,
     message: string,
   ) {
     super(message);
@@ -43,7 +46,7 @@ class Refusal extends Error {
 }
 
 /** Runs `work` in one transaction; a `Refusal` thrown inside rolls everything back and becomes the refusal result. */
-async function write<T extends object>(work: (tx: Db) => Promise<T>): Promise<RenewalResult<T>> {
+export async function write<T extends object>(work: (tx: Db) => Promise<T>): Promise<RenewalResult<T>> {
   try {
     return { status: 200, ...(await prisma.$transaction(work)) };
   } catch (error) {
@@ -56,10 +59,10 @@ async function write<T extends object>(work: (tx: Db) => Promise<T>): Promise<Re
   }
 }
 
-type Owner = { id: string; name: string; deactivatedAt: Date | null } | null;
+export type Owner = { id: string; name: string; deactivatedAt: Date | null } | null;
 
 /** The target's current owner and whether the target is closed, read on `db`. Throws a 404 Refusal when the System or Control is gone. */
-async function readOwner(db: Db, target: RenewalTarget): Promise<{ owner: Owner; closed: string | null }> {
+export async function readOwner(db: Db, target: RenewalTarget): Promise<{ owner: Owner; closed: string | null }> {
   if (target.kind === "SYSTEM") {
     const system = await db.system.findUnique({
       where: { id: target.systemId },
@@ -81,7 +84,7 @@ const SETUP_INCLUDE = {
 } satisfies Prisma.EvidenceRenewalSetupInclude;
 
 /** The existing setup of the target (no row is made), or null. */
-async function findSetup(db: Db, target: RenewalTarget) {
+export async function findSetup(db: Db, target: RenewalTarget) {
   if (target.kind === "SYSTEM") {
     return db.evidenceRenewalSetup.findFirst({
       where: { controlAssessment: { systemId: target.systemId, controlId: target.controlId } },
@@ -250,7 +253,28 @@ export async function loadRenewalView(user: Actor, target: RenewalTarget): Promi
             orderBy: [{ name: "asc" }, { id: "asc" }],
           })
         : [];
-      const open = setup ? await tx.evidenceRenewalRequest.findFirst({ where: { setupId: setup.id, state: NON_FINAL_REQUEST }, select: { dueDate: true } }) : null;
+      const open = setup ? await tx.evidenceRenewalRequest.findFirst({ where: { setupId: setup.id, state: NON_FINAL_REQUEST }, select: { id: true, state: true, dueDate: true } }) : null;
+      const problems: RenewalProblem[] = setup?.enabled ? renewalProblems(owner, setup.reviewer) : [];
+      const reviewProblems = [...problems]; // what blocks a review: not the scheduling note below
+      if (setup?.enabled && canManage && (await cannotScheduleNext(tx, setup.id))) problems.push("NO_NEXT_DUE_DATE");
+      // The pending submission's content is for the people who work on it: the owner, the named reviewer, Compliance Managers and Admins.
+      const sees = showHistory || (owner !== null && owner.id === user.id) || (setup !== null && setup.reviewerId === user.id);
+      const revisions = open && sees ? await loadRevisionViews(tx, open.id) : [];
+      const openState = open ? (open.state as RenewalRequestState) : null;
+      const latest = revisions[revisions.length - 1];
+      const canSubmit = setup?.enabled === true && closed === null && owner !== null && owner.id === user.id && owner.deactivatedAt === null && (openState === "OPEN" || openState === "RETURNED");
+      const canReview =
+        setup?.enabled === true &&
+        closed === null &&
+        openState === "AWAITING_REVIEW" &&
+        setup.reviewerId === user.id &&
+        isEligibleRenewalReviewer(setup.reviewer) &&
+        !reviewProblems.includes("REVIEWER_IS_OWNER") &&
+        (owner === null || owner.id !== user.id) &&
+        latest !== undefined &&
+        latest.decision === null &&
+        latest.submittedById !== user.id;
+      const lastAccepted = setup ? await loadLastAccepted(tx, setup.id) : null;
       const view: RenewalView = {
         canManage,
         readOnlyReason: closed,
@@ -263,8 +287,11 @@ export async function loadRenewalView(user: Actor, target: RenewalTarget): Promi
           allowAttestationOnly: setup.allowAttestationOnly,
         },
         owner: owner && { id: owner.id, name: owner.name, deactivated: owner.deactivatedAt !== null },
-        request: open && { state: "OPEN", dueDate: formatDate(open.dueDate), overdue: renewalIsOverdue(open.dueDate, utcToday(new Date())) },
-        problems: setup?.enabled ? renewalProblems(owner, setup.reviewer) : [],
+        request: open && { id: open.id, state: open.state as RenewalRequestState, dueDate: formatDate(open.dueDate), overdue: renewalIsOverdue(open.dueDate, utcToday(new Date())), revisions },
+        canSubmit,
+        canReview,
+        lastAccepted,
+        problems,
         history: history.map((entry) => ({
           at: entry.createdAt.toISOString(),
           by: actorName.get(entry.actorId) ?? "Unknown user",

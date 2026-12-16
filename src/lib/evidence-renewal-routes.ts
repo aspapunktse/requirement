@@ -11,7 +11,10 @@ import {
   disableRenewalSchema,
   reassignRenewalSchema,
   renewalSetupSchema,
+  reviewRenewalSchema,
+  submitRenewalSchema,
 } from "@/lib/evidence-renewal-rules";
+import { reviewRenewal, submitRenewal } from "@/lib/evidence-renewal-review";
 import { disableRenewal, loadRenewalView, reassignRenewalReviewer, saveRenewalSetup, type RenewalResult, type RenewalTarget } from "@/lib/evidence-renewal";
 
 /**
@@ -25,8 +28,8 @@ import { disableRenewal, loadRenewalView, reassignRenewalReviewer, saveRenewalSe
 type User = { id: string; role: UserRole };
 type Resolved = { target: RenewalTarget } | { response: NextResponse };
 
-const json = (result: RenewalResult) =>
-  result.status === 200 ? NextResponse.json({ ok: true }) : NextResponse.json({ error: result.error }, { status: result.status });
+const json = (result: RenewalResult<{ outcome?: string }>) =>
+  result.status === 200 ? NextResponse.json({ ok: true, ...("outcome" in result && result.outcome ? { outcome: result.outcome } : {}) }) : NextResponse.json({ error: result.error }, { status: result.status });
 
 /** The System-level guard of a write: 404 if the user can't see the System, 409 if it is closed. */
 export async function systemWriteGuard(user: User, systemId: string): Promise<NextResponse | null> {
@@ -103,4 +106,34 @@ export async function reassignRenewalRoute(request: NextRequest, resolve: Resolv
   const parsed = reassignRenewalSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
   return json(await reassignRenewalReviewer(auth.user, resolved.target, parsed.data.reviewerId, parsed.data.reason));
+}
+
+/**
+ * `POST .../renewal/submit` (#578): the current owner submits a revision. Signed in (401), the System visible and open (404, 409),
+ * the target exists (404), the body (400), then the write, which refuses a user who isn't the owner (403) and the rest (400, 409)
+ * with nothing written.
+ */
+export async function submitRenewalRoute(request: NextRequest, resolve: Resolve, guard?: Guard) {
+  const auth = await authenticate(request);
+  if ("response" in auth) return auth.response;
+  const refused = guard ? await guard(auth.user) : null;
+  if (refused) return refused;
+  const resolved = await resolve(auth.user);
+  if ("response" in resolved) return resolved.response;
+  const parsed = submitRenewalSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+  return json(await submitRenewal(auth.user, resolved.target, parsed.data));
+}
+
+/** `POST .../renewal/review` (#578): the named reviewer accepts (marking each item) or returns with a reason; same order of checks. */
+export async function reviewRenewalRoute(request: NextRequest, resolve: Resolve, guard?: Guard) {
+  const auth = await authenticate(request);
+  if ("response" in auth) return auth.response;
+  const refused = guard ? await guard(auth.user) : null;
+  if (refused) return refused;
+  const resolved = await resolve(auth.user);
+  if ("response" in resolved) return resolved.response;
+  const parsed = reviewRenewalSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+  return json(await reviewRenewal(auth.user, resolved.target, parsed.data));
 }

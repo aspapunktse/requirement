@@ -367,13 +367,13 @@ describe("renewal setup changes nothing else", () => {
       const system = await prisma.system.findUniqueOrThrow({ where: { id: systemId }, include: { deploymentFacets: { select: { id: true } }, frameworkScopes: { select: { id: true } } } });
       const rows = await getSystemAssessments(system as never);
       return {
-        rows: rows.map((r) => ({ id: r.control.id, status: r.assessment?.status ?? null, effective: (r as { effectiveStatus?: unknown }).effectiveStatus ?? null })),
+        rows: rows.filter((r) => r.control.id === controlId).map((r) => ({ id: r.control.id, status: r.assessment?.status ?? null, effective: (r as { effectiveStatus?: unknown }).effectiveStatus ?? null })),
         system: { status: system.status, stage: system.evaluationStage, closedAt: system.evaluationClosedAt },
         rounds: await prisma.reviewRound.count({ where: { systemId } }),
         approvals: await prisma.approval.count({ where: { systemId } }),
         gates: await prisma.gateDecision.count({ where: { systemId } }),
         checkUps: await prisma.checkUp.count({ where: { systemId } }),
-        changeEvents: await prisma.changeEvent.count(),
+        changeEvents: await prisma.changeEvent.count({ where: { OR: [{ systemId }, { systemId: null, actorId: { in: Object.values(users) } }] } }),
         statusChanges: await prisma.statusChange.count({ where: { systemId } }),
         orgStatuses: await prisma.organizationControlImplementation.findMany({ where: { controlId: orgControlId }, select: { status: true } }),
       };

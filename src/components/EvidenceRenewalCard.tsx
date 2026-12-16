@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { describeProblem, RENEWAL_MODE_LABEL, type RenewalMode, type RenewalView } from "@/lib/evidence-renewal-rules";
+import { EvidenceRenewalWork } from "@/components/EvidenceRenewalWork";
+import { describeProblem, RENEWAL_MODE_LABEL, RENEWAL_STATE_LABEL, type RenewalMode, type RenewalView } from "@/lib/evidence-renewal-rules";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -34,9 +35,9 @@ type Panel = "setup" | "reassign" | "disable" | null;
  * Organization Control Implementation on the Organization Controls page. It shows the setup read-only to everyone who can see the
  * target (status, reviewer, owner, how the due date is found, whether an attestation alone is allowed, and what is wrong), and
  * gives a Compliance Manager the forms to enable or edit it, reassign the reviewer and disable it, each through `endpoint`
- * (`GET`/`PUT`, and `POST` to `/disable` and `/reassign`). A Compliance Manager also reads the history. The open request (#577) shows its due date and state. There is no submission yet (#578). Loads itself unless the page passes `initial`; every write reloads the card from the server.
+ * (`GET`/`PUT`, and `POST` to `/disable` and `/reassign`). A Compliance Manager also reads the history. The open request (#577) shows its due date and state; submitting and reviewing it (#578) is `EvidenceRenewalWork` inside the card. Loads itself unless the page passes `initial`; every write reloads the card from the server, and `onChanged` tells the page around it (the renewal queue) to refresh.
  */
-export function EvidenceRenewalCard({ endpoint, controlCode, initial }: { endpoint: string; controlCode: string; initial?: RenewalView }) {
+export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged }: { endpoint: string; controlCode: string; initial?: RenewalView; onChanged?: () => void }) {
   const [view, setView] = useState<RenewalView | null>(initial ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
@@ -58,7 +59,10 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial }: { endpoi
       setLoadError(result.error);
     }
   }, []);
-  const load = useCallback(async () => apply(await fetchRenewal(endpoint)), [apply, endpoint]);
+  const load = useCallback(async () => {
+    apply(await fetchRenewal(endpoint));
+    onChanged?.();
+  }, [apply, endpoint, onChanged]);
 
   useEffect(() => {
     if (initial !== undefined) return;
@@ -166,7 +170,7 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial }: { endpoi
                 <dt>Renewal request</dt>
                 <dd>
                   {view.request
-                    ? `Open, due ${day(view.request.dueDate)}${view.request.overdue ? " (overdue)" : ""}`
+                    ? `${RENEWAL_STATE_LABEL[view.request.state]}, due ${day(view.request.dueDate)}${view.request.overdue ? " (overdue)" : ""}`
                     : "None open; one opens 30 days before the due date"}
                 </dd>
               </div>
@@ -181,6 +185,9 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial }: { endpoi
               {describeProblem(problem, people)}
             </p>
           ))}
+          {setup.enabled && (view.request?.revisions.length || view.canSubmit || view.canReview || view.lastAccepted) ? (
+            <EvidenceRenewalWork view={view} endpoint={endpoint} controlCode={controlCode} done={load} />
+          ) : null}
         </>
       )}
       {view.readOnlyReason && <p className="sc-faint">{view.readOnlyReason}</p>}

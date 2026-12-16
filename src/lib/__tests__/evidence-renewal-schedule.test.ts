@@ -228,7 +228,7 @@ describe.each<[Kind, string]>([
     await run(at("2020-01-02"), setupId);
     const target = kind === "system" ? ({ kind: "SYSTEM", systemId, controlId } as const) : ({ kind: "ORGANIZATION", controlId: orgControlId } as const);
     const loaded = await loadRenewalView({ id: users.cm, role: "COMPLIANCE_MANAGER" }, target);
-    expect(loaded.status === 200 && loaded.view.request).toEqual({ state: "OPEN", dueDate: "2020-01-15", overdue: true });
+    expect(loaded.status === 200 && loaded.view.request).toMatchObject({ state: "OPEN", dueDate: "2020-01-15", overdue: true, revisions: [] });
   });
 });
 

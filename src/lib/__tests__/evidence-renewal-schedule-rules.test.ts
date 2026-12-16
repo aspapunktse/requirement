@@ -59,7 +59,7 @@ describe("the next due date of an expiry-driven setup", () => {
   it("makes no request for a date an accepted request already covered", () => {
     const accepted: FinalRequest = { state: "ACCEPTED", dueDate: d("2027-10-15"), acceptedAt: d("2027-10-01"), endedAt: null };
     expect(nextRenewalDueDate(expirySetup, [ev("2026-10-15")], 12, [accepted])).toBeNull();
-    // An accepted request for another date doesn't stop it. (Until #578 marks items required, the old item still counts.)
+    // An accepted request for another date doesn't stop it. (With no accepted revision the target's current Evidence counts.)
     const earlier: FinalRequest = { ...accepted, dueDate: d("2027-01-01") };
     expect(nextRenewalDueDate(expirySetup, [ev("2026-10-15")], 12, [earlier])).toEqual(d("2027-10-15"));
   });
@@ -67,6 +67,40 @@ describe("the next due date of an expiry-driven setup", () => {
   it("is not stopped by an ended request: re-enabling renewal opens again for the same date", () => {
     const ended: FinalRequest = { state: "ENDED", dueDate: d("2027-10-15"), acceptedAt: null, endedAt: d("2027-09-01") };
     expect(nextRenewalDueDate(expirySetup, [ev("2026-10-15")], 12, [ended])).toEqual(d("2027-10-15"));
+  });
+});
+
+describe("required Evidence of the latest accepted revision (#578)", () => {
+  it("lets only the required items drive the due date: an earlier optional item and Evidence added by hand don't", () => {
+    const targetEvidence = [ev("2026-10-15", "2027-01-10"), ev("2026-12-01", "2027-02-02"), ev("2026-12-02", "2027-01-05")];
+    const required = [ev("2026-12-01", "2027-02-02"), ev("2026-12-01", "2027-05-05")];
+    expect(nextRenewalDueDate(expirySetup, targetEvidence, 12, [], required)).toEqual(d("2027-02-02"));
+    expect(nextRenewalDueDate(expirySetup, targetEvidence, 12, [], null)).toEqual(d("2027-01-05"));
+  });
+
+  it("uses the validity period for a required item with no expiry of its own", () => {
+    expect(nextRenewalDueDate(expirySetup, [], 6, [], [ev("2026-12-01")])).toEqual(d("2027-06-01"));
+  });
+
+  it("counts an attestation alone, or required items with no expiry, from the day it was checked plus the validity period", () => {
+    expect(nextRenewalDueDate(expirySetup, [], 12, [], [], d("2026-12-10"))).toEqual(d("2027-12-10"));
+    expect(nextRenewalDueDate(expirySetup, [], 3, [], [ev("2026-11-01")], d("2026-11-30"))).toEqual(d("2027-02-28"));
+    expect(nextRenewalDueDate(expirySetup, [], 12, [], [ev("2026-11-01", "2027-06-01")], d("2026-12-10"))).toEqual(d("2027-06-01"));
+  });
+
+  it("gives no date when nothing can be counted from (no validity period, or no attestation date): not the first due date again", () => {
+    expect(nextRenewalDueDate(expirySetup, [ev("2026-12-01", "2027-01-01")], 12, [], [])).toBeNull();
+    expect(nextRenewalDueDate(expirySetup, [], 12, [], [], null)).toBeNull();
+    expect(nextRenewalDueDate(expirySetup, [], null, [], [ev("2026-12-01")], d("2026-12-10"))).toBeNull();
+  });
+
+  it("still makes no request for a date an accepted request already covered", () => {
+    const accepted: FinalRequest = { state: "ACCEPTED", dueDate: d("2027-02-02"), acceptedAt: d("2027-01-20"), endedAt: null };
+    expect(nextRenewalDueDate(expirySetup, [], 12, [accepted], [ev("2026-12-01", "2027-02-02")])).toBeNull();
+  });
+
+  it("changes nothing for a cadence setup", () => {
+    expect(nextRenewalDueDate(cadenceSetup(3), [], null, [], [ev("2026-10-15", "2026-11-01")])).toEqual(d("2027-01-31"));
   });
 });
 
