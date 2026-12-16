@@ -132,6 +132,8 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
   const setup = view.setup;
   const people = { owner: view.owner?.name ?? null, reviewer: setup?.reviewer.name ?? "" };
   const reviewerChoices = view.reviewers;
+  // Fully inherited coverage: renewal is requested from the source, so there is nothing to set up or edit here (#579).
+  const inherited = view.ineligibleReason?.startsWith("Fully inherited from") ? view.ineligibleReason : null;
 
   return (
     <section className="sc-dsec" aria-label={`Renewal of ${controlCode}`}>
@@ -142,7 +144,7 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
         </p>
       )}
       {setup === null ? (
-        <p className="sc-faint">Evidence renewal is not set up on this target.</p>
+        <p className="sc-faint">{inherited ? `Not set up here: ${inherited}` : "Evidence renewal is not set up on this target."}</p>
       ) : (
         <>
           <div className="sc-evmain">
@@ -185,7 +187,7 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
               Paused: {view.request.paused.reason}. The request keeps its due date and resumes when the target can take renewal again; nothing can be submitted or reviewed meanwhile.
             </p>
           )}
-          {!view.request && view.ineligibleReason && (
+          {!view.request && view.ineligibleReason && !(inherited && !setup.enabled) && (
             <p role="status" className="sc-faint">
               Not requested here: {view.ineligibleReason}
             </p>
@@ -202,11 +204,13 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
       )}
       {view.readOnlyReason && <p className="sc-faint">{view.readOnlyReason}</p>}
 
-      {view.canManage && panel === null && (
+      {view.canManage && panel === null && !(inherited && !setup?.enabled) && (
         <div className="sc-btnrow">
-          <button type="button" className="hc-btn" onClick={() => open("setup")}>
-            {setup === null ? "Set up renewal" : setup.enabled ? "Edit setup" : "Re-enable renewal"}
-          </button>
+          {!inherited && (
+            <button type="button" className="hc-btn" onClick={() => open("setup")}>
+              {setup === null ? "Set up renewal" : setup.enabled ? "Edit setup" : "Re-enable renewal"}
+            </button>
+          )}
           {setup && (
             <button type="button" className="hc-btn" onClick={() => open("reassign")}>
               Reassign reviewer

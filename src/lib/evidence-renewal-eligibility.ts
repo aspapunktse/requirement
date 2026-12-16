@@ -45,6 +45,29 @@ const REASON_ORGANIZATION_LEFT_SCOPE = "The Control is no longer an Organization
 /** The pause reason of a closed System, in the words of the refusal a write on it gets. */
 const closedReason = (status: string) => (status === "NOT_SELECTED" ? "The System was not selected and is closed" : "The System was rejected and is closed");
 
+/** The pause reason for a fully inherited source (Shared is not fully inherited), or null. */
+function fullyInheritedReason(source: Parameters<typeof isInheritanceSource>[0]): string | null {
+  if (!isInheritanceSource(source) || isSharedSource(source)) return null;
+  return `${FULLY_INHERITED_PREFIX} ${source.kind === "ORGANIZATION" ? "the Organization" : `Provider ${source.provider.name}`}: renewal is requested there`;
+}
+
+export const FULLY_INHERITED_PREFIX = "Fully inherited from";
+
+/**
+ * Where a System's Control Assessment is fully inherited from, in words ("the Organization", "Provider X"), or null. Unlike
+ * `renewalIneligibleReason` it needs no setup and no Assessment row, so the card and a first setup can ask it. Read-only.
+ */
+export async function fullyInheritedFrom(db: Db, systemId: string, controlId: string): Promise<string | null> {
+  const [control, assessment] = await Promise.all([
+    db.control.findUnique({ where: { id: controlId } }),
+    db.controlAssessment.findFirst({ where: { systemId, controlId } }),
+  ]);
+  if (!control) return null;
+  const effective = await loadEffectiveStatus(systemId, control, assessment ? toOwnAssessment(assessment) : null, db);
+  const reason = fullyInheritedReason(effective.source);
+  return reason && reason.slice(FULLY_INHERITED_PREFIX.length + 1).replace(": renewal is requested there", "");
+}
+
 type TargetKeys = { controlAssessmentId: string | null; organizationControlImplementationId: string | null };
 
 /**
@@ -87,11 +110,7 @@ export async function renewalIneligibleReason(db: Db, setup: TargetKeys): Promis
     if (assessment.system.evaluationClosedAt) return closedReason(assessment.system.status);
     if (!controlAppliesToSystem(assessment.control, withEffectiveScope(assessment.system))) return REASON_CONTROL_LEFT_SCOPE;
     const effective = await loadEffectiveStatus(assessment.systemId, assessment.control, toOwnAssessment(assessment), db);
-    if (isInheritanceSource(effective.source) && !isSharedSource(effective.source)) {
-      const source = effective.source;
-      return `Fully inherited from ${source.kind === "ORGANIZATION" ? "the Organization" : `Provider ${source.provider.name}`}: renewal is requested there`;
-    }
-    return null;
+    return fullyInheritedReason(effective.source);
   }
   if (setup.organizationControlImplementationId) {
     const implementation = await db.organizationControlImplementation.findUnique({

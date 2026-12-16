@@ -6,7 +6,7 @@ import { ensureAssessment } from "@/lib/status-history";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { formatDate, utcToday } from "@/lib/vendor-review-rules";
 import { cannotScheduleNext, endOpenRenewalRequest, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
-import { renewalIneligibleReason } from "@/lib/evidence-renewal-eligibility";
+import { fullyInheritedFrom, renewalIneligibleReason } from "@/lib/evidence-renewal-eligibility";
 import { loadLastAccepted, loadRevisionViews } from "@/lib/evidence-renewal-revisions";
 import {
   canManageEvidenceRenewal,
@@ -147,6 +147,9 @@ export async function saveRenewalSetup(actor: Actor, target: RenewalTarget, inpu
     const { owner, closed } = await readOwner(tx, target);
     if (closed) throw new Refusal(409, closed);
     const targetId = await lockTarget(tx, target, actor.id);
+    // Renewal is requested from the source of fully inherited coverage, not from the dependent (#579).
+    const inheritedFrom = target.kind === "SYSTEM" ? await fullyInheritedFrom(tx, target.systemId, target.controlId) : null;
+    if (inheritedFrom) throw new Refusal(409, `This Control's Evidence is inherited from ${inheritedFrom}; set up renewal there`);
     const existing = await findSetup(tx, target);
     if (existing && existing.reviewerId !== input.reviewerId) {
       throw new Refusal(400, "To change the reviewer, reassign it with a reason");
@@ -276,6 +279,9 @@ export async function loadRenewalView(user: Actor, target: RenewalTarget): Promi
         latest.decision === null &&
         latest.submittedById !== user.id;
       const lastAccepted = setup ? await loadLastAccepted(tx, setup.id) : null;
+      // An enabled setup says why it is paused; a target with no enabled setup says where renewal is requested instead (#579).
+      const inheritedFrom = !setup?.enabled && !closed && target.kind === "SYSTEM" ? await fullyInheritedFrom(tx, target.systemId, target.controlId) : null;
+      const ineligibleReason = setup?.enabled ? await renewalIneligibleReason(tx, setup) : inheritedFrom && `Fully inherited from ${inheritedFrom}: renewal is requested there`;
       const view: RenewalView = {
         canManage,
         readOnlyReason: closed,
@@ -296,7 +302,7 @@ export async function loadRenewalView(user: Actor, target: RenewalTarget): Promi
           paused: open.state === "PAUSED" ? { reason: open.pauseReason ?? "Paused", since: open.pausedAt?.toISOString() ?? null } : null,
           revisions,
         },
-        ineligibleReason: setup?.enabled ? await renewalIneligibleReason(tx, setup) : null,
+        ineligibleReason,
         canSubmit,
         canReview,
         lastAccepted,

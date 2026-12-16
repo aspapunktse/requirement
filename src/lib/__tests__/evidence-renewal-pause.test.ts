@@ -13,6 +13,7 @@ import { getEvidenceRenewalTasks } from "@/lib/evidence-renewal-tasks";
 import { getSystemAssessments } from "@/lib/control-assessments";
 import { decideAtOg3 } from "@/lib/gate-decisions";
 import { parseDate } from "@/lib/vendor-review-rules";
+import { PUT as SETUP } from "@/app/api/systems/[id]/assessments/[controlId]/renewal/route";
 import { POST as SUBMIT } from "@/app/api/systems/[id]/assessments/[controlId]/renewal/submit/route";
 
 /**
@@ -294,6 +295,49 @@ describe("a paused request can't be worked, and is not an ended one (#579)", { t
     await prisma.organizationControlImplementation.update({ where: { controlId }, data: { status: "IN_PROGRESS" } });
     await reconcileEvidenceRenewalForSystem(systemId);
     expect(await requestOf(target.requestId)).toMatchObject({ state: "RETURNED", dueDate: d(DUE) });
+  });
+
+  describe("setting up renewal on a fully inherited target", () => {
+    const body = () => ({ reviewerId: users.cm, mode: "EXPIRY", cadenceMonths: null, firstDueDate: DUE, allowAttestationOnly: true });
+    const put = () =>
+      SETUP(requestAs(`/api/systems/${systemId}/assessments/${controlId}/renewal`, users.cm, "PUT", body()), { params: Promise.resolve({ id: systemId, controlId }) } as never);
+    const rows = async () => ({
+      setups: await prisma.evidenceRenewalSetup.count({ where: { controlAssessment: { systemId } } }),
+      history: await prisma.evidenceRenewalHistory.count({ where: { setup: { controlAssessment: { systemId } } } }),
+      assessments: await prisma.controlAssessment.count({ where: { systemId } }),
+    });
+
+    it("refuses the PUT with 409 naming the source, writes nothing, and the card says so; it saves once the coverage is not inherited", async () => {
+      await resetWorld();
+      await prisma.controlAssessment.deleteMany({ where: { systemId, controlId } });
+      await prisma.organizationControlImplementation.create({ data: { controlId, status: "FULFILLED", description: "Done" } });
+      const before = await rows();
+      const response = await put();
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toBe("This Control's Evidence is inherited from the Organization; set up renewal there");
+      expect(await rows()).toEqual(before);
+
+      const view = await loadRenewalView(cm(), rt());
+      expect(view).toMatchObject({ view: { setup: null, ineligibleReason: "Fully inherited from the Organization: renewal is requested there" } });
+      expect(await rows()).toEqual(before); // reading the card writes nothing
+
+      await prisma.organizationControlImplementation.update({ where: { controlId }, data: { status: "IN_PROGRESS" } });
+      expect((await put()).status).toBe(200);
+      expect((await rows()).setups).toBe(1);
+      expect(await loadRenewalView(cm(), rt())).toMatchObject({ view: { ineligibleReason: null } });
+    });
+
+    it("leaves an existing setup working: it pauses and can still be ended, and a closed System keeps its own refusal", async () => {
+      const target = await pausedByInheritance("OPEN");
+      expect((await put()).status).toBe(409);
+      expect((await requestOf(target.requestId)).state).toBe("PAUSED");
+      expect((await disableRenewal(cm(), rt(), "Not needed")).status ?? 200).toBe(200);
+      expect((await requestOf(target.requestId)).state).toBe("ENDED");
+      await makeIneligible("system");
+      const closed = await put();
+      expect(closed.status).toBe(409);
+      expect((await closed.json()).error).not.toMatch(/inherited/i);
+    });
   });
 });
 

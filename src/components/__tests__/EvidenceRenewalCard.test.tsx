@@ -245,5 +245,12 @@ describe("EvidenceRenewalCard", () => {
       render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
       expect(await screen.findByText(/Not requested here: Fully inherited from the Organization/)).toBeTruthy();
     });
+
+    it("shows the note in place of the Set up button when no setup exists and the coverage is fully inherited", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => json({ ...EMPTY, canManage: true, ineligibleReason: "Fully inherited from the Organization: renewal is requested there" })));
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      expect(await screen.findByText(/Not set up here: Fully inherited from the Organization/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Set up renewal" })).toBeNull();
+    });
   });
 });
