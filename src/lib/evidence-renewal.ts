@@ -6,6 +6,7 @@ import { ensureAssessment } from "@/lib/status-history";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { formatDate, utcToday } from "@/lib/vendor-review-rules";
 import { cannotScheduleNext, endOpenRenewalRequest, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
+import { renewalIneligibleReason } from "@/lib/evidence-renewal-eligibility";
 import { loadLastAccepted, loadRevisionViews } from "@/lib/evidence-renewal-revisions";
 import {
   canManageEvidenceRenewal,
@@ -253,7 +254,7 @@ export async function loadRenewalView(user: Actor, target: RenewalTarget): Promi
             orderBy: [{ name: "asc" }, { id: "asc" }],
           })
         : [];
-      const open = setup ? await tx.evidenceRenewalRequest.findFirst({ where: { setupId: setup.id, state: NON_FINAL_REQUEST }, select: { id: true, state: true, dueDate: true } }) : null;
+      const open = setup ? await tx.evidenceRenewalRequest.findFirst({ where: { setupId: setup.id, state: NON_FINAL_REQUEST }, select: { id: true, state: true, dueDate: true, pausedAt: true, pauseReason: true } }) : null;
       const problems: RenewalProblem[] = setup?.enabled ? renewalProblems(owner, setup.reviewer) : [];
       const reviewProblems = [...problems]; // what blocks a review: not the scheduling note below
       if (setup?.enabled && canManage && (await cannotScheduleNext(tx, setup.id))) problems.push("NO_NEXT_DUE_DATE");
@@ -287,7 +288,15 @@ export async function loadRenewalView(user: Actor, target: RenewalTarget): Promi
           allowAttestationOnly: setup.allowAttestationOnly,
         },
         owner: owner && { id: owner.id, name: owner.name, deactivated: owner.deactivatedAt !== null },
-        request: open && { id: open.id, state: open.state as RenewalRequestState, dueDate: formatDate(open.dueDate), overdue: renewalIsOverdue(open.dueDate, utcToday(new Date())), revisions },
+        request: open && {
+          id: open.id,
+          state: open.state as RenewalRequestState,
+          dueDate: formatDate(open.dueDate),
+          overdue: open.state !== "PAUSED" && renewalIsOverdue(open.dueDate, utcToday(new Date())),
+          paused: open.state === "PAUSED" ? { reason: open.pauseReason ?? "Paused", since: open.pausedAt?.toISOString() ?? null } : null,
+          revisions,
+        },
+        ineligibleReason: setup?.enabled ? await renewalIneligibleReason(tx, setup) : null,
         canSubmit,
         canReview,
         lastAccepted,

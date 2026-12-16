@@ -10,20 +10,24 @@ import { formatDate, utcToday } from "@/lib/vendor-review-rules";
  * The renewal queue (#578, proposal A "Reviewer's queue" of #575): every open Evidence renewal request the viewer works on, in
  * lanes. A Compliance Manager sees every enabled setup's request; anyone else sees only the requests of the targets they own (the
  * System they own, the Control they are Control Owner of), filtered here on the server, never in the page. A target on a closed
- * System is left out (nothing there can be submitted or reviewed). The lane is derived and never stored:
+ * System is left out (nothing there can be submitted or reviewed), except a request paused because of it: a Paused request shows in
+ * its own lane with its reason (#579). The lane is derived and never stored:
  *
+ * - Paused: the target is ineligible for now (the System is closed, the Control left scope, or the coverage is fully inherited); it
+ *   resumes with its original due date and is never Overdue meanwhile;
  * - Awaiting review: a submission waits for the reviewer (its original due date stays on the row, and it shows Overdue past it);
  * - Returned: the reviewer sent it back to the owner;
  * - Overdue: still waiting for the owner and the due date has passed;
  * - Due soon: waiting for the owner, not yet due.
  */
 
-export type RenewalLane = "DUE_SOON" | "AWAITING_REVIEW" | "RETURNED" | "OVERDUE" | "CANT_SCHEDULE";
+export type RenewalLane = "DUE_SOON" | "AWAITING_REVIEW" | "RETURNED" | "OVERDUE" | "PAUSED" | "CANT_SCHEDULE";
 export const RENEWAL_LANES: { key: RenewalLane; label: string }[] = [
   { key: "DUE_SOON", label: "Due soon" },
   { key: "AWAITING_REVIEW", label: "Awaiting review" },
   { key: "RETURNED", label: "Returned" },
   { key: "OVERDUE", label: "Overdue" },
+  { key: "PAUSED", label: "Paused" },
   // Compliance Managers only: an accepted setup whose next date can't be worked out (no request is open, so no due date).
   { key: "CANT_SCHEDULE", label: "Can't schedule" },
 ];
@@ -35,7 +39,7 @@ export type RenewalQueueRow = {
   state: RenewalRequestState | null;
   /** `YYYY-MM-DD`: the original due date; empty in the Can't schedule lane. */
   dueDate: string;
-  /** A line under the row, e.g. why the next renewal can't be scheduled. */
+  /** A line under the row: why the next renewal can't be scheduled, or why the request is paused. */
   note: string | null;
   overdue: boolean;
   controlCode: string;
@@ -54,6 +58,7 @@ export type RenewalQueueRow = {
 export function laneOf(state: RenewalRequestState, dueDate: Date, today: Date): RenewalLane {
   if (state === "AWAITING_REVIEW") return "AWAITING_REVIEW";
   if (state === "RETURNED") return "RETURNED";
+  if (state === "PAUSED") return "PAUSED";
   return renewalIsOverdue(dueDate, today) ? "OVERDUE" : "DUE_SOON";
 }
 
@@ -65,15 +70,16 @@ export async function loadRenewalQueue(user: { id: string; role: UserRole }, now
     const open = { state: NON_FINAL_REQUEST };
     const [system, organization] = await Promise.all([
       tx.evidenceRenewalRequest.findMany({
-        where: { ...open, setup: { enabled: true, controlAssessment: { system: { ...systemWhere, evaluationClosedAt: null, ...(manager ? {} : { ownerId: user.id }) } } } },
+        where: { ...open, setup: { enabled: true, controlAssessment: { system: { ...systemWhere, ...(manager ? {} : { ownerId: user.id }) } } } },
         select: {
           id: true,
           state: true,
           dueDate: true,
+          pauseReason: true,
           setup: {
             select: {
               reviewer: { select: { name: true } },
-              controlAssessment: { select: { control: { select: { id: true, code: true, title: true } }, system: { select: { id: true, name: true, owner: { select: { name: true } } } } } },
+              controlAssessment: { select: { control: { select: { id: true, code: true, title: true } }, system: { select: { id: true, name: true, evaluationClosedAt: true, owner: { select: { name: true } } } } } },
             },
           },
         },
@@ -85,19 +91,30 @@ export async function loadRenewalQueue(user: { id: string; role: UserRole }, now
           id: true,
           state: true,
           dueDate: true,
+          pauseReason: true,
           setup: { select: { reviewer: { select: { name: true } }, implementation: { select: { control: { select: { id: true, code: true, title: true, owner: { select: { name: true } } } } } } } },
         },
         orderBy: [{ dueDate: "asc" }, { id: "asc" }],
       }),
     ]);
     const rows: RenewalQueueRow[] = [];
-    const base = (request: { id: string; state: string; dueDate: Date }) => {
+    const base = (request: { id: string; state: string; dueDate: Date; pauseReason: string | null }) => {
       const state = request.state as RenewalRequestState;
-      return { id: request.id, state, lane: laneOf(state, request.dueDate, today), dueDate: formatDate(request.dueDate), overdue: renewalIsOverdue(request.dueDate, today), note: null };
+      // A paused request is never Overdue, and says why it is paused.
+      return {
+        id: request.id,
+        state,
+        lane: laneOf(state, request.dueDate, today),
+        dueDate: formatDate(request.dueDate),
+        overdue: state !== "PAUSED" && renewalIsOverdue(request.dueDate, today),
+        note: state === "PAUSED" ? (request.pauseReason ?? "Paused") : null,
+      };
     };
     for (const request of system) {
       const assessment = request.setup.controlAssessment;
       if (!assessment) continue;
+      // A closed System has no work; a request paused because of it is still listed, as Paused.
+      if (assessment.system.evaluationClosedAt && request.state !== "PAUSED") continue;
       const { control } = assessment;
       rows.push({
         ...base(request),

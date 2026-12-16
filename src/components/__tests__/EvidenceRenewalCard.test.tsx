@@ -8,7 +8,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 /** The Renewal card (#576): read-only for everyone but a Compliance Manager, who sets up, reassigns and disables it. */
 
-const EMPTY: RenewalView = { canManage: true, readOnlyReason: null, setup: null, request: null, owner: { id: "o", name: "Olle Owner", deactivated: false }, problems: [], canSubmit: false, canReview: false, lastAccepted: null, history: [], reviewers: [{ id: "r1", name: "Rita Reviewer" }, { id: "r2", name: "Rolf Reviewer" }] };
+const EMPTY: RenewalView = { canManage: true, readOnlyReason: null, setup: null, request: null, owner: { id: "o", name: "Olle Owner", deactivated: false }, problems: [], canSubmit: false, canReview: false, ineligibleReason: null, lastAccepted: null, history: [], reviewers: [{ id: "r1", name: "Rita Reviewer" }, { id: "r2", name: "Rolf Reviewer" }] };
 const ENABLED: RenewalView = {
   ...EMPTY,
   setup: { enabled: true, reviewer: { id: "r1", name: "Rita Reviewer" }, mode: "CADENCE", cadenceMonths: 6, firstDueDate: "2027-03-01", allowAttestationOnly: true },
@@ -223,6 +223,27 @@ describe("EvidenceRenewalCard", () => {
       expect(screen.getByText(/· Required/)).toBeTruthy();
       expect(screen.getByText(/· Optional/)).toBeTruthy();
       expect(screen.getByText(/Last renewal: Accepted Evidence/)).toBeTruthy();
+    });
+  });
+
+  describe("a paused request (#579)", () => {
+    it("shows Paused with its reason, offers no submit or review and is not marked overdue", async () => {
+      const view: RenewalView = {
+        ...ENABLED,
+        request: { id: "q1", state: "PAUSED", dueDate: "2027-03-31", overdue: false, paused: { reason: "The System was rejected and is closed", since: "2027-04-02T10:00:00.000Z" }, revisions: [] },
+      };
+      vi.stubGlobal("fetch", vi.fn(async () => json(view)));
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      expect(await screen.findByText("Paused, due 31 Mar 2027")).toBeTruthy();
+      expect(screen.getByText(/Paused: The System was rejected and is closed/)).toBeTruthy();
+      expect(screen.queryByText(/overdue/i)).toBeNull();
+      expect(screen.queryByRole("button", { name: /Submit|Accept/ })).toBeNull();
+    });
+
+    it("says why renewal isn't requested here when the target is fully inherited and no request is open", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => json({ ...ENABLED, ineligibleReason: "Fully inherited from the Organization: renewal is requested there" })));
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      expect(await screen.findByText(/Not requested here: Fully inherited from the Organization/)).toBeTruthy();
     });
   });
 });

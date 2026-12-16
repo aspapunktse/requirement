@@ -41,6 +41,9 @@ async function lockedRequest(tx: Db, target: RenewalTarget) {
   return { setup, request };
 }
 
+/** The 409 text for a submission or a review on a paused request (#579): nothing can be submitted or reviewed until it resumes. */
+export const pausedRefusal = (reason: string | null) => `This renewal is paused${reason ? ` (${reason})` : ""} and can't be submitted or reviewed until it resumes`;
+
 /**
  * Submits a revision (the owner only). Refused with nothing written: not the owner (403); a closed System, or no request waiting
  * for a submission, or one already Awaiting review (409); no Evidence and no allowed attestation, a collected date in the
@@ -53,6 +56,7 @@ export async function submitRenewal(actor: Actor, target: RenewalTarget, input: 
     if (closed) throw new Refusal(409, closed);
     if (!owner || owner.deactivatedAt !== null || owner.id !== actor.id) throw new Refusal(403, "Only the current owner can submit renewed Evidence");
     if (!request) throw new Refusal(409, "There is no renewal request to submit to yet");
+    if (request.state === "PAUSED") throw new Refusal(409, pausedRefusal(request.pauseReason));
     if (request.state === "AWAITING_REVIEW") throw new Refusal(409, "This renewal is already awaiting review");
     if (request.state !== "OPEN" && request.state !== "RETURNED") throw new Refusal(409, "This renewal can't take a submission now");
 
@@ -107,6 +111,7 @@ export async function reviewRenewal(actor: Actor, target: RenewalTarget, input: 
     if (closed) throw new Refusal(409, closed);
     if (setup.reviewerId !== actor.id) throw new Refusal(403, "Only the named reviewer can review this renewal");
     if (owner && owner.id === actor.id) throw new Refusal(403, "The owner can't review their own renewal");
+    if (request?.state === "PAUSED") throw new Refusal(409, pausedRefusal(request.pauseReason));
     if (!request || request.state !== "AWAITING_REVIEW") throw new Refusal(409, "No submission is awaiting review");
     const revision = await tx.evidenceRenewalRevision.findFirst({ where: { requestId: request.id }, orderBy: { number: "desc" }, include: { items: { orderBy: { position: "asc" } } } });
     if (!revision || revision.decision !== null) throw new Refusal(409, "No submission is awaiting review");

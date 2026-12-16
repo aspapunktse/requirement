@@ -1,3 +1,4 @@
+import { reconcileEvidenceRenewalForSystem } from "@/lib/evidence-renewal-eligibility";
 import type { Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logChangeEvent } from "@/lib/change-events";
@@ -143,9 +144,12 @@ export async function declareProviderDependency(
     return { ok: false, status: 409, error: NOT_A_PROVIDER_DEPENDENCY_REFUSAL };
   }
 
-  return prisma.$transaction((tx) => declareProviderDependencyIn(tx, dependent, providerId, actor), {
+  const result = await prisma.$transaction((tx) => declareProviderDependencyIn(tx, dependent, providerId, actor), {
     timeout: PROVIDER_TRANSACTION_TIMEOUT_MS,
   });
+  // The coverage may now be fully inherited: the dependent's renewal requests pause (#579), once this has committed.
+  if (result.ok) await reconcileEvidenceRenewalForSystem(dependent.id);
+  return result;
 }
 
 /**
@@ -191,6 +195,12 @@ export async function removeProviderDependency(
   providerId: string,
   actorId: string,
 ): Promise<DependencyResult<null>> {
+  const result = await removeProviderDependencyIn(dependent, providerId, actorId);
+  if (result.ok) await reconcileEvidenceRenewalForSystem(dependent.id); // no longer inherited: paused requests resume (#579)
+  return result;
+}
+
+function removeProviderDependencyIn(dependent: { id: string }, providerId: string, actorId: string): Promise<DependencyResult<null>> {
   return prisma.$transaction(
     async (tx): Promise<DependencyResult<null>> => {
       await lockProvider(tx, providerId);

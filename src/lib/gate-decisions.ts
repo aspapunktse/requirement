@@ -1,3 +1,4 @@
+import { reconcileEvidenceRenewalForSystem } from "@/lib/evidence-renewal-eligibility";
 import type { EvaluationStage, EvaluationTrack, GateOutcome, Prisma, UserRole } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -91,6 +92,13 @@ const OUTCOME_TEXT: Record<GateOutcome, string> = { AUTHORIZE: "authorized to op
  * authorized), and, to proceed at OG2 against an Advise-against, a justification came with it (400).
  */
 export async function decideAtGate(systemId: string, gate: Gate, actor: Actor, input: GateDecisionInput): Promise<GateDecisionResult> {
+  const result = await decideAtGateIn(systemId, gate, actor, input);
+  // A rejection closes the System: its open renewal requests pause (#579), once the decision has committed.
+  if (result.ok && result.outcome === "REJECT") await reconcileEvidenceRenewalForSystem(systemId);
+  return result;
+}
+
+function decideAtGateIn(systemId: string, gate: Gate, actor: Actor, input: GateDecisionInput): Promise<GateDecisionResult> {
   return prisma.$transaction(
     async (tx): Promise<GateDecisionResult> => {
       await lockSystem(tx, systemId);

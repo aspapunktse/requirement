@@ -180,6 +180,16 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
               <dd>{setup.allowAttestationOnly ? "Allowed" : "Not allowed"}</dd>
             </div>
           </dl>
+          {view.request?.paused && (
+            <p role="status" className="sc-faint">
+              Paused: {view.request.paused.reason}. The request keeps its due date and resumes when the target can take renewal again; nothing can be submitted or reviewed meanwhile.
+            </p>
+          )}
+          {!view.request && view.ineligibleReason && (
+            <p role="status" className="sc-faint">
+              Not requested here: {view.ineligibleReason}
+            </p>
+          )}
           {view.problems.map((problem) => (
             <p key={problem} role="status" className="sc-err">
               {describeProblem(problem, people)}

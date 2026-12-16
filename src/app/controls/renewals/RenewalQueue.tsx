@@ -12,7 +12,7 @@ import "@/app/systems/[id]/system-cockpit.css";
 import "./renewals.css";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const TONE: Record<RenewalLane, string> = { DUE_SOON: "warn", AWAITING_REVIEW: "", RETURNED: "warn", OVERDUE: "danger", CANT_SCHEDULE: "warn" };
+const TONE: Record<RenewalLane, string> = { DUE_SOON: "warn", AWAITING_REVIEW: "", RETURNED: "warn", OVERDUE: "danger", PAUSED: "", CANT_SCHEDULE: "warn" };
 
 /**
  * The renewal queue (#578): stat cards that filter by lane, the lanes with their rows, and the selected renewal's card (the same
@@ -97,7 +97,7 @@ export function RenewalQueue({ rows, role }: { rows: RenewalQueueRow[]; role: Us
                             </small>
                           </span>
                           <span className="when">
-                            {row.note ?? `due ${day(row.dueDate)}${row.overdue ? " · Overdue" : ""}`}
+                            {row.state === "PAUSED" ? `due ${day(row.dueDate)} · Paused: ${row.note}` : (row.note ?? `due ${day(row.dueDate)}${row.overdue ? " · Overdue" : ""}`)}
                           </span>
                         </button>
                       </li>

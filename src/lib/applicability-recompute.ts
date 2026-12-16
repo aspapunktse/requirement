@@ -1,3 +1,4 @@
+import { reconcileEvidenceRenewalForSystem } from "@/lib/evidence-renewal-eligibility";
 import type { ImpactLevel, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getApplicableControls, UNTOUCHED_ASSESSMENT_WHERE, type SystemClassification } from "@/lib/control-assessments";
@@ -155,6 +156,8 @@ export async function finishRecompute(
   } finally {
     // The catalog change may have moved a Review Group's remit on Systems In Review (#199).
     await reconcileAllReviewSteps();
+    // A Control may have left a System's scope, or come back: pause or resume its renewal requests (#579).
+    await reconcileEvidenceRenewalForSystem();
   }
 }
 

@@ -1,3 +1,4 @@
+import { reconcileEvidenceRenewalForSystem } from "@/lib/evidence-renewal-eligibility";
 import { DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
 import { Prisma, type UserRole } from "@prisma/client";
 import { EFFECTIVE_SCOPE_SELECT, withEffectiveScope } from "@/lib/effective-framework-scope";
@@ -109,6 +110,13 @@ async function run<T>(work: (tx: Tx) => Promise<T>, options?: Parameters<typeof 
     if (isSerializationFailure(error)) return { ok: false, status: 409, error: "The Comparison was changed at the same time. Try again." };
     throw error;
   }
+}
+
+/** After a write that may have closed Systems as Not selected has committed, their open renewal requests pause (#579). */
+async function afterClosing<T extends { ok: boolean }>(result: Promise<T>): Promise<T> {
+  const done = await result;
+  if (done.ok) await reconcileEvidenceRenewalForSystem();
+  return done;
 }
 
 /**
@@ -807,7 +815,8 @@ async function closeAsNotSelected(tx: Tx, actor: Actor, comparison: { id: string
  * `outcomeSnapshot`, and one Change Event is written on every Candidate saying which was chosen.
  */
 export function recordOutcome(actor: Actor, id: string, input: { chosenSystemId: string | null; comment: string; closeAsNotSelected?: string[] }) {
-  return run(
+  return afterClosing(
+    run(
     async (tx) => {
       const comparison = await loadVisibleLocked(tx, actor, id);
       if (!canManage(actor, comparison)) throw refuse(403, "Only the Comparison's owner or an Admin can record the outcome");
@@ -852,7 +861,7 @@ export function recordOutcome(actor: Actor, id: string, input: { chosenSystemId:
       return { id };
     },
     { isolationLevel: "RepeatableRead", timeout: 30_000 },
-  );
+  ));
 }
 
 /**
@@ -860,7 +869,8 @@ export function recordOutcome(actor: Actor, id: string, input: { chosenSystemId:
  * or an Admin (403 for anyone else, 404 when hidden); 409 when the Comparison is still open (record the outcome first). All or nothing.
  */
 export function closeCandidatesAsNotSelected(actor: Actor, id: string, systemIds: string[]) {
-  return run(
+  return afterClosing(
+    run(
     async (tx) => {
       const comparison = await loadVisibleLocked(tx, actor, id);
       if (!canManage(actor, comparison)) throw refuse(403, "Only the Comparison's owner or an Admin can close Candidates as Not selected");
@@ -871,7 +881,7 @@ export function closeCandidatesAsNotSelected(actor: Actor, id: string, systemIds
       return { closed: new Set(systemIds).size };
     },
     { isolationLevel: "RepeatableRead", timeout: 30_000 },
-  );
+  ));
 }
 
 /**
