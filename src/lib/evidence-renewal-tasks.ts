@@ -81,8 +81,9 @@ export async function getEvidenceRenewalTasks(user: { id: string; role: UserRole
         ])
       : [[], []];
     const due = (request: { id: string; state: string; dueDate: Date; openedAt: Date }, title: string, href: string) => {
-      // While a submission waits for review the owner has nothing to do: the reviewer's row carries the due date then.
-      if (request.state === "AWAITING_REVIEW") return;
+      // While a submission waits for review the owner has nothing to do: the reviewer's row carries the due date then. A paused
+      // request (#579) is not the owner's work either: the target can't take renewal until it resumes.
+      if (request.state === "AWAITING_REVIEW" || request.state === "PAUSED") return;
       const overdue = renewalIsOverdue(request.dueDate, today);
       const returned = request.state === "RETURNED";
       rows.push({

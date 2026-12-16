@@ -1,3 +1,4 @@
+import { reconcileEvidenceRenewalForSystem } from "@/lib/evidence-renewal-eligibility";
 import { NextRequest, NextResponse } from "next/server";
 import { authenticate } from "@/lib/api-authz";
 import { getVisibleSystem } from "@/lib/system-visibility";
@@ -45,6 +46,7 @@ export async function POST(
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
 
+  await reconcileEvidenceRenewalForSystem(system.id); // inherited again: the renewal request pauses (#579)
   const row = await getSystemAssessmentRow(system, controlId);
   if (!row) {
     return NextResponse.json({ error: "Control not found" }, { status: 404 });

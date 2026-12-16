@@ -1,3 +1,4 @@
+import { reconcileEvidenceRenewalForSystem } from "@/lib/evidence-renewal-eligibility";
 import type { Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { diffApplicability, diffApplicabilityOps, getApplicableControls, type SystemClassification } from "@/lib/control-assessments";
@@ -249,6 +250,7 @@ async function declareFrameworkScope(system: ScopeSystem, framework: { id: strin
     });
   });
   await reconcileReviewSteps(system.id);
+  await reconcileEvidenceRenewalForSystem(system.id); // #579: pause or resume renewal requests, after the commit
 
   return { added: result.added, removed: result.removed };
 }
@@ -321,6 +323,7 @@ async function removeFrameworkScope(system: ScopeSystem, framework: { id: string
     return result;
   });
   await reconcileReviewSteps(system.id);
+  await reconcileEvidenceRenewalForSystem(system.id); // #579: pause or resume renewal requests, after the commit
 
   return { added: result.added, removed: result.removed };
 }

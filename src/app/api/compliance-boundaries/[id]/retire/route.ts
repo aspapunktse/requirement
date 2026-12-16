@@ -1,3 +1,4 @@
+import { reconcileEvidenceRenewalForSystem } from "@/lib/evidence-renewal-eligibility";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -38,7 +39,10 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/complia
       reconcile = await retireBoundaryIn(tx, boundary, comment, auth.user.id);
       return { boundary: await getBoundary(id, tx) };
     }, BOUNDARY_FAN_OUT_TRANSACTION));
-    for (const systemId of reconcile) await reconcileReviewSteps(systemId);
+    for (const systemId of reconcile) {
+      await reconcileReviewSteps(systemId);
+      await reconcileEvidenceRenewalForSystem(systemId); // #579
+    }
     if ("error" in outcome) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
     return NextResponse.json({ boundary: outcome.boundary });
   } catch (error) {

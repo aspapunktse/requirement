@@ -1270,12 +1270,16 @@ enum EvidenceRenewalHistoryKind {
   REQUEST_ACCEPTED
   REQUEST_SUBMITTED
   REQUEST_RETURNED
+  REQUEST_PAUSED
+  REQUEST_RESUMED
 }
 
 // The state of one renewal request (#577, slice 2 of #548). OPEN is a request waiting for the owner; ACCEPTED and ENDED are final
 // (ENDED: renewal was disabled; the reason is on the request). Submission and review (#578) added AWAITING_REVIEW (a revision is
 // submitted and waits for the reviewer) and RETURNED (the reviewer sent it back; the owner resubmits), in their own earlier
-// migration, so they sort after the others here as they do in the database; pausing (#579) adds PAUSED. "Non-final" is everything
+// migration, so they sort after the others here as they do in the database; pausing (#579) adds PAUSED (the target is ineligible for now: the
+// System is closed, the Control left scope, or the coverage is fully inherited; the request, its revisions and its due date stay and it
+// resumes to the state it was in). "Non-final" is everything
 // but ACCEPTED and ENDED, which is what the partial unique index below says, so the new values need no change to it.
 enum EvidenceRenewalRequestState {
   OPEN
@@ -1283,6 +1287,7 @@ enum EvidenceRenewalRequestState {
   ENDED
   AWAITING_REVIEW
   RETURNED
+  PAUSED
 }
 
 enum EvidenceRenewalDecision {
@@ -1327,16 +1332,18 @@ model EvidenceRenewalSetup {
 // and isn't declared here; `prisma migrate diff` does not report it as drift. Drop or change it only in a new migration. Overdue is
 // derived (open with a due date before today); the request stays open. `acceptedAt` is set when it is accepted (#578).
 model EvidenceRenewalRequest {
-  id         String                      @id @default(cuid())
-  setupId    String
-  setup      EvidenceRenewalSetup        @relation(fields: [setupId], references: [id], onDelete: Cascade)
-  state      EvidenceRenewalRequestState @default(OPEN)
-  dueDate    DateTime                    @db.Date
-  openedAt   DateTime                    @default(now())
-  acceptedAt DateTime?
-  endedAt    DateTime?
-  endReason  String?
-  revisions  EvidenceRenewalRevision[]
+  id          String                      @id @default(cuid())
+  setupId     String
+  setup       EvidenceRenewalSetup        @relation(fields: [setupId], references: [id], onDelete: Cascade)
+  state       EvidenceRenewalRequestState @default(OPEN)
+  dueDate     DateTime                    @db.Date
+  openedAt    DateTime                    @default(now())
+  acceptedAt  DateTime?
+  endedAt     DateTime?
+  endReason   String?
+  pausedAt    DateTime?
+  pauseReason String?
+  revisions   EvidenceRenewalRevision[]
 
   @@index([setupId, state])
 }
@@ -1349,14 +1356,14 @@ model EvidenceRenewalRequest {
 // what the owner checked and `attestationCheckedOn` when; a revision with no items is an attestation alone, which is allowed only
 // if the setup says so. People are soft references (like the history): the record outlives the user's row.
 model EvidenceRenewalRevision {
-  id                   String                       @id @default(cuid())
+  id                   String                        @id @default(cuid())
   requestId            String
-  request              EvidenceRenewalRequest       @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  request              EvidenceRenewalRequest        @relation(fields: [requestId], references: [id], onDelete: Cascade)
   number               Int
   submittedById        String
-  submittedAt          DateTime                     @default(now())
+  submittedAt          DateTime                      @default(now())
   attestationChecked   String?
-  attestationCheckedOn DateTime?                    @db.Date
+  attestationCheckedOn DateTime?                     @db.Date
   decision             EvidenceRenewalDecision?
   decidedById          String?
   decidedAt            DateTime?

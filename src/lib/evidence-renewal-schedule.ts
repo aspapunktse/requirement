@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { expiryDueFromAccepted, nextCadenceDateAfter, nextRenewalDueDate, renewalHasOpened, type FinalRequest } from "@/lib/evidence-renewal-rules";
 import type { EvidenceDates } from "@/lib/evidence";
 import { utcToday } from "@/lib/vendor-review-rules";
+import { lockTargetOf } from "@/lib/evidence-renewal-lock";
+import { reconcileEvidenceRenewalEligibility, renewalIneligibleReason } from "@/lib/evidence-renewal-eligibility";
 
 /**
  * The Evidence renewal schedule (#577, slice 2 of #548): the daily job that opens a request, completing one, and ending one when
@@ -25,20 +27,14 @@ type Db = Prisma.TransactionClient;
 export class EvidenceRenewalRequestError extends Error {}
 
 const FINAL_STATES: EvidenceRenewalRequestState[] = ["ACCEPTED", "ENDED"];
-/** The filter for the states that count as "open" (non-final). Matches the partial unique index; #578 and #579 add states to it. */
+/** The filter for the states that count as "open" (non-final). Matches the partial unique index. It includes Awaiting review, Returned (#578) and Paused (#579): a paused request still counts as the setup's one open request, so nothing opens a second. */
 export const NON_FINAL_REQUEST: { notIn: EvidenceRenewalRequestState[] } = { notIn: FINAL_STATES };
 
 async function history(db: Db, setupId: string, kind: EvidenceRenewalHistoryKind, detail: string, actorId: string, reason: string | null = null) {
   await db.evidenceRenewalHistory.create({ data: { setupId, kind, detail, reason, actorId } });
 }
 
-/** Locks the target row of a setup (its Assessment or its implementation) `FOR UPDATE`. */
-export async function lockTargetOf(db: Db, setup: { controlAssessmentId: string | null; organizationControlImplementationId: string | null }) {
-  if (setup.controlAssessmentId) await db.$queryRaw`SELECT "id" FROM "ControlAssessment" WHERE "id" = ${setup.controlAssessmentId} FOR UPDATE`;
-  else if (setup.organizationControlImplementationId) {
-    await db.$queryRaw`SELECT "id" FROM "OrganizationControlImplementation" WHERE "id" = ${setup.organizationControlImplementationId} FOR UPDATE`;
-  }
-}
+export { lockTargetOf };
 
 /**
  * Ends the setup's open request, if there is one, with `reason` (renewal was disabled). Returns its due date, or null when nothing
@@ -87,23 +83,27 @@ export async function cannotScheduleNext(db: Db, setupId: string): Promise<boole
   return expiryDueFromAccepted(accepted.items, accepted.attestedOn, validityMonths) === null;
 }
 
-export type OpenRenewalsSummary = { setups: number; opened: number; existing: number; failed: number };
+export type OpenRenewalsSummary = { setups: number; opened: number; existing: number; failed: number; paused: number; resumed: number };
 
 /**
  * The daily job: opens a request for every enabled setup that has none open and whose next due date is 30 calendar days away or
  * less (an overdue date opens at once). Safe to rerun and to run twice at once: each setup is handled under its target's lock, a
  * request already open is left alone, and the partial unique index refuses a second one that slips through. A setup that fails is
- * counted and the rest still run. A target on a closed System is skipped (pausing is #579). `options.setupIds` narrows the job
- * (tests that share a database use it; the cron passes nothing).
+ * counted and the rest still run. It first reconciles eligibility (#579): a request whose target is ineligible (the System is
+ * closed, the Control left scope, or the coverage is fully inherited) is paused and a paused one whose target is eligible again
+ * is resumed (`reconcileEvidenceRenewalEligibility`, the backstop for any change that didn't reconcile at once). A paused request is
+ * non-final, so its setup is never a candidate here: no second request is opened for it. A setup whose target is ineligible gets
+ * no new request either. `options.setupIds` narrows the job (tests that share a database use it; the cron passes nothing).
  */
 export async function openDueEvidenceRenewals(now = new Date(), options: { setupIds?: string[] } = {}): Promise<OpenRenewalsSummary> {
   const today = utcToday(now);
+  const reconciled = await reconcileEvidenceRenewalEligibility({ setupIds: options.setupIds }, now);
   const candidates = await prisma.evidenceRenewalSetup.findMany({
     where: { enabled: true, requests: { none: { state: NON_FINAL_REQUEST } }, ...(options.setupIds && { id: { in: options.setupIds } }) },
     select: { id: true },
     orderBy: { id: "asc" },
   });
-  const summary: OpenRenewalsSummary = { setups: candidates.length, opened: 0, existing: 0, failed: 0 };
+  const summary: OpenRenewalsSummary = { setups: candidates.length, opened: 0, existing: 0, failed: 0, paused: reconciled.paused, resumed: reconciled.resumed };
   for (const { id } of candidates) {
     try {
       const outcome = await prisma.$transaction(async (tx) => {
@@ -114,12 +114,13 @@ export async function openDueEvidenceRenewals(now = new Date(), options: { setup
         const setup = await tx.evidenceRenewalSetup.findUnique({
           where: { id },
           include: {
-            controlAssessment: { select: { id: true, control: { select: { evidenceValidityMonths: true } }, system: { select: { evaluationClosedAt: true } } } },
+            controlAssessment: { select: { id: true, control: { select: { evidenceValidityMonths: true } } } },
             implementation: { select: { id: true, control: { select: { evidenceValidityMonths: true } } } },
           },
         });
         if (!setup || !setup.enabled) return "skipped";
-        if (setup.controlAssessment?.system.evaluationClosedAt) return "skipped";
+        // An ineligible target (closed System, Control out of scope, fully inherited coverage) opens nothing (#579).
+        if ((await renewalIneligibleReason(tx, setup)) !== null) return "skipped";
         if (await tx.evidenceRenewalRequest.findFirst({ where: { setupId: id, state: NON_FINAL_REQUEST }, select: { id: true } })) return "existing";
         const validityMonths = (setup.controlAssessment ?? setup.implementation)?.control.evidenceValidityMonths ?? null;
         const evidence = setup.controlAssessment
@@ -171,6 +172,7 @@ export async function completeEvidenceRenewalRequest(tx: Db, requestId: string, 
   await lockTargetOf(tx, found.setup);
   const request = await tx.evidenceRenewalRequest.findUnique({ where: { id: requestId }, include: { setup: true } });
   if (!request || FINAL_STATES.includes(request.state)) throw new EvidenceRenewalRequestError("The renewal request is not open");
+  if (request.state === "PAUSED") throw new EvidenceRenewalRequestError("The renewal request is paused");
   const day = utcToday(acceptedAt);
   const after = day.getTime() > request.dueDate.getTime() ? day : request.dueDate;
   const { setup } = request;

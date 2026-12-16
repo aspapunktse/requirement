@@ -166,8 +166,8 @@ export function describeProblem(problem: RenewalProblem, people: { owner: string
 }
 
 /** The states of a request that is not final. */
-export type RenewalRequestState = "OPEN" | "AWAITING_REVIEW" | "RETURNED";
-export const RENEWAL_STATE_LABEL: Record<RenewalRequestState, string> = { OPEN: "Open", AWAITING_REVIEW: "Awaiting review", RETURNED: "Returned" };
+export type RenewalRequestState = "OPEN" | "AWAITING_REVIEW" | "RETURNED" | "PAUSED";
+export const RENEWAL_STATE_LABEL: Record<RenewalRequestState, string> = { OPEN: "Open", AWAITING_REVIEW: "Awaiting review", RETURNED: "Returned", PAUSED: "Paused" };
 
 /** What an accepted revision was: Evidence references, or an owner attestation alone. The UI says which. */
 export type RenewalOutcome = "EVIDENCE" | "ATTESTATION";
@@ -215,10 +215,18 @@ export type RenewalView = {
     id: string;
     state: RenewalRequestState;
     dueDate: string;
+    /** Never true while Paused: a paused request is not late, whatever its due date. */
     overdue: boolean;
+    /** Set while the request is Paused (#579): why, and since when (ISO). The due date stays on the request and it resumes with it. */
+    paused: { reason: string; since: string | null } | null;
     /** Oldest first. Only for the owner, the named reviewer, a Compliance Manager or an Admin; empty for everyone else. */
     revisions: RenewalRevisionView[];
   } | null;
+  /**
+   * Why the target can't take renewal right now (the System is closed, the Control left scope, or the coverage is fully inherited
+   * from the Organization or a Provider, where renewal is requested), else null. Read live; also set when no request is open.
+   */
+  ineligibleReason: string | null;
   /** The viewer is the current owner and the request waits for a submission (Open or Returned). */
   canSubmit: boolean;
   /** The viewer may review the Awaiting review request now: the named, eligible reviewer, not the owner, not the submitter. */

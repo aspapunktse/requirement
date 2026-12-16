@@ -1,3 +1,4 @@
+import { reconcileEvidenceRenewalForSystem } from "@/lib/evidence-renewal-eligibility";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { ControlAssessmentStatus } from "@prisma/client";
@@ -137,6 +138,8 @@ export async function PATCH(
     return saved;
   });
 
+  // A person-set status ends the inheritance of this Control (or a reset restores it): pause or resume its renewal request (#579).
+  await reconcileEvidenceRenewalForSystem(system.id);
   return NextResponse.json({ assessment });
 }
 

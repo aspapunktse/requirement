@@ -615,7 +615,7 @@ describe.each(TARGETS)("required and optional Evidence drive the next due date o
       expect((await view(kind, users.cm)).problems).toContain("NO_NEXT_DUE_DATE");
       expect((await view(kind, users.admin)).problems).not.toContain("NO_NEXT_DUE_DATE"); // Compliance Managers only
       expect((await view(kind, users[ownerKey(kind)])).problems).not.toContain("NO_NEXT_DUE_DATE"); // for those who manage renewal only
-      const mine = (rows: Awaited<ReturnType<typeof loadRenewalQueue>>) => rows.filter((row) => row.controlCode === (kind === "system" ? `RV-${SUFFIX}` : `RVO-${SUFFIX}`));
+      const mine = (rows: Awaited<ReturnType<typeof loadRenewalQueue>>) => rows.filter((row) => row.controlCode === (kind === "system" ? `RV-${SUFFIX}` : `RVO-${SUFFIX}`) && !row.where.includes("Closed")); // a request paused on the closed System is #579's
       expect(mine(await loadRenewalQueue({ id: users.cm, role: "COMPLIANCE_MANAGER" }, at("2027-01-01")))).toMatchObject([
         { lane: "CANT_SCHEDULE", state: null, note: "Can't schedule the next renewal: the Control has no Evidence validity period" },
       ]);
@@ -676,7 +676,7 @@ describe("the tasks and the queue of renewals (#578)", { timeout: 60_000 }, () =
 
   it("lists the queue in lanes, all of it for a Compliance Manager, only their own targets for an owner, and nothing for a bystander", async () => {
     await resetPeople();
-    const mine = (rows: Awaited<ReturnType<typeof loadRenewalQueue>>) => rows.filter((row) => row.controlCode === `RV-${SUFFIX}` || row.controlCode === `RVO-${SUFFIX}`);
+    const mine = (rows: Awaited<ReturnType<typeof loadRenewalQueue>>) => rows.filter((row) => (row.controlCode === `RV-${SUFFIX}` || row.controlCode === `RVO-${SUFFIX}`) && !row.where.includes("Closed")); // a request paused on the closed System is #579's
     const system = await makeTarget("system", { due: "2027-03-31" });
     const organization = await makeTarget("organization", { due: "2027-06-30" });
     const now = at("2027-04-10");

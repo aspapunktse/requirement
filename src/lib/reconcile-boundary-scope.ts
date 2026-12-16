@@ -1,3 +1,4 @@
+import { reconcileEvidenceRenewalForSystem } from "@/lib/evidence-renewal-eligibility";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { diffApplicabilityOps, getApplicableControls } from "@/lib/control-assessments";
@@ -67,7 +68,10 @@ export async function reconcileBoundaryScope({ apply, onlySystemIds }: { apply: 
     }
     if (result) {
       systems.push(result);
-      if (apply && (result.added > 0 || result.removed > 0)) await reconcileReviewSteps(id);
+      if (apply && (result.added > 0 || result.removed > 0)) {
+        await reconcileReviewSteps(id);
+        await reconcileEvidenceRenewalForSystem(id); // #579
+      }
     }
   }
   return {

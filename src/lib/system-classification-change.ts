@@ -1,3 +1,4 @@
+import { reconcileEvidenceRenewalForSystem } from "@/lib/evidence-renewal-eligibility";
 import type { ImpactLevel, Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { diffApplicabilityOps, getApplicableControls, type SystemClassification } from "@/lib/control-assessments";
@@ -180,6 +181,8 @@ async function applyClassificationChange(
 
   // A Deployment Facet or Impact Level change can move a Review Group's remit while In Review (#199).
   await reconcileReviewSteps(system.id);
+  // Controls that left scope pause their renewal request, and those back in scope resume it (#579); after the commit, best-effort.
+  await reconcileEvidenceRenewalForSystem(system.id);
 
   return { added, removed: removed.count };
 }
