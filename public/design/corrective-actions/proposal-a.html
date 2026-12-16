@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Corrective actions: the audit team's queue</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="corrective.css">
+<style>
+/* Proposal A: written for the Internal Auditor. One queue of every Corrective Action in lanes, stat cards that filter it,
+   and the selected action open beside it with the auditor's controls. The assignee reads the same queue, narrowed to what they can open. */
+.panel-sticky { position: sticky; top: 76px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Internal Audits &middot; Corrective actions</p>
+      <h1 id="pageH">Corrective Action queue</h1>
+      <p class="lede">Every Nonconformity that needs a fix, in one queue: what waits for verification, what needs the audit team (no assignee, no due date, or an assignee who is no longer eligible), what is with the assignee and what is paused. Open one to assign it, set the due date, or verify or return the submitted fix with a reason.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+    <div class="move" id="move"></div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-queue" role="tabpanel">
+      <div class="stats" id="stats" role="group" aria-label="Filter the queue"></div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card" aria-labelledby="qH"><div class="card-h"><h2 id="qH">Queue</h2><p id="qSub"></p></div><div id="lanes" style="margin-top:12px"></div></section>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Corrective Action</h2><p id="dSub"></p></div><div class="card-b" id="detail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-source" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Check-up page</h2><p>Nonconformities of the Q4 2026 Internal Audit</p></div><div class="card-b stack" id="cuList"></div></section>
+        <section class="card"><div class="card-h"><h2>Risk page</h2><p id="rkSub"></p></div><div class="card-b stack" id="rkBox"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div id="tasks" style="margin-top:8px"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="corrective.js"></script>
+<script>
+(function () {
+  const C = CA, $ = (id) => document.getElementById(id), esc = C.esc;
+  const LANES = [
+    ['verify', 'To verify', 'var(--accent)', 'Submitted, waiting for an Internal Auditor', (a) => a.status === 'submitted' && !a.paused],
+    ['team', 'Needs the audit team', 'var(--bad)', 'Unassigned, no due date or needs reassignment', (a) => !a.paused && a.status !== 'verified' && a.status !== 'submitted' && (a.status === 'unassigned' || a.flag || !a.due)],
+    ['assignee', 'With the assignee', 'var(--gold)', 'To fix or returned, overdue first', (a) => !a.paused && ['assigned', 'returned'].includes(a.status) && !(a.status === 'unassigned' || a.flag || !a.due)],
+    ['paused', 'Paused', 'var(--muted)', 'The System is closed; read-only', (a) => a.paused],
+    ['done', 'Verified', 'var(--ok)', 'Closed by an Internal Auditor', (a) => a.status === 'verified'],
+  ];
+  let tab = 'queue', filter = null, sel = 'CA-17';
+  const visible = () => C.actions.filter((a) => C.canRead(a));
+  const inLane = (k) => visible().filter(LANES.find((l) => l[0] === k)[4]);
+  const rank = (a) => (C.dueState(a) === 'overdue' ? 0 : 1) + (a.due || '9999');
+
+  function renderHead() {
+    const all = visible().length, done = inLane('done').length;
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('move').innerHTML = Kit.ring([[done / (all || 1), 'var(--ok)'], [inLane('verify').length / (all || 1), 'var(--accent)'], [(inLane('team').length) / (all || 1), 'var(--bad)']], 92, 11, done + '/' + all, 'verified') +
+      '<ul>' + LANES.slice(0, 4).map(([k, l, c]) => `<li><button type="button" data-lane="${k}" aria-pressed="${filter === k}"><i style="background:${c}"></i><b>${inLane(k).length}</b>${l}</button></li>`).join('') + '</ul>';
+    $('tabs').innerHTML = [['queue', 'Queue', all - done], ['source', 'Check-up and Risk', C.pendingNc.length + 1], ['tasks', 'My tasks', C.tasks(Appbar.role().key).length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span><span class="n">${n}</span></button>`).join('');
+    ['queue', 'source', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function renderQueue() {
+    $('stats').innerHTML = LANES.slice(0, 4).map(([k, l, c, d]) => {
+      const tone = k === 'team' ? 'danger' : k === 'assignee' ? 'warn' : '';
+      return `<button type="button" class="card stat spot ${tone}" data-lane="${k}" aria-pressed="${filter === k}"><span class="k">${l}<em>${filter === k ? 'Showing' : 'Show'}</em></span><span class="v">${inLane(k).length}</span><span class="muted-s" style="grid-column:1/-1">${d}</span></button>`;
+    }).join('');
+    $('qSub').textContent = C.isIA() ? (filter ? 'Filtered: ' + LANES.find((l) => l[0] === filter)[1] : 'All actions, the audit team first') : 'Only actions on targets you can open';
+    $('lanes').innerHTML = LANES.filter(([k]) => !filter || filter === k).map(([k, l, c]) => {
+      const rows = inLane(k).sort((a, b) => rank(a).localeCompare(rank(b)));
+      return `<div class="lane-h"><i style="background:${c}"></i>${l}<small>${rows.length}</small></div>` + (rows.length ? `<ul class="rl">${rows.map((a) => `<li class="pick" tabindex="0" data-pick="${a.id}" aria-current="${sel === a.id}">
+        <div><div>${C.scopeTag(a)}</div><div class="t">${esc(a.control)} on ${esc(C.T(a).name)}</div><div class="s">${a.id} · ${a.assignee ? 'Assignee ' + esc(a.assignee) : 'No assignee'}</div></div>
+        <div class="side">${C.statusChip(a)}${C.dueChip(a)}${C.flagChip(a)}</div></li>`).join('')}</ul>` : '<p class="muted-s" style="padding:12px 18px">Nothing here.</p>');
+    }).join('');
+    const a = C.byId(sel);
+    $('dSub').textContent = a ? a.id + ' · ' + C.T(a).name : '';
+    if (!a || !C.canRead(a)) { $('detail').innerHTML = a ? '<div class="note warn"><b>No access.</b> You cannot open this System or Organization Control, so you cannot read its Corrective Action.</div>' : '<p class="muted-s">Pick an action from the queue.</p>'; return; }
+    const act = C.isIA() ? (C.auditControls(a) + C.decidePanel(a)) : (C.canSubmit(a) ? C.submitForm(a) : '');
+    const role = C.isIA() ? '' : C.isAssignee(a) ? (a.status === 'submitted' ? '<div class="note"><b>With the audit team.</b> Your revision waits for verification.</div>' : a.status === 'verified' ? '<div class="note ok"><b>Verified.</b> This action is closed.</div>' : '') : '<div class="note">You can read this action. Only its assignee submits and only the audit team assigns and verifies.</div>';
+    $('detail').innerHTML = `<div class="stack">${C.summary(a)}${C.stateNotes(a)}${role}${act}<div><h3 style="margin:0 0 8px;font-size:.88rem">Revision history</h3>${C.historyHtml(a)}</div></div>`;
+  }
+  function renderSource() {
+    $('cuList').innerHTML = C.pendingNc.map(C.createBlock).join('') + C.actions.filter((a) => C.canRead(a) && a.audit === 'Q4 2026').slice(0, 3).map(C.checkupBlock).join('');
+    const a = C.byId(sel);
+    $('rkSub').textContent = a ? a.risk : '';
+    $('rkBox').innerHTML = a ? (C.links(a).rk.includes('nolink') ? '<div class="note warn">This Risk is not shown to you. Its Corrective Action is: <a class="lk" href="#" data-open="' + a.id + '">' + a.id + '</a>.</div>' : C.riskBlock(a)) : '';
+  }
+  function renderTasks() {
+    $('tasksSub').textContent = Appbar.role().person + ' · ' + Appbar.role().label;
+    $('tasks').innerHTML = C.tasksHtml(Appbar.role().key);
+  }
+  function render() { renderHead(); renderQueue(); renderSource(); renderTasks(); Kit.countUp(); }
+  document.addEventListener('click', (e) => {
+    const l = e.target.closest('[data-lane]'); if (l) { filter = filter === l.dataset.lane ? null : l.dataset.lane; tab = 'queue'; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { sel = p.dataset.pick; render(); return; }
+    const o = e.target.closest('[data-open]'); if (o) { e.preventDefault(); sel = o.dataset.open; tab = 'queue'; filter = null; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick],[data-open]'); if (r) r.click(); } });
+  C.bind(document, (a, act) => { sel = a.id; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'audits',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Corrective actions', label: 'Open the Corrective Action queue', icon: 'audit', run: () => { tab = 'queue'; render(); } },
+      { group: 'Corrective actions', label: 'Check-up and Risk links', icon: 'audit', run: () => { tab = 'source'; render(); } },
+      { group: 'Corrective actions', label: 'My tasks', icon: 'audit', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

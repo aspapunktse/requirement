@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Corrective actions: the assignee's guided fix</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="corrective.css">
+<style>
+/* Proposal C: written for the assignee, who fixes one finding now and then. My tasks leads; opening a task starts a four-step
+   guide (the finding, your fix, evidence references, review and submit) in plain words. The audit team gets a compact table
+   with the controls in the row's detail, because they do this all day and need to see many actions at once. */
+.task { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); cursor: pointer; }
+.task:hover, .task[aria-current="true"] { border-color: var(--accent); }
+.task .t { font-weight: 700; } .task .s { color: var(--muted); font-size: .82rem; }
+.tasks { display: grid; gap: 10px; }
+.plain-h { font-size: 1.05rem; margin: 0 0 6px; }
+.review dt { font-weight: 650; } .review dd { white-space: pre-wrap; }
+.nav { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; margin-top: 4px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Internal Audits &middot; Corrective actions</p>
+      <h1 id="pageH">Fix a finding</h1>
+      <p class="lede">An Internal Auditor found something that does not meet a Control and asked you to fix it. Here is what to do, one step at a time: read the finding, say what you changed, link to the proof and send it for checking. If the audit team sends it back, you will see why and can try again.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-mine" role="tabpanel">
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div class="card-b"><div class="tasks" id="myList"></div></div></section>
+        <section class="card" aria-labelledby="gH"><div class="card-h"><h2 id="gH">Guide</h2><p id="gSub"></p></div><div class="card-b" id="guide"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-team" role="tabpanel" hidden>
+      <div class="cols2" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)">
+        <div class="stack">
+          <section class="card"><div class="card-h"><h2>All Corrective Actions</h2><p>Click a row to assign, set the due date or verify</p></div><div class="tbw"><table class="tb" id="tbl"></table></div></section>
+          <section class="card"><div class="card-h"><h2>From the Check-up</h2><p>Nonconformities without an action</p></div><div class="card-b stack" id="cuBox"></div></section>
+        </div>
+        <section class="card panel-sticky" style="position:sticky;top:76px"><div class="card-h"><h2 id="tH">Action</h2><p id="tSub"></p></div><div class="card-b" id="teamDetail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-risk" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Risk page</h2><p id="rkSub"></p></div><div class="card-b stack" id="rkBox"></div></section>
+        <section class="card"><div class="card-h"><h2>Paused and read-only</h2><p>What you see when you cannot act</p></div><div class="card-b stack" id="frozen"></div></section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="corrective.js"></script>
+<script>
+(function () {
+  const C = CA, $ = (id) => document.getElementById(id), esc = C.esc;
+  let tab = 'mine', sel = 'CA-19', teamSel = 'CA-17', step = 0;
+  const STEPS = [['The finding', 'What was found and where'], ['Your fix', 'What you changed'], ['Evidence', 'Links that show it works'], ['Send', 'Check and submit']];
+
+  function guide(a) {
+    if (!a) return '<p class="muted-s">Pick a task to start.</p>';
+    if (!C.canRead(a)) return '<div class="note warn"><b>No access.</b> This action is on a System or Control you cannot open.</div>';
+    const s1 = `${C.stateNotes(a)}${a.status === 'returned' ? `<div class="note warn" style="margin-top:8px"><b>Returned by ${esc(C.lastRev(a).by2)} on ${C.fmt(C.lastRev(a).on2)}.</b> ${esc(C.lastRev(a).reason)}</div>` : ''}<div style="margin-top:10px">${C.summary(a)}</div>`;
+    if (!C.canSubmit(a)) {
+      const why = a.paused ? '' : C.isIA() ? '<div class="note">You are on the audit team. Open the Audit team tab to assign or verify.</div>' : C.isAssignee(a) ? (a.status === 'submitted' ? '<div class="note"><b>Sent.</b> Your revision is waiting for an Internal Auditor. Nothing more to do unless it comes back.</div>' : '<div class="note ok"><b>Verified.</b> Nothing more to do.</div>') : '<div class="note">You can read this action. Only its assignee fixes it.</div>';
+      return `<div class="stack">${s1}${why}<div><h3 style="margin:0 0 8px;font-size:.88rem">Revision history</h3>${C.historyHtml(a)}</div></div>`;
+    }
+    const r = a.status === 'returned' ? C.lastRev(a) : null;
+    return `<div class="guide"><ul class="steps" id="steps">${STEPS.map(([t, d], i) => `<li><button type="button" data-step="${i}" aria-current="${step === i ? 'step' : 'false'}" class="${i < step ? 'done' : ''}"><span class="n">${i < step ? '&#10003;' : i + 1}</span><span><b>${t}</b><small>${d}</small></span></button></li>`).join('')}</ul>
+      <div class="fm" data-form="${a.id}">
+        <div data-pane="0"${step === 0 ? '' : ' hidden'}><h3 class="plain-h">Read the finding</h3>${s1}<p class="muted-s">Due ${C.fmt(a.due)}. If you cannot meet it, tell the audit team; only they change the date.</p></div>
+        <div data-pane="1"${step === 1 ? '' : ' hidden'}><h3 class="plain-h">Say what you changed</h3><label class="f">In a few sentences<textarea data-f="fix" placeholder="What did you change, and how does it close the finding?">${esc(r ? r.fix : '')}</textarea></label></div>
+        <div data-pane="2"${step === 2 ? '' : ' hidden'}><h3 class="plain-h">Link to the proof</h3><p class="muted-s" style="margin-top:0">Add at least one link: a document, a pull request, a ticket. A version or a note helps the auditor find the right thing.</p>
+          <div data-refs><div class="refrow" data-ref><input type="url" data-f="url" placeholder="https://…" value="${esc(r ? r.refs[0].url : '')}" aria-label="Reference 1 URL"><input type="text" data-f="note" placeholder="Version or note (optional)" value="${esc(r ? r.refs[0].note : '')}" aria-label="Reference 1 version or note"></div></div>
+          <div style="margin-top:8px"><button type="button" class="btn ghost" data-act="addref">+ Add another link</button></div>
+          <p class="muted-s">These links belong to this action. They are not added to ${C.T(a).kind === 'System' ? "the System's" : "the Control's"} Evidence.</p></div>
+        <div data-pane="3"${step === 3 ? '' : ' hidden'}><h3 class="plain-h">Check and send</h3><div id="reviewBox"></div><div class="note" style="margin-top:8px">After you send it, an Internal Auditor other than you checks it. They either mark it verified or send it back with a reason.</div>
+          <div class="actions" style="margin-top:10px"><button type="button" class="btn primary" data-act="submit" data-id="${a.id}">${r ? 'Resubmit for verification' : 'Submit for verification'}</button></div></div>
+        <div class="nav"><button type="button" class="btn" data-go="-1"${step === 0 ? ' disabled' : ''}>Back</button><button type="button" class="btn primary" data-go="1"${step === 3 ? ' hidden' : ''}>Next</button></div>
+      </div></div>`;
+  }
+  function renderMine() {
+    const rows = C.tasks(Appbar.role().key);
+    $('tasksSub').textContent = Appbar.role().person + ' · ' + Appbar.role().label;
+    $('myList').innerHTML = rows.length ? rows.map((r) => `<div class="task" tabindex="0" role="button" data-pickc="${r.a.id}" aria-current="${sel === r.a.id}"><div><div class="scope">${esc(r.kind)}</div><div class="t">${esc(r.text)}</div><div class="s">${esc(r.a.finding)}</div></div><div class="side">${C.dueChip(r.a)}${C.flagChip(r.a)}</div></div>`).join('')
+      : `<div class="done-state">${Kit.CHECK}<h3>Nothing to do</h3><p>No Corrective Actions are waiting on you. Switch the acting user to see another view.</p></div>`;
+    const a = C.byId(sel);
+    $('gSub').textContent = a ? a.id + ' · ' + C.T(a).name : '';
+    $('guide').innerHTML = guide(a);
+  }
+  function renderTeam() {
+    const a = C.byId(teamSel);
+    $('tbl').innerHTML = `<thead><tr><th>Action</th><th>Assignee</th><th>Due</th><th>Status</th></tr></thead><tbody>${C.actions.filter((x) => C.canRead(x)).map((x) => `<tr class="pick" tabindex="0" data-team="${x.id}" aria-current="${x.id === teamSel}"><td><b>${x.id}</b> ${esc(x.control)}<br><span class="muted-s">${esc(C.T(x).name)}</span></td><td>${x.assignee ? esc(x.assignee) : '<span class="muted-s">Nobody</span>'}</td><td>${x.due ? C.fmt(x.due) : '<span class="muted-s">Not set</span>'}</td><td>${C.statusChip(x)}<br>${C.dueChip(x)} ${C.flagChip(x)}</td></tr>`).join('')}</tbody>`;
+    $('cuBox').innerHTML = C.pendingNc.map(C.createBlock).join('') || '<p class="muted-s">Every Nonconformity has a Corrective Action.</p>';
+    $('tSub').textContent = a ? a.id + ' · ' + C.T(a).name : '';
+    if (!a || !C.canRead(a)) { $('teamDetail').innerHTML = '<p class="muted-s">Pick a row.</p>'; return; }
+    $('teamDetail').innerHTML = `<div class="stack">${C.summary(a)}${C.stateNotes(a)}${C.isIA() ? C.auditControls(a) + C.decidePanel(a) : '<div class="note">Only an Internal Auditor assigns and verifies. You can read this.</div>'}<div><h3 style="margin:0 0 8px;font-size:.88rem">Revision history</h3>${C.historyHtml(a)}</div></div>`;
+  }
+  function renderRisk() {
+    const a = C.byId(sel) || C.byId(teamSel);
+    $('rkSub').textContent = a ? a.risk : '';
+    $('rkBox').innerHTML = !a || !C.canRead(a) ? '' : C.links(a).rk.includes('nolink') ? '<div class="note warn">This Risk is not shown to you. Its Corrective Action is: <a class="lk" href="#" data-pickc="' + a.id + '">' + a.id + '</a>.</div>' : C.riskBlock(a) + C.checkupBlock(a);
+    $('frozen').innerHTML = ['CA-11', 'CA-14'].map((id) => { const x = C.byId(id); return C.canRead(x) ? `<div class="cu"><div class="row"><b>${x.id} · ${esc(x.control)}</b>${C.statusChip(x)}</div>${C.stateNotes(x)}</div>` : ''; }).join('') || '<p class="muted-s">Nothing paused that you can open.</p>';
+  }
+  function render() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('tabs').innerHTML = [['mine', 'My fixes', C.tasks(Appbar.role().key).length], ['team', 'Audit team', C.actions.filter((a) => C.canRead(a)).length], ['risk', 'Risk and read-only', '']].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['mine', 'team', 'risk'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+    renderMine(); renderTeam(); renderRisk(); fillReview();
+  }
+  function fillReview() {
+    const box = $('reviewBox'); if (!box) return;
+    const f = $('guide').querySelector('[data-form]'); if (!f) return;
+    const fix = f.querySelector('[data-f="fix"]').value.trim(), refs = [...f.querySelectorAll('[data-ref]')].map((r) => r.querySelector('[data-f="url"]').value.trim()).filter(Boolean);
+    box.innerHTML = `<dl class="kv review"><dt>Your fix</dt><dd>${fix ? esc(fix) : '<span class="nolink">Not written yet</span>'}</dd><dt>Links</dt><dd>${refs.length ? refs.map(esc).join('<br>') : '<span class="nolink">None yet (at least one needed)</span>'}</dd></dl>`;
+  }
+  function goStep(n) {
+    step = Math.max(0, Math.min(3, n));
+    document.querySelectorAll('#guide [data-pane]').forEach((p) => { p.hidden = +p.dataset.pane !== step; });
+    document.querySelectorAll('#steps [data-step]').forEach((b) => { const i = +b.dataset.step; b.setAttribute('aria-current', i === step ? 'step' : 'false'); b.classList.toggle('done', i < step); b.querySelector('.n').innerHTML = i < step ? '&#10003;' : String(i + 1); });
+    const back = document.querySelector('#guide [data-go="-1"]'), next = document.querySelector('#guide [data-go="1"]');
+    if (back) back.disabled = step === 0; if (next) next.hidden = step === 3;
+    fillReview();
+  }
+  document.addEventListener('click', (e) => {
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const p = e.target.closest('[data-pickc]'); if (p) { e.preventDefault(); sel = p.dataset.pickc; if (C.isIA()) { teamSel = sel; tab = 'team'; } else tab = 'mine'; step = 0; render(); return; }
+    const t = e.target.closest('[data-team]'); if (t) { teamSel = t.dataset.team; render(); return; }
+    const o = e.target.closest('[data-open]'); if (o) { e.preventDefault(); teamSel = sel = o.dataset.open; step = 0; tab = C.isIA() ? 'team' : 'mine'; render(); return; }
+    const s = e.target.closest('[data-step]'); if (s) { goStep(+s.dataset.step); return; }
+    const g = e.target.closest('[data-go]'); if (g) goStep(step + +g.dataset.go);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pickc],[data-team],[data-open]'); if (r) r.click(); } });
+  C.bind(document, (a, act) => { sel = a.id; teamSel = a.id; step = 0; render(); });
+  addEventListener('appbar:role', () => { step = 0; const rows = C.tasks(Appbar.role().key); if (rows.length) sel = rows[0].a.id; tab = C.isIA() ? 'team' : 'mine'; render(); });
+  Appbar.mount({
+    current: 'audits',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => [
+      { group: 'Corrective actions', label: 'My fixes', icon: 'audit', run: () => { tab = 'mine'; render(); } },
+      { group: 'Corrective actions', label: 'Audit team table', icon: 'audit', run: () => { tab = 'team'; render(); } },
+      { group: 'Corrective actions', label: 'Risk and read-only states', icon: 'audit', run: () => { tab = 'risk'; render(); } },
+    ],
+  });
+  { const rows = C.tasks(Appbar.role().key); if (rows.length) sel = rows[0].a.id; tab = C.isIA() ? 'team' : 'mine'; }
+  render();
+})();
+</script>
+</body>
+</html>

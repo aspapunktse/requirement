@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "corrective-actions",
+    name: "Corrective actions",
+    added: "2026-12-16",
+    question: "How does an assignee fix and submit a Nonconformity's Corrective Action, and how does an Internal Auditor assign it and verify or return the fix?",
+    proposals: [
+      {
+        id: "corrective-actions-a",
+        label: "A",
+        title: "Audit team's queue",
+        href: "/design/corrective-actions/proposal-a.html",
+        summary: "One queue in lanes (To verify, Needs the audit team, With the assignee, Paused) with the selected action open beside it for assigning, setting the due date and verifying or returning, plus tabs for the Check-up and Risk links and My tasks.",
+      },
+      {
+        id: "corrective-actions-b",
+        label: "B",
+        title: "The action's own page",
+        href: "/design/corrective-actions/proposal-b.html",
+        summary: "One page per action built around its revision history: the next step (submit, or verify or return) sits on top of the timeline, with the facts and the auditor's assignment controls in a side column.",
+      },
+      {
+        id: "corrective-actions-c",
+        label: "C",
+        title: "Guided fix",
+        href: "/design/corrective-actions/proposal-c.html",
+        summary: "Written for the assignee: My tasks leads into a four-step guide (finding, fix, evidence references, send), while the audit team gets a compact table of every action with the controls beside it.",
+      },
+    ],
+  },
+  {
     id: "evidence-renewal",
     name: "Evidence renewal",
     added: "2026-12-14",

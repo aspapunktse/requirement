@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Corrective actions: the action's own page</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="corrective.css">
+<style>
+/* Proposal B: written around the record. One Corrective Action has one page, and its revision history is the page: a
+   timeline with the next step (submit, verify or return) sitting on top of it. The auditor's controls and the facts
+   are a side column. Everyone, whatever their role, reads the same page; only the composer on the timeline changes. */
+.pager { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pager select { min-width: 280px; max-width: 100%; }
+.big-due { display: grid; gap: 2px; }
+.big-due .v { font-size: 1.5rem; font-weight: 750; }
+.composer { border: 1px solid var(--accent); border-radius: 14px; padding: 14px; background: var(--accent-soft); display: grid; gap: 10px; margin-bottom: 18px; }
+.composer h3 { margin: 0; font-size: .95rem; }
+.titleline { font-size: 1.15rem; font-weight: 700; margin: 4px 0 8px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Internal Audits &middot; Corrective Action</p>
+      <h1 id="pageH">Corrective Action</h1>
+      <p class="lede">The page of one fix: the finding, who owns it, when it is due, and every revision with its evidence references and the decision on it. The next step for you, whatever your role, sits at the top of the history.</p>
+      <div class="pager"><label class="muted-s" for="pick">Open</label><select class="sel" id="pick" aria-label="Corrective Action"></select><button type="button" class="btn ghost" id="prev">Previous</button><button type="button" class="btn ghost" id="next">Next</button></div>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-page" role="tabpanel"><div id="page"></div></div>
+
+    <div class="tabpane card-b" id="pane-source" role="tabpanel" hidden>
+      <div class="cols2">
+        <div class="stack">
+          <section class="card"><div class="card-h"><h2>Check-up page</h2><p>The audit team creates the action here</p></div><div class="card-b stack" id="cuBox"></div></section>
+          <section class="card"><div class="card-h"><h2>Risk page</h2><p id="rkSub"></p></div><div class="card-b stack" id="rkBox"></div></section>
+        </div>
+        <section class="card"><div class="card-h"><h2>Who sees which link</h2><p>Check-up and Risk links on the action's page</p></div><div class="tbw"><table class="tb" id="access"></table></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div id="tasks" style="margin-top:8px"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="corrective.js"></script>
+<script>
+(function () {
+  const C = CA, $ = (id) => document.getElementById(id), esc = C.esc;
+  let tab = 'page', sel = 'CA-19';
+  const order = () => C.actions.map((a) => a.id);
+
+  function composer(a) {
+    if (C.isIA()) {
+      if (a.status === 'submitted') return `<div class="composer"><h3>Verify or return revision ${C.lastRev(a).n}</h3>${C.decidePanel(a)}</div>`;
+      if (a.status === 'unassigned') return '<div class="composer"><h3>Assign this action</h3><p class="muted-s" style="margin:0">Nobody owns it yet. Use the Assignment card to pick an eligible User and a due date.</p></div>';
+      return '';
+    }
+    if (C.canSubmit(a)) return `<div class="composer"><h3>${a.status === 'returned' ? 'Fix it again and resubmit' : 'Submit your fix'}</h3>${C.submitForm(a, { prefill: true })}</div>`;
+    if (C.isAssignee(a) && a.status === 'submitted') return '<div class="composer"><h3>Waiting for verification</h3><p class="muted-s" style="margin:0">An Internal Auditor will verify or return revision ' + C.lastRev(a).n + '. You are told in My tasks.</p></div>';
+    return '';
+  }
+  function renderPage() {
+    const a = C.byId(sel), pk = $('pick');
+    pk.innerHTML = C.actions.map((x) => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${x.id} · ${esc(x.control)} on ${esc(C.T(x).name)} · ${C.STATUS[x.status][0]}</option>`).join('');
+    if (!C.canRead(a)) { $('page').innerHTML = '<div class="note warn"><b>No access.</b> You cannot open this System or Organization Control, so this Corrective Action is not shown to you. Pick another in the list.</div>'; return; }
+    const d = C.dueState(a);
+    $('page').innerHTML = `
+      <div class="row" style="justify-content:space-between;align-items:flex-start"><div class="grow"><div class="row">${C.scopeTag(a)}<span class="muted-s">${a.id} · ${esc(C.T(a).name)} · ${esc(a.control)}</span></div>
+        <div class="titleline">${esc(a.finding)}</div><div class="row">${C.chips(a)}</div></div>
+        <div class="big-due"><span class="muted-s">Remediation due</span><span class="v">${a.due ? C.fmt(a.due) : 'Not set'}</span><span class="muted-s">${a.due && d !== 'none' && a.status !== 'verified' ? (d === 'paused' ? 'Clock stopped while paused' : a.status === 'submitted' ? 'Submitted ' + C.fmt(C.lastRev(a).on) : C.rel(C.days(a.due))) : a.status === 'verified' ? 'Closed' : ''}</span></div></div>
+      <div class="stack" style="margin:16px 0 0">${C.stateNotes(a)}</div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card"><div class="card-h"><h2>Revision history</h2><p>Newest first</p></div><div class="card-b">${composer(a)}${C.historyHtml(a)}</div></section>
+        <div class="stack">
+          <section class="card"><div class="card-h"><h2>Details</h2></div><div class="card-b">${C.summary(a)}</div></section>
+          ${C.isIA() ? `<section class="card"><div class="card-h"><h2>Assignment</h2><p>Internal Auditor</p></div><div class="card-b">${C.auditControls(a)}</div></section>` : `<section class="card"><div class="card-h"><h2>What you can do</h2></div><div class="card-b"><div class="note">${C.isAssignee(a) ? 'You are the assignee. You submit the fix; an Internal Auditor verifies it.' : 'You can read this action. Only its assignee submits, and only the audit team assigns and verifies.'}</div></div></section>`}
+        </div>
+      </div>`;
+  }
+  function renderSource() {
+    const a = C.byId(sel);
+    $('cuBox').innerHTML = C.pendingNc.map(C.createBlock).join('') + (C.canRead(a) ? C.checkupBlock(a) : '<div class="note warn">No access to this action.</div>');
+    $('rkSub').textContent = a.risk;
+    $('rkBox').innerHTML = !C.canRead(a) ? '' : C.links(a).rk.includes('nolink') ? '<div class="note warn">This Risk is not shown to you. Its Corrective Action is: <a class="lk" href="#" data-open="' + a.id + '">' + a.id + '</a>.</div>' : C.riskBlock(a);
+    const tgt = a.riskOrg ? 'CA-15 (Organization Risk)' : a.id + ' (System Risk)';
+    const roles = [['System Owner', 'SYSTEM_OWNER'], ['Reviewer', 'REVIEWER'], ['Risk Owner', 'RISK_OWNER'], ['Business Risk Owner', 'BUSINESS_RISK_OWNER'], ['Compliance Manager', 'COMPLIANCE_MANAGER'], ['Internal Auditor', 'INTERNAL_AUDITOR'], ['Admin', 'ADMIN']];
+    const demo = (k, x) => { const saved = Appbar.role; const w = C.WHO[k];
+      const own = C.T(x).owner === w, ia = k === 'INTERNAL_AUDITOR', ad = k === 'ADMIN';
+      const cu = ia || ad || own, rk = ia || ad || k === 'RISK_OWNER' || (!x.riskOrg && (own || (k === 'BUSINESS_RISK_OWNER' && C.T(x).bro)));
+      return [cu, rk]; };
+    $('access').innerHTML = `<thead><tr><th>Role</th><th>Check-up link</th><th>Risk link</th></tr></thead><tbody>${roles.map(([l, k]) => { const [cu, rk] = demo(k, a);
+      return `<tr><td>${l}</td><td>${cu ? 'Link' : '<span class="muted-s">Text only</span>'}</td><td>${rk ? 'Link' : '<span class="muted-s">Text only</span>'}</td></tr>`; }).join('')}</tbody>`;
+    $('access').insertAdjacentHTML('afterend', `<p class="muted-s" style="padding:10px 14px">For ${esc(tgt)} on ${esc(C.T(a).name)}. The action itself is readable by anyone who can open its target.</p>`);
+  }
+  function renderTasks() {
+    $('tasksSub').textContent = Appbar.role().person + ' · ' + Appbar.role().label;
+    $('tasks').innerHTML = C.tasksHtml(Appbar.role().key);
+  }
+  function render() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('tabs').innerHTML = [['page', 'Action page', ''], ['source', 'Check-up and Risk', ''], ['tasks', 'My tasks', C.tasks(Appbar.role().key).length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['page', 'source', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+    document.querySelectorAll('#pane-source .muted-s[data-gen]').forEach((n) => n.remove());
+    const old = $('access').nextElementSibling; if (old && old.tagName === 'P') old.remove();
+    renderPage(); renderSource(); renderTasks();
+  }
+  document.addEventListener('click', (e) => {
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const o = e.target.closest('[data-open]'); if (o) { e.preventDefault(); sel = o.dataset.open; tab = 'page'; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-open]'); if (r) r.click(); } });
+  $('pick').addEventListener('change', (e) => { sel = e.target.value; render(); });
+  const step = (n) => { const o = order(); sel = o[(o.indexOf(sel) + n + o.length) % o.length]; render(); };
+  $('prev').addEventListener('click', () => step(-1)); $('next').addEventListener('click', () => step(1));
+  C.bind(document, (a) => { sel = a.id; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'audits',
+    proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Corrective actions', label: 'Open an action page', icon: 'audit', run: () => { tab = 'page'; render(); } },
+      { group: 'Corrective actions', label: 'Check-up and Risk links', icon: 'audit', run: () => { tab = 'source'; render(); } },
+      { group: 'Corrective actions', label: 'My tasks', icon: 'audit', run: () => { tab = 'tasks'; render(); } },
+    ].concat(C.actions.map((a) => ({ group: 'Corrective actions', label: a.id + ' ' + a.control + ' on ' + C.T(a).name, icon: 'audit', run: () => { sel = a.id; tab = 'page'; render(); } }))),
+  });
+  render();
+})();
+</script>
+</body>
+</html>
