@@ -5,7 +5,8 @@ import { visibleSystemsWhere } from "@/lib/system-visibility";
 import { effectiveExpiry } from "@/lib/evidence";
 import { renewalIsOverdue } from "@/lib/evidence-renewal-rules";
 import { utcToday } from "@/lib/vendor-review-rules";
-import type { UserRole } from "@prisma/client";
+import { READ_SNAPSHOT } from "@/lib/read-transaction";
+import type { Prisma, UserRole } from "@prisma/client";
 
 /**
  * The Evidence freshness of fully inherited Controls on a System page (#579, slice 4 of #548).
@@ -64,19 +65,22 @@ function addDaysUtc(date: Date, days: number) {
   return result;
 }
 
-/** The inherited-freshness summaries of one System's fully inherited Controls, for `viewer`, by Control id. */
-export async function loadInheritedFreshness(
-  viewer: { id: string; role: UserRole },
-  systemId: string,
-  now = new Date(),
-): Promise<InheritedFreshness[]> {
-  const assessments = await prisma.controlAssessment.findMany({
+/**
+ * The inherited-freshness summaries of one System's fully inherited Controls, for `viewer`, by Control id. It reads several tables
+ * (statuses, Provider visibility, Evidence, renewal state), so it does all its reads in one RepeatableRead snapshot, on `tx`.
+ */
+export function loadInheritedFreshness(viewer: { id: string; role: UserRole }, systemId: string, now = new Date()): Promise<InheritedFreshness[]> {
+  return prisma.$transaction((tx) => readInheritedFreshness(tx, viewer, systemId, now), READ_SNAPSHOT);
+}
+
+async function readInheritedFreshness(tx: Prisma.TransactionClient, viewer: { id: string; role: UserRole }, systemId: string, now: Date): Promise<InheritedFreshness[]> {
+  const assessments = await tx.controlAssessment.findMany({
     where: { systemId },
     select: { status: true, assessedById: true, control: { select: { id: true, applicability: true, evidenceValidityMonths: true } } },
   });
   if (assessments.length === 0) return [];
   const controlIds = assessments.map((row) => row.control.id);
-  const [organizationStatuses, providerSources] = await Promise.all([loadOrganizationStatuses(controlIds), loadProviderSources([systemId], controlIds)]);
+  const [organizationStatuses, providerSources] = await Promise.all([loadOrganizationStatuses(controlIds, tx), loadProviderSources([systemId], controlIds, tx)]);
 
   type Full = { controlId: string; validityMonths: number | null; source: { kind: "ORGANIZATION" } | { kind: "PROVIDER"; id: string; name: string } };
   const full: Full[] = [];
@@ -97,7 +101,7 @@ export async function loadInheritedFreshness(
 
   const providerIds = [...new Set(full.flatMap((entry) => (entry.source.kind === "PROVIDER" ? [entry.source.id] : [])))];
   const visible = new Set(
-    providerIds.length === 0 ? [] : (await prisma.system.findMany({ where: { id: { in: providerIds }, ...(await visibleSystemsWhere(viewer)) }, select: { id: true } })).map((row) => row.id),
+    providerIds.length === 0 ? [] : (await tx.system.findMany({ where: { id: { in: providerIds }, ...(await visibleSystemsWhere(viewer, tx)) }, select: { id: true } })).map((row) => row.id),
   );
 
   const orgControlIds = full.filter((entry) => entry.source.kind === "ORGANIZATION").map((entry) => entry.controlId);
@@ -105,7 +109,7 @@ export async function loadInheritedFreshness(
   const [orgRows, providerRows] = await Promise.all([
     orgControlIds.length === 0
       ? []
-      : prisma.organizationControlImplementation.findMany({
+      : tx.organizationControlImplementation.findMany({
           where: { controlId: { in: orgControlIds } },
           select: {
             controlId: true,
@@ -115,7 +119,7 @@ export async function loadInheritedFreshness(
         }),
     readableProviderPairs.length === 0
       ? []
-      : prisma.controlAssessment.findMany({
+      : tx.controlAssessment.findMany({
           where: { OR: readableProviderPairs.map((entry) => ({ systemId: (entry.source as { id: string }).id, controlId: entry.controlId })) },
           select: {
             systemId: true,

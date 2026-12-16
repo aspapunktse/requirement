@@ -13,6 +13,7 @@ import { getEvidenceRenewalTasks } from "@/lib/evidence-renewal-tasks";
 import { getSystemAssessments } from "@/lib/control-assessments";
 import { decideAtOg3 } from "@/lib/gate-decisions";
 import { parseDate } from "@/lib/vendor-review-rules";
+import { PATCH as PATCH_SYSTEM } from "@/app/api/systems/[id]/route";
 import { PUT as SETUP } from "@/app/api/systems/[id]/assessments/[controlId]/renewal/route";
 import { POST as SUBMIT } from "@/app/api/systems/[id]/assessments/[controlId]/renewal/submit/route";
 
@@ -342,6 +343,40 @@ describe("a paused request can't be worked, and is not an ended one (#579)", { t
 });
 
 describe("the other pause triggers of a System's Control (#579)", { timeout: 60_000 }, () => {
+  const patchFacets = (facetIds: string[]) =>
+    PATCH_SYSTEM(requestAs(`/api/systems/${systemId}`, users.owner, "PATCH", { deploymentFacetIds: facetIds }), { params: Promise.resolve({ id: systemId }) } as never);
+
+  it("pauses through the classification route when it takes the Control out of scope, and resumes with the same due date when it is back", async () => {
+    const target = await makeTarget("system");
+    const before = await requestOf(target.requestId);
+    expect((await patchFacets([otherFacetId])).status).toBe(200);
+    expect(await requestOf(target.requestId)).toMatchObject({ state: "PAUSED", pauseReason: "The Control no longer applies to this System" });
+    expect((await requestOf(target.requestId)).dueDate).toEqual(before.dueDate);
+    expect((await patchFacets([facetId])).status).toBe(200);
+    expect(await requestOf(target.requestId)).toMatchObject({ state: "OPEN", pausedAt: null, pauseReason: null });
+    expect((await requestOf(target.requestId)).dueDate).toEqual(before.dueDate);
+    expect(await historyKinds(target.setupId)).toEqual(["REQUEST_PAUSED", "REQUEST_RESUMED"]);
+  });
+
+  it("refuses a submission and a review on a target that became ineligible without a hook, writes nothing, and settles the request to Paused", async () => {
+    for (const state of ["OPEN", "AWAITING_REVIEW"] as const) {
+      const target = await makeTarget("system", state);
+      // Out of scope behind everyone's back: no route, no hook.
+      await prisma.system.update({ where: { id: systemId }, data: { deploymentFacets: { set: [{ id: otherFacetId }] } } });
+      const revisions = () => prisma.evidenceRenewalRevision.count({ where: { requestId: target.requestId } });
+      const revisionsBefore = await revisions();
+      const result =
+        state === "OPEN"
+          ? await submitRenewal({ id: users.owner, role: "SYSTEM_OWNER" }, { kind: "SYSTEM", systemId, controlId }, { items: [{ url: "https://example.com/z", title: "z", collectedAt: d("2026-12-02"), expiresAt: null }] } as never)
+          : await reviewRenewal({ id: users.cm, role: "COMPLIANCE_MANAGER" }, { kind: "SYSTEM", systemId, controlId }, { decision: "RETURN", revisionId: (await prisma.evidenceRenewalRevision.findFirstOrThrow({ where: { requestId: target.requestId } })).id, reason: "No" } as never);
+      expect(result.status).toBe(409);
+      expect("error" in result && result.error).toMatch(/paused.*no longer applies/i);
+      expect(await revisions()).toBe(revisionsBefore);
+      expect(await requestOf(target.requestId)).toMatchObject({ state: "PAUSED", pauseReason: "The Control no longer applies to this System" });
+      expect((await requestOf(target.requestId)).dueDate).toEqual(d(DUE));
+    }
+  });
+
   it("pauses when the Control leaves scope (it no longer applies to the System) and resumes when it applies again", async () => {
     const target = await makeTarget("system");
     await prisma.system.update({ where: { id: systemId }, data: { deploymentFacets: { set: [{ id: otherFacetId }] } } });

@@ -3,6 +3,7 @@ import { FUTURE_SLACK_MS } from "@/lib/organization-evidence";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { completeEvidenceRenewalRequest, lockTargetOf, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
 import { outcomeOf } from "@/lib/evidence-renewal-revisions";
+import { reconcileEvidenceRenewalEligibility, renewalIneligibleReason } from "@/lib/evidence-renewal-eligibility";
 import { findSetup, readOwner, Refusal, write, type Actor, type Db, type RenewalResult, type RenewalTarget } from "@/lib/evidence-renewal";
 import { isEligibleRenewalReviewer, renewalProblems, reviewRenewalSchema, submitRenewalSchema } from "@/lib/evidence-renewal-rules";
 
@@ -45,11 +46,35 @@ async function lockedRequest(tx: Db, target: RenewalTarget) {
 export const pausedRefusal = (reason: string | null) => `This renewal is paused${reason ? ` (${reason})` : ""} and can't be submitted or reviewed until it resumes`;
 
 /**
+ * Backstop for a trigger no hook caught (#579): under the locks, a live request on a target that is ineligible now is refused
+ * with 409 and nothing written (the refusal rolls the transaction back, so `stale` records the setup), and `settle` then pauses
+ * it in a transaction of its own, so the state is right for the next reader. Lock order as everywhere: target, then System or Control.
+ */
+async function refuseIfIneligible(tx: Db, setup: Parameters<typeof renewalIneligibleReason>[1] & { id: string }, request: { state: string } | null, stale: { setupId?: string }) {
+  if (!request || request.state === "PAUSED") return;
+  const reason = await renewalIneligibleReason(tx, setup);
+  if (reason === null) return;
+  stale.setupId = setup.id;
+  throw new Refusal(409, pausedRefusal(reason));
+}
+
+async function settle<T>(done: Promise<T>, stale: { setupId?: string }): Promise<T> {
+  const result = await done;
+  if (stale.setupId) await reconcileEvidenceRenewalEligibility({ setupIds: [stale.setupId] }).catch((error) => console.error("evidence renewal settle failed", error));
+  return result;
+}
+
+/**
  * Submits a revision (the owner only). Refused with nothing written: not the owner (403); a closed System, or no request waiting
  * for a submission, or one already Awaiting review (409); no Evidence and no allowed attestation, a collected date in the
  * future, an expiry that isn't after the collected date, an attestation dated in the future (400).
  */
 export async function submitRenewal(actor: Actor, target: RenewalTarget, input: SubmitInput, now = new Date()): Promise<RenewalResult> {
+  const stale: { setupId?: string } = {};
+  return settle(submitIn(actor, target, input, now, stale), stale);
+}
+
+async function submitIn(actor: Actor, target: RenewalTarget, input: SubmitInput, now: Date, stale: { setupId?: string }): Promise<RenewalResult> {
   return write(async (tx) => {
     const { setup, request } = await lockedRequest(tx, target);
     const { owner, closed } = await readOwner(tx, target); // under the locks
@@ -57,6 +82,7 @@ export async function submitRenewal(actor: Actor, target: RenewalTarget, input: 
     if (!owner || owner.deactivatedAt !== null || owner.id !== actor.id) throw new Refusal(403, "Only the current owner can submit renewed Evidence");
     if (!request) throw new Refusal(409, "There is no renewal request to submit to yet");
     if (request.state === "PAUSED") throw new Refusal(409, pausedRefusal(request.pauseReason));
+    await refuseIfIneligible(tx, setup, request, stale);
     if (request.state === "AWAITING_REVIEW") throw new Refusal(409, "This renewal is already awaiting review");
     if (request.state !== "OPEN" && request.state !== "RETURNED") throw new Refusal(409, "This renewal can't take a submission now");
 
@@ -105,6 +131,11 @@ export async function submitRenewal(actor: Actor, target: RenewalTarget, input: 
  * (409); marks that don't cover exactly the revision's items, or no item marked required (400).
  */
 export async function reviewRenewal(actor: Actor, target: RenewalTarget, input: ReviewInput, now = new Date()): Promise<RenewalResult<{ outcome?: "EVIDENCE" | "ATTESTATION" }>> {
+  const stale: { setupId?: string } = {};
+  return settle(reviewIn(actor, target, input, now, stale), stale);
+}
+
+async function reviewIn(actor: Actor, target: RenewalTarget, input: ReviewInput, now: Date, stale: { setupId?: string }): Promise<RenewalResult<{ outcome?: "EVIDENCE" | "ATTESTATION" }>> {
   return write(async (tx) => {
     const { setup, request } = await lockedRequest(tx, target);
     const { owner, closed } = await readOwner(tx, target); // under the locks
@@ -112,6 +143,7 @@ export async function reviewRenewal(actor: Actor, target: RenewalTarget, input: 
     if (setup.reviewerId !== actor.id) throw new Refusal(403, "Only the named reviewer can review this renewal");
     if (owner && owner.id === actor.id) throw new Refusal(403, "The owner can't review their own renewal");
     if (request?.state === "PAUSED") throw new Refusal(409, pausedRefusal(request.pauseReason));
+    await refuseIfIneligible(tx, setup, request, stale);
     if (!request || request.state !== "AWAITING_REVIEW") throw new Refusal(409, "No submission is awaiting review");
     const revision = await tx.evidenceRenewalRevision.findFirst({ where: { requestId: request.id }, orderBy: { number: "desc" }, include: { items: { orderBy: { position: "asc" } } } });
     if (!revision || revision.decision !== null) throw new Refusal(409, "No submission is awaiting review");
