@@ -105,43 +105,43 @@ export type CorrectiveActionDetail = {
 export async function getCorrectiveActionDetail(id: string): Promise<CorrectiveActionDetail | null> {
   // One snapshot: the action and the Check-up, Control, audit, evaluation and Risk it reads can't disagree under a concurrent delete.
   return prisma.$transaction(async (tx) => {
-  const action = await tx.correctiveAction.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      status: true,
-      dueDate: true,
-      createdAt: true,
-      assignee: { select: { id: true, name: true } },
-      createdBy: { select: { id: true, name: true } },
-      checkUp: {
-        select: {
-          id: true,
-          control: { select: { code: true, title: true } },
-          system: { select: { id: true, name: true } },
-          internalAudit: { select: { id: true, title: true } },
-          evaluation: { select: { comment: true } },
-          risk: { select: { id: true, title: true, systemId: true } },
+    const action = await tx.correctiveAction.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        status: true,
+        dueDate: true,
+        createdAt: true,
+        assignee: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true } },
+        checkUp: {
+          select: {
+            id: true,
+            control: { select: { code: true, title: true } },
+            system: { select: { id: true, name: true } },
+            internalAudit: { select: { id: true, title: true } },
+            evaluation: { select: { comment: true } },
+            risk: { select: { id: true, title: true, systemId: true } },
+          },
         },
       },
-    },
-  });
-  if (!action) return null;
-  return {
-    id: action.id,
-    status: action.status,
-    assignee: action.assignee,
-    dueDate: action.dueDate ? formatCalendarDate(action.dueDate) : null,
-    createdBy: action.createdBy,
-    createdAt: action.createdAt.toISOString(),
-    checkUp: {
-      id: action.checkUp.id,
-      control: action.checkUp.control,
-      target: action.checkUp.system ? { kind: "system", id: action.checkUp.system.id, name: action.checkUp.system.name } : { kind: "organization" },
-      audit: action.checkUp.internalAudit,
-      evaluationComment: action.checkUp.evaluation?.comment ?? null,
-    },
-    risk: action.checkUp.risk,
-  };
+    });
+    if (!action) return null;
+    return {
+      id: action.id,
+      status: action.status,
+      assignee: action.assignee,
+      dueDate: action.dueDate ? formatCalendarDate(action.dueDate) : null,
+      createdBy: action.createdBy,
+      createdAt: action.createdAt.toISOString(),
+      checkUp: {
+        id: action.checkUp.id,
+        control: action.checkUp.control,
+        target: action.checkUp.system ? { kind: "system", id: action.checkUp.system.id, name: action.checkUp.system.name } : { kind: "organization" },
+        audit: action.checkUp.internalAudit,
+        evaluationComment: action.checkUp.evaluation?.comment ?? null,
+      },
+      risk: action.checkUp.risk,
+    };
   }, { isolationLevel: "RepeatableRead" });
 }
