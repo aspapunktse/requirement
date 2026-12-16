@@ -4,7 +4,10 @@ import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import type { TaskRow } from "@/components/ui/TaskTable";
 import { DEACTIVATED_MARK } from "@/lib/active-user";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
-import { canManageEvidenceRenewal, renewalProblems, type RenewalProblem } from "@/lib/evidence-renewal-rules";
+import { NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
+import { formatDay } from "@/app/systems/[id]/system-page-logic";
+import { utcToday } from "@/lib/vendor-review-rules";
+import { canManageEvidenceRenewal, renewalIsOverdue, renewalProblems, type RenewalProblem } from "@/lib/evidence-renewal-rules";
 
 /**
  * The "My tasks" rows of Evidence renewal setup (#576, slice 1 of #548), for every Compliance Manager and nobody else. Derived on
@@ -15,13 +18,58 @@ import { canManageEvidenceRenewal, renewalProblems, type RenewalProblem } from "
  * - "Reassign Evidence renewal reviewer": the reviewer is deactivated, no longer a Compliance Manager, or is the target's owner.
  *   A Compliance Manager names a new one with a reason on the target's Renewal card.
  *
+ * One more kind comes with the schedule (#577), for the owner whoever they are:
+ *
+ * - "Evidence renewal due", for the current owner of a target (the System's owner, or the Control's Control Owner) with an open
+ *   request: it shows from the day the request opens (30 calendar days before its due date) with the ORIGINAL due date, flagged
+ *   Overdue once the date has passed, and goes when the request is accepted or ended or the owner changes. Not for a closed System.
+ *   It links to the target's Renewal card.
+ *
  * A disabled setup and a target on a closed System make no row. A System the user can't see makes none either (a Compliance
  * Manager sees them all). Two set-based reads, one per target kind, in one snapshot.
  */
-export async function getEvidenceRenewalTasks(user: { id: string; role: UserRole }): Promise<TaskRow[]> {
-  if (!canManageEvidenceRenewal(user)) return [];
+export async function getEvidenceRenewalTasks(user: { id: string; role: UserRole }, now = new Date()): Promise<TaskRow[]> {
+  const today = utcToday(now);
   return prisma.$transaction(async (tx) => {
     const systemWhere = await visibleSystemsWhere(user, tx);
+    const rows: TaskRow[] = [];
+
+        const open = { state: NON_FINAL_REQUEST };
+    const [systemDue, organizationDue] = await Promise.all([
+      tx.evidenceRenewalRequest.findMany({
+        where: { ...open, setup: { enabled: true, controlAssessment: { system: { ...systemWhere, ownerId: user.id, evaluationClosedAt: null } } } },
+        select: { id: true, dueDate: true, openedAt: true, setup: { select: { controlAssessment: { select: { control: { select: { code: true } }, system: { select: { id: true, name: true } } } } } } },
+        orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+      }),
+      tx.evidenceRenewalRequest.findMany({
+        where: { ...open, setup: { enabled: true, implementation: { control: { ownerId: user.id } } } },
+        select: { id: true, dueDate: true, openedAt: true, setup: { select: { implementation: { select: { control: { select: { id: true, code: true } } } } } } },
+        orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+      }),
+    ]);
+    const due = (request: { id: string; dueDate: Date; openedAt: Date }, title: string, href: string) => {
+      const overdue = renewalIsOverdue(request.dueDate, today);
+      rows.push({
+        id: `${request.id}:evidence-renewal-due`,
+        kind: "Evidence renewal",
+        title,
+        subtitle: `You are the owner · due ${formatDay(request.dueDate.toISOString())}${overdue ? " · Overdue" : ""}`,
+        tone: overdue ? "danger" : "warn",
+        status: "Evidence renewal due",
+        updatedAt: request.openedAt,
+        href,
+      });
+    };
+    for (const request of systemDue) {
+      const assessment = request.setup.controlAssessment;
+      if (assessment) due(request, `${assessment.control.code} · ${assessment.system.name}`, `/systems/${assessment.system.id}#controls/${encodeURIComponent(assessment.control.code)}`);
+    }
+    for (const request of organizationDue) {
+      const control = request.setup.implementation?.control;
+      if (control) due(request, `${control.code} · Organization`, `/organization/controls#control-${control.id}/renewal`);
+    }
+
+    if (!canManageEvidenceRenewal(user)) return rows;
     const reviewerSelect = { id: true, name: true, role: true, deactivatedAt: true } as const;
     const [systemSetups, organizationSetups] = await Promise.all([
       tx.evidenceRenewalSetup.findMany({
@@ -44,7 +92,6 @@ export async function getEvidenceRenewalTasks(user: { id: string; role: UserRole
       }),
     ]);
 
-    const rows: TaskRow[] = [];
     const add = (
       key: string,
       where: { title: string; href: string },

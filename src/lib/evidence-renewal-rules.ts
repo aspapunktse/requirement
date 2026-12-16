@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { UserRole } from "@prisma/client";
-import { MAX_EVIDENCE_VALIDITY_MONTHS } from "@/lib/evidence";
-import { parseDate } from "@/lib/vendor-review-rules";
+import { effectiveExpiry, MAX_EVIDENCE_VALIDITY_MONTHS, type EvidenceDates } from "@/lib/evidence";
+import { addDays, parseDate, REVIEW_OPENS_DAYS_BEFORE, utcToday } from "@/lib/vendor-review-rules";
 
 /**
  * The plain rules of Evidence renewal setup (#576, slice 1 of #548), free of server code so the Renewal card can import them in
@@ -29,6 +29,83 @@ type Person = { id: string; role: UserRole; deactivatedAt: Date | null };
 /** Whether `person` can act as reviewer: an active Compliance Manager. */
 export function isEligibleRenewalReviewer(person: Pick<Person, "role" | "deactivatedAt">): boolean {
   return person.deactivatedAt === null && person.role === "COMPLIANCE_MANAGER";
+}
+
+/** A request opens (and the owner's My tasks item appears) when its due date is this many calendar days away or less. */
+export const RENEWAL_OPENS_DAYS_BEFORE = REVIEW_OPENS_DAYS_BEFORE;
+
+/** True when a request due on `dueDate` has opened by `today`: the due date is 30 calendar days away or less. */
+export function renewalHasOpened(dueDate: Date, today: Date): boolean {
+  return addDays(today, RENEWAL_OPENS_DAYS_BEFORE).getTime() >= dueDate.getTime();
+}
+
+/** An open request is Overdue once its due date has passed. It stays open. */
+export function renewalIsOverdue(dueDate: Date, today: Date): boolean {
+  return today.getTime() > dueDate.getTime();
+}
+
+/**
+ * The `k`-th date of the cadence that starts at `first` and repeats every `months` months: same day of the month, `k * months`
+ * on, the day clamped to the month's end. Always counted from `first`, never from a clamped date (31 Jan, 28 Feb, 31 Mar...).
+ */
+export function cadenceDate(first: Date, months: number, k: number): Date {
+  const total = first.getUTCFullYear() * 12 + first.getUTCMonth() + k * months;
+  const year = Math.floor(total / 12);
+  const month = total - year * 12;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(first.getUTCDate(), lastDay)));
+}
+
+/**
+ * The first cadence date strictly after `after`: the next future date on the original cadence, with no catch-up dates for the
+ * periods skipped. A date before `first` gives `first` itself.
+ */
+export function nextCadenceDateAfter(first: Date, months: number, after: Date): Date {
+  // Start a few periods short of the answer and walk forward: a month count of at least 1 puts one date per `months`.
+  const monthsBetween = (after.getUTCFullYear() - first.getUTCFullYear()) * 12 + (after.getUTCMonth() - first.getUTCMonth());
+  let k = Math.max(0, Math.floor(monthsBetween / months) - 1);
+  while (cadenceDate(first, months, k).getTime() <= after.getTime()) k += 1;
+  return cadenceDate(first, months, k);
+}
+
+/** What the schedule reads of one setup. */
+export type ScheduleSetup = { mode: RenewalMode; cadenceMonths: number | null; firstDueDate: Date };
+/** What the schedule reads of the setup's earlier requests that are final. */
+export type FinalRequest = { state: "ACCEPTED" | "ENDED"; dueDate: Date; acceptedAt: Date | null; endedAt: Date | null };
+
+/**
+ * The due date of the setup's next request, or null when none is to be made, from the target's Evidence and its final requests.
+ *
+ * - CADENCE: the first cadence date after the latest cut-off: an accepted request's acceptance (or its own due date, if later, so
+ *   an early acceptance moves on and doesn't reopen the same date) and the day a request was ended. No cut-off: the first due date.
+ *   Missed periods make no catch-up requests, because only the first date after the cut-off counts.
+ * - EXPIRY: the earliest effective expiry among the Evidence that counts as required (#455: an explicit expiry overrides the
+ *   Control's validity period; Evidence with no expiry doesn't count). Before any Evidence with an expiry exists, the configured
+ *   first due date. A date an accepted request already covered makes none (null), so one acceptance doesn't reopen itself.
+ *   Until #578 marks items required or optional, every current Evidence item counts as required.
+ */
+export function nextRenewalDueDate(setup: ScheduleSetup, evidence: EvidenceDates[], validityMonths: number | null, finals: FinalRequest[]): Date | null {
+  if (setup.mode === "CADENCE") {
+    if (setup.cadenceMonths === null || setup.cadenceMonths < 1) return null;
+    let cutoff: Date | null = null;
+    for (const request of finals) {
+      const at =
+        request.state === "ACCEPTED"
+          ? request.acceptedAt && utcToday(request.acceptedAt).getTime() > request.dueDate.getTime()
+            ? utcToday(request.acceptedAt)
+            : request.dueDate
+          : request.endedAt && utcToday(request.endedAt);
+      if (at && (cutoff === null || at.getTime() > cutoff.getTime())) cutoff = at;
+    }
+    return cutoff === null ? setup.firstDueDate : nextCadenceDateAfter(setup.firstDueDate, setup.cadenceMonths, cutoff);
+  }
+  let earliest: Date | null = null;
+  for (const item of evidence) {
+    const expiry = effectiveExpiry(item, validityMonths);
+    if (expiry && (earliest === null || expiry.getTime() < earliest.getTime())) earliest = expiry;
+  }
+  const due = earliest ? utcToday(earliest) : setup.firstDueDate;
+  return finals.some((request) => request.state === "ACCEPTED" && request.dueDate.getTime() === due.getTime()) ? null : due;
 }
 
 export type RenewalProblem = "OWNER_MISSING" | "REVIEWER_UNAVAILABLE" | "REVIEWER_IS_OWNER";
@@ -72,6 +149,8 @@ export type RenewalView = {
   owner: { id: string; name: string; deactivated: boolean } | null;
   /** Derived while the setup is enabled; empty otherwise. */
   problems: RenewalProblem[];
+  /** The open request, if any: its original due date stays on it whatever happens (overdue is derived). */
+  request: { state: "OPEN"; dueDate: string; overdue: boolean } | null;
   /** Newest first; only for a Compliance Manager or an Admin, empty for everyone else. */
   history: { at: string; by: string; kind: string; detail: string; reason: string | null }[];
   /** Active Compliance Managers other than the owner, for the reviewer pick; only for someone who can manage. */

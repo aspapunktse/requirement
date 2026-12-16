@@ -17,6 +17,10 @@ vi.mock("@/lib/recurring-audits", () => ({ createDueRecurringRuns: recordRuns })
 const openReviews = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/vendor-reviews", () => ({ openDueVendorReviews: openReviews }));
 
+// And the Evidence renewal opening (#577), which `src/lib/__tests__/evidence-renewal-schedule.test.ts` drives against the database.
+const openRenewals = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/evidence-renewal-schedule", () => ({ openDueEvidenceRenewals: openRenewals }));
+
 import { GET } from "../route";
 
 const call = (authorization?: string) =>
@@ -24,6 +28,7 @@ const call = (authorization?: string) =>
 const original = process.env.CRON_SECRET;
 const runsSummary = { templates: 2, created: 1, existing: 1, skipped: 0, failed: 0 };
 const reviewsSummary = { programmes: 1, opened: 1, existing: 0, advanced: 0, failed: 0 };
+const renewalsSummary = { setups: 2, opened: 1, existing: 1, failed: 0 };
 const complianceRun = { day: "2026-10-24", systemRows: 3, boundaryRows: 1, thinned: 0, failed: false };
 
 beforeEach(() => {
@@ -36,6 +41,8 @@ beforeEach(() => {
   recordRuns.mockResolvedValue(runsSummary);
   openReviews.mockReset();
   openReviews.mockResolvedValue(reviewsSummary);
+  openRenewals.mockReset();
+  openRenewals.mockResolvedValue(renewalsSummary);
 });
 
 afterEach(() => {
@@ -50,6 +57,7 @@ describe("GET /api/cron/stat-snapshots (#227)", () => {
     expect(recordCompliance).not.toHaveBeenCalled();
     expect(recordRuns).not.toHaveBeenCalled();
     expect(openReviews).not.toHaveBeenCalled();
+    expect(openRenewals).not.toHaveBeenCalled();
   });
 
   it("refuses a wrong secret and does not run the job", async () => {
@@ -69,7 +77,7 @@ describe("GET /api/cron/stat-snapshots (#227)", () => {
   it("runs the job once with the right secret and returns its summary", async () => {
     const response = await call("Bearer test-cron-secret");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ day: "2026-10-24", users: 2, recorded: 5, failedUsers: 0, compliance: complianceRun, recurringAudits: runsSummary, vendorReviews: reviewsSummary });
+    expect(await response.json()).toEqual({ day: "2026-10-24", users: 2, recorded: 5, failedUsers: 0, compliance: complianceRun, recurringAudits: runsSummary, vendorReviews: reviewsSummary, evidenceRenewals: renewalsSummary });
     expect(record).toHaveBeenCalledTimes(1);
   });
 
@@ -137,5 +145,26 @@ describe("GET /api/cron/stat-snapshots (#227)", () => {
     recordRuns.mockRejectedValue(new Error("boom"));
     expect((await call("Bearer test-cron-secret")).status).toBe(500);
     expect(openReviews).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the Evidence renewal requests after a valid request, and a failure there answers 500 without stopping the other jobs (#577)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await call("Bearer test-cron-secret")).status).toBe(200);
+    expect(openRenewals).toHaveBeenCalledTimes(1);
+
+    openRenewals.mockResolvedValue({ ...renewalsSummary, failed: 1 });
+    expect((await call("Bearer test-cron-secret")).status).toBe(500);
+
+    openRenewals.mockRejectedValue(new Error("boom"));
+    const response = await call("Bearer test-cron-secret");
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ evidenceRenewals: { error: expect.any(String) }, vendorReviews: reviewsSummary });
+  });
+
+  it("still opens the Evidence renewal requests when the Vendor reviews throw (#577)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    openReviews.mockRejectedValue(new Error("boom"));
+    expect((await call("Bearer test-cron-secret")).status).toBe(500);
+    expect(openRenewals).toHaveBeenCalledTimes(1);
   });
 });
