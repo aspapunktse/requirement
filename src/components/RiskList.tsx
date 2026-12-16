@@ -61,6 +61,7 @@ export function RiskRow({
   patchUrl,
   canManageStatus,
   canOpenCheckUp = false,
+  canOpenCorrectiveAction = false,
   owners,
   onUpdated,
 }: {
@@ -68,6 +69,8 @@ export function RiskRow({
   patchUrl: string;
   canManageStatus: boolean;
   canOpenCheckUp?: boolean;
+  /** Whether to link the Corrective Action (#586): only those who can read it (Internal Auditors for now, #589 widens it). */
+  canOpenCorrectiveAction?: boolean;
   owners?: { id: string; name: string }[];
   onUpdated: (risk: Risk) => void;
 }) {
@@ -162,7 +165,7 @@ export function RiskRow({
               <Link className="underline" href={`/check-ups/${risk.checkUp.id}`}>
                 see the finding
               </Link>
-              {risk.checkUp.correctiveAction && (
+              {canOpenCorrectiveAction && risk.checkUp.correctiveAction && (
                 <>
                   {" · "}
                   <Link className="underline" href={`/corrective-actions/${risk.checkUp.correctiveAction.id}`}>

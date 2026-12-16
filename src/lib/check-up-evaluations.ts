@@ -43,7 +43,7 @@ export type EvaluatedCheckUp = {
 };
 
 /**
- * What an outcome triggers (#157): a Nonconformity opens a Risk linked to the Check-up sets a
+ * What an outcome triggers (#157): a Nonconformity opens a Risk linked to the Check-up, sets a
  * Fulfilled target back to In Progress and creates the Corrective Action (#586); Conforming and Observation do nothing. It runs inside
  * the evaluation's transaction, after the evaluation and its Change Event are written, with the
  * transaction client: whatever it writes commits or rolls back with the evaluation.

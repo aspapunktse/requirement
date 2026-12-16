@@ -27,8 +27,10 @@ type Tx = Prisma.TransactionClient;
  * Is `userId` eligible to be a Corrective Action's assignee (product-owner decision of 2026-12-16 on #547): an
  * active User who can access the target and is not an Internal Auditor? The target is the System for a System
  * finding (`systemId` set) and the Organization Control for an Organization finding (`systemId` null).
- * Access to a System is the rule that lists Systems for that User (`visibleSystemsWhere`); the Control Library, which
- * holds Organization Controls, is open to every active User, so only the first two conditions apply there.
+ * Access to a System is the rule that lists Systems for that User (`visibleSystemsWhere`). Access to an Organization Control is
+ * every active User's: `GET /api/controls` and `/api/controls/[id]` only `authenticate` (no role list), `loadControlsFor` /
+ * `loadControlFor` filter no Control by role, and `/controls` (`ControlLibraryReadPage`) shows the library to any acting
+ * User. So only the first two conditions apply to an Organization finding.
  * Reads on `db`, which is the caller's transaction client inside a transaction. Slice 2 (#587) reuses this.
  */
 export async function isEligibleAssignee(db: Tx, userId: string, systemId: string | null): Promise<boolean> {
