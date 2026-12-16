@@ -108,7 +108,11 @@
     if (s === 'overdue') return `<span class="chip danger">Overdue ${-days(a.due)} day${days(a.due) === -1 ? '' : 's'}</span>`;
     if (s === 'soon') return `<span class="chip due-soon">${base}, ${rel(days(a.due))}</span>`;
     if (s === 'paused') return `<span class="chip paused">${base}, clock stopped</span>`;
-    return `<span class="chip plain">${base}${a.status === 'submitted' ? ', submitted in time' : ''}</span>`;
+    if (a.status === 'submitted' && a.revs.length) {
+      const late = Math.round((Date.parse(a.revs[a.revs.length - 1].on) - Date.parse(a.due)) / 864e5);
+      return late > 0 ? `<span class="chip due-soon">${base}, submitted ${late} day${late === 1 ? '' : 's'} late</span>` : `<span class="chip plain">${base}, submitted in time</span>`;
+    }
+    return `<span class="chip plain">${base}</span>`;
   }
   const flagChip = (a) => a.flag ? '<span class="chip flag">Needs reassignment</span>' : '';
   const scopeTag = (a) => `<span class="scope ${T(a).kind === 'System' ? '' : 'org'}">${T(a).kind === 'System' ? 'System' : 'Organization Control'}</span>`;
@@ -149,7 +153,7 @@
       <fieldset><legend>${a.assignee ? 'Reassign' : 'Assign'} to an eligible User</legend>${pickerHtml(a)}</fieldset>
       <label class="f">Remediation due date<input type="date" data-f="due" value="${a.due || ''}" min="${TODAY}"></label>
       <div class="actions"><button type="button" class="btn primary" data-act="assign" data-id="${a.id}">${a.assignee && !a.flag ? 'Save assignment and due date' : 'Assign and set due date'}</button></div>
-      <p class="muted-s" style="margin:0">Reassigning keeps earlier revisions; the new assignee resubmits from there. The due date can be changed at any time. The flag clears itself when you reassign.</p></div>`;
+      <p class="muted-s" style="margin:0">${a.status === 'submitted' ? 'Reassigning while a revision awaits verification keeps that submitted revision in the verification queue for you to decide. If you return it, the return goes to the new assignee, who resubmits.' : 'Reassigning keeps earlier revisions; the new assignee resubmits from there.'} The due date can be changed at any time. The flag clears itself when you reassign.</p></div>`;
   }
 
   // The assignee's submission
@@ -272,6 +276,7 @@
         if (!due) { Kit.toast('Set a due date.'); return; }
         const same = a.assignee === pick.value;
         a.events.unshift(ev(TODAY, me(), (same ? 'Kept ' : a.assignee ? 'Reassigned to ' : 'Assigned to ') + pick.value + ', due ' + fmt(due)));
+        if (a.status === 'submitted' && !same) a.events[0].what += '; revision ' + a.revs.length + ' stays in the verification queue';
         a.assignee = pick.value; a.due = due; a.flag = false; if (a.status === 'unassigned') a.status = 'assigned';
         Kit.toast('Saved'); onChange(a, act); return;
       }

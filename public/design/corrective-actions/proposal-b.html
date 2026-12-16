@@ -73,7 +73,7 @@
       return '';
     }
     if (C.canSubmit(a)) return `<div class="composer"><h3>${a.status === 'returned' ? 'Fix it again and resubmit' : 'Submit your fix'}</h3>${C.submitForm(a, { prefill: true })}</div>`;
-    if (C.isAssignee(a) && a.status === 'submitted') return '<div class="composer"><h3>Waiting for verification</h3><p class="muted-s" style="margin:0">An Internal Auditor will verify or return revision ' + C.lastRev(a).n + '. You are told in My tasks.</p></div>';
+    if (C.isAssignee(a) && a.status === 'submitted') return '<div class="composer"><h3>Waiting for verification</h3><p class="muted-s" style="margin:0">An Internal Auditor will verify or return revision ' + C.lastRev(a).n + (C.lastRev(a).by === C.me() ? '. You are told in My tasks.' : ', submitted by ' + esc(C.lastRev(a).by) + '. If it is returned, it lands in your tasks and you resubmit.') + '</p></div>';
     return '';
   }
   function renderPage() {

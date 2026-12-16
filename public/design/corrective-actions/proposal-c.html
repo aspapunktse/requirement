@@ -78,7 +78,7 @@
     if (!C.canRead(a)) return '<div class="note warn"><b>No access.</b> This action is on a System or Control you cannot open.</div>';
     const s1 = `${C.stateNotes(a)}${a.status === 'returned' ? `<div class="note warn" style="margin-top:8px"><b>Returned by ${esc(C.lastRev(a).by2)} on ${C.fmt(C.lastRev(a).on2)}.</b> ${esc(C.lastRev(a).reason)}</div>` : ''}<div style="margin-top:10px">${C.summary(a)}</div>`;
     if (!C.canSubmit(a)) {
-      const why = a.paused ? '' : C.isIA() ? '<div class="note">You are on the audit team. Open the Audit team tab to assign or verify.</div>' : C.isAssignee(a) ? (a.status === 'submitted' ? '<div class="note"><b>Sent.</b> Your revision is waiting for an Internal Auditor. Nothing more to do unless it comes back.</div>' : '<div class="note ok"><b>Verified.</b> Nothing more to do.</div>') : '<div class="note">You can read this action. Only its assignee fixes it.</div>';
+      const why = a.paused ? '' : C.isIA() ? '<div class="note">You are on the audit team. Open the Audit team tab to assign or verify.</div>' : C.isAssignee(a) ? (a.status === 'submitted' ? '<div class="note"><b>Sent.</b> ' + (C.lastRev(a).by === C.me() ? 'Your revision is' : esc(C.lastRev(a).by) + "'s revision is") + ' waiting for an Internal Auditor. Nothing more to do unless it comes back to you.</div>' : '<div class="note ok"><b>Verified.</b> Nothing more to do.</div>') : '<div class="note">You can read this action. Only its assignee fixes it.</div>';
       return `<div class="stack">${s1}${why}<div><h3 style="margin:0 0 8px;font-size:.88rem">Revision history</h3>${C.historyHtml(a)}</div></div>`;
     }
     const r = a.status === 'returned' ? C.lastRev(a) : null;

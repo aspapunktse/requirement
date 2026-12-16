@@ -96,7 +96,7 @@
     $('dSub').textContent = a ? a.id + ' · ' + C.T(a).name : '';
     if (!a || !C.canRead(a)) { $('detail').innerHTML = a ? '<div class="note warn"><b>No access.</b> You cannot open this System or Organization Control, so you cannot read its Corrective Action.</div>' : '<p class="muted-s">Pick an action from the queue.</p>'; return; }
     const act = C.isIA() ? (C.auditControls(a) + C.decidePanel(a)) : (C.canSubmit(a) ? C.submitForm(a) : '');
-    const role = C.isIA() ? '' : C.isAssignee(a) ? (a.status === 'submitted' ? '<div class="note"><b>With the audit team.</b> Your revision waits for verification.</div>' : a.status === 'verified' ? '<div class="note ok"><b>Verified.</b> This action is closed.</div>' : '') : '<div class="note">You can read this action. Only its assignee submits and only the audit team assigns and verifies.</div>';
+    const role = C.isIA() ? '' : C.isAssignee(a) ? (a.status === 'submitted' ? '<div class="note"><b>With the audit team.</b> ' + (C.lastRev(a).by === C.me() ? 'Your revision waits for verification.' : esc(C.lastRev(a).by) + "'s revision waits for verification. If it is returned, you resubmit.") + '</div>' : a.status === 'verified' ? '<div class="note ok"><b>Verified.</b> This action is closed.</div>' : '') : '<div class="note">You can read this action. Only its assignee submits and only the audit team assigns and verifies.</div>';
     $('detail').innerHTML = `<div class="stack">${C.summary(a)}${C.stateNotes(a)}${role}${act}<div><h3 style="margin:0 0 8px;font-size:.88rem">Revision history</h3>${C.historyHtml(a)}</div></div>`;
   }
   function renderSource() {
