@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 
 import CheckUpPage from "../[id]/page";
 import MyCheckUpsPage from "../page";
+import CorrectiveActionPage from "@/app/corrective-actions/[id]/page";
 import InternalAuditPage from "@/app/internal-audits/[id]/page";
 
 /** The Check-up page, "Your Check-ups" and the audit page's progress (#155), as static markup. Fixtures only. */
@@ -84,6 +85,8 @@ describe("Check-up pages (#155)", () => {
     await prisma.changeEvent.deleteMany({ where: { systemId: null, action: "CHECK_UP_EVALUATED", detail: { contains: SUFFIX } } });
     // A Nonconformity's Risk (#157) is Restrict on its Check-up.
     await prisma.risk.deleteMany({ where: { checkUp: { internalAuditId: { in: audits.map((a) => a.id) } } } });
+    // So is its Corrective Action (#586).
+    await prisma.correctiveAction.deleteMany({ where: { checkUp: { internalAuditId: { in: audits.map((a) => a.id) } } } });
     await prisma.checkUp.deleteMany({ where: { internalAuditId: { in: audits.map((a) => a.id) } } });
     await prisma.internalAudit.deleteMany({ where: { id: { in: audits.map((a) => a.id) } } });
     await prisma.system.deleteMany({ where: { name: { endsWith: SUFFIX } } });
@@ -211,6 +214,27 @@ describe("Check-up pages (#155)", () => {
         expect(html).toContain("Not changed: the System");
       }
       expect(await checkUpPage(recipientId, answeredId)).not.toContain("Risk opened");
+    });
+
+    it("links the Corrective Action a Nonconformity created to the Internal Auditor, and to nobody else", async () => {
+      const action = await prisma.correctiveAction.findUniqueOrThrow({ where: { checkUpId: answeredId } });
+      const html = await checkUpPage(users.INTERNAL_AUDITOR, answeredId);
+      expect(html).toContain(`/corrective-actions/${action.id}`);
+      expect(html).not.toContain("Create Corrective Action");
+      expect(await checkUpPage(users.ADMIN, answeredId)).not.toContain("Corrective Action");
+      expect(await checkUpPage(recipientId, answeredId)).not.toContain("Corrective Action");
+    });
+
+    it("shows the Corrective Action page to Internal Auditors only", async () => {
+      const action = await prisma.correctiveAction.findUniqueOrThrow({ where: { checkUpId: answeredId } });
+      const page = (userId: string) => render(userId, () => CorrectiveActionPage({ params: Promise.resolve({ id: action.id }) } as never));
+      const html = await page(users.INTERNAL_AUDITOR);
+      expect(html).toContain("Corrective Action:");
+      expect(html).toContain("Open");
+      expect(html).toContain(`/check-ups/${answeredId}`);
+      expect(html).toContain("Only tested in staging");
+      expect(html).toContain("Test 155 page recipient");
+      for (const userId of [users.ADMIN, users.VIEWER, recipientId]) expect(await page(userId)).toContain("not available to you");
     });
 
     it("shows the outcome in the recipient's list and the audit page, which counts it as evaluated", async () => {

@@ -92,6 +92,8 @@ export type CheckUpDetail = {
   withdrawal: { reason: string; withdrawnBy: { id: string; name: string }; withdrawnAt: string } | null;
   /** The Risk a Nonconformity opened (#157): on the target System, or with no System for an Organization-level Check-up. Null for any other outcome. */
   risk: { id: string; title: string; description: string; status: RiskStatus; systemId: string | null } | null;
+  /** The Corrective Action of a Nonconformity (#586), or null (any other outcome, or an older Nonconformity nobody created one for). */
+  correctiveActionId: string | null;
   answered: boolean;
   evaluated: boolean;
   withdrawn: boolean;
@@ -124,6 +126,7 @@ export async function getCheckUpDetail(id: string, now = new Date()): Promise<Ch
         },
         withdrawal: { select: { reason: true, withdrawnAt: true, withdrawnBy: { select: { id: true, name: true } } } },
         risk: { select: { id: true, title: true, description: true, status: true, systemId: true } },
+        correctiveAction: { select: { id: true } },
       },
     });
     if (!checkUp) return null;
@@ -172,6 +175,7 @@ export async function getCheckUpDetail(id: string, now = new Date()): Promise<Ch
         withdrawnAt: checkUp.withdrawal.withdrawnAt.toISOString(),
       },
       risk: checkUp.risk,
+      correctiveActionId: checkUp.correctiveAction?.id ?? null,
       answered,
       evaluated: checkUp.evaluation !== null,
       withdrawn: checkUp.withdrawal !== null,

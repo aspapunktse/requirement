@@ -48,7 +48,7 @@ const RISK_INCLUDE = {
   owner: true,
   controlAssessment: { include: { control: true } },
   // The Check-up that opened it (#157), for the link back to the finding.
-  checkUp: { select: { id: true, control: { select: { code: true } }, internalAudit: { select: { title: true } } } },
+  checkUp: { select: { id: true, control: { select: { code: true } }, internalAudit: { select: { title: true } }, correctiveAction: { select: { id: true } } } },
   // The planned steps of its remediation (#456), in planned-date order.
   milestones: { orderBy: [{ plannedDate: "asc" }, { createdAt: "asc" }, { id: "asc" }] as Prisma.RiskMilestoneOrderByWithRelationInput[] },
 } as const;

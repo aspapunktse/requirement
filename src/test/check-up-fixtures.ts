@@ -130,6 +130,8 @@ export async function createCheckUpScenario(
       const ids = audits.map((a) => a.id);
       await prisma.changeEvent.deleteMany({ where: { systemId: null, detail: { contains: suffix } } });
       await prisma.risk.deleteMany({ where: { OR: [{ checkUp: { internalAuditId: { in: ids } } }, { system: { name: { endsWith: suffix } } }] } });
+      // A Nonconformity creates a Corrective Action (#586), whose Check-up key is Restrict.
+      await prisma.correctiveAction.deleteMany({ where: { checkUp: { internalAuditId: { in: ids } } } });
       await prisma.checkUp.deleteMany({ where: { internalAuditId: { in: ids } } });
       await prisma.internalAudit.deleteMany({ where: { id: { in: ids } } });
       // Closing the audit through its route makes OSCAL Releases (#454); their System foreign key is Restrict.

@@ -27,7 +27,7 @@ export type Risk = {
     control: { id: string; code: string; title: string };
   } | null;
   /** The Check-up whose Nonconformity opened this Risk (#157), if one did. */
-  checkUp?: { id: string } | null;
+  checkUp?: { id: string; correctiveAction?: { id: string } | null } | null;
   /** The date the Risk is to be dealt with by (#456): a calendar date, as a `Date` from a page or an ISO string from the API. */
   deadline?: string | Date | null;
   /** The planned steps of its remediation (#456), in planned-date order. */
@@ -162,6 +162,14 @@ export function RiskRow({
               <Link className="underline" href={`/check-ups/${risk.checkUp.id}`}>
                 see the finding
               </Link>
+              {risk.checkUp.correctiveAction && (
+                <>
+                  {" · "}
+                  <Link className="underline" href={`/corrective-actions/${risk.checkUp.correctiveAction.id}`}>
+                    Corrective Action
+                  </Link>
+                </>
+              )}
             </>
           )}
         </p>

@@ -150,6 +150,9 @@ model User {
   riskAnalysisLeadSystems            System[]                            @relation("SystemRiskAnalysisLead")
   assessments                        ControlAssessment[]                 @relation("AssessedBy")
   riskActions                        Risk[]                              @relation("RiskOwner")
+  // Corrective Actions (#586): the ones assigned to this User, and the ones this User created. Deleting the User keeps the action.
+  correctiveActionsAssigned          CorrectiveAction[]                  @relation("CorrectiveActionAssignee")
+  correctiveActionsCreated           CorrectiveAction[]                  @relation("CorrectiveActionCreator")
   approvals                          Approval[]
   // OG1 verdicts this User gave (#328).
   trackVerdicts                      TrackVerdict[]
@@ -2179,19 +2182,50 @@ model CheckUp {
   createdAt            DateTime             @default(now())
 
   // The Check-up's own copy of the questions, taken at launch.
-  questions  CheckUpQuestion[]
+  questions        CheckUpQuestion[]
   // Present once the recipient has answered (#155); its existence is what "answered" means.
-  response   CheckUpResponse?
+  response         CheckUpResponse?
   // Present once an Internal Auditor has evaluated it (#156); its existence is what "evaluated" means.
-  evaluation CheckUpEvaluation?
+  evaluation       CheckUpEvaluation?
   // Present once an Internal Auditor has withdrawn it (#158); its existence is what "withdrawn" means.
-  withdrawal CheckUpWithdrawal?
+  withdrawal       CheckUpWithdrawal?
   // The Risk a Nonconformity opened (#157); null for any other outcome and before the evaluation.
-  risk       Risk?
+  risk             Risk?
+  // The Corrective Action of a Nonconformity (#586); at most one, null for any other outcome.
+  correctiveAction CorrectiveAction?
 
   @@unique([internalAuditId, controlId, systemId])
   @@index([controlId])
   @@index([systemId])
+}
+
+// Where a Corrective Action is in its life (#586). Slice 1 has only Open; later slices add the submitted, returned, verified and
+// paused states with their own migrations (an enum value can't be used in the migration that adds it).
+enum CorrectiveActionStatus {
+  OPEN
+}
+
+// The accountable path from a Nonconformity to a verified fix (#547, slice 1 = #586): one per Check-up evaluated as Nonconformity.
+// It is its own record, apart from the Check-up, its evaluation and the Risk (reached through the Check-up), so it can carry on after
+// the Internal Audit closes. `checkUpId` is unique: that is what makes a retry or a concurrent creation unable to add a second.
+// Restrict: a Check-up is audit evidence and nothing deletes one. `assigneeId` and `dueDate` are filled at creation (the eligible
+// Check-up recipient) and later by slice 2 (#587); both stay empty until someone sets them. `createdById` is the Internal Auditor
+// whose evaluation opened it or who created it afterwards; deleting that User keeps the action.
+model CorrectiveAction {
+  id          String                 @id @default(cuid())
+  checkUpId   String                 @unique
+  checkUp     CheckUp                @relation(fields: [checkUpId], references: [id], onDelete: Restrict)
+  status      CorrectiveActionStatus @default(OPEN)
+  assigneeId  String?
+  assignee    User?                  @relation("CorrectiveActionAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  // The remediation due date, a calendar date; separate from the Risk's deadline and the audit's due date.
+  dueDate     DateTime?              @db.Date
+  createdById String?
+  createdBy   User?                  @relation("CorrectiveActionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  @@index([assigneeId])
 }
 
 // A question of a Check-up, copied at launch from the draft's list so that editing a Control (its
