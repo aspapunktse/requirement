@@ -2,7 +2,7 @@ import { Prisma, type EvidenceRenewalHistoryKind, type EvidenceRenewalRequestSta
 import { SYSTEM_ACTOR } from "@/lib/change-events";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { prisma } from "@/lib/prisma";
-import { nextCadenceDateAfter, nextRenewalDueDate, renewalHasOpened, type FinalRequest } from "@/lib/evidence-renewal-rules";
+import { expiryDueFromAccepted, nextCadenceDateAfter, nextRenewalDueDate, renewalHasOpened, type FinalRequest } from "@/lib/evidence-renewal-rules";
 import type { EvidenceDates } from "@/lib/evidence";
 import { utcToday } from "@/lib/vendor-review-rules";
 
@@ -55,13 +55,36 @@ export async function endOpenRenewalRequest(tx: Db, setupId: string, reason: str
  * The Evidence items the reviewer marked required in the setup's latest accepted revision (dates only), or null when no revision
  * was ever accepted (an attestation alone gives an empty list: accepted, with nothing that expires). Read on `db`.
  */
-export async function latestAcceptedRequired(db: Db, setupId: string): Promise<EvidenceDates[] | null> {
+export async function latestAcceptedRequired(db: Db, setupId: string): Promise<{ items: EvidenceDates[]; attestedOn: Date | null } | null> {
   const revision = await db.evidenceRenewalRevision.findFirst({
     where: { decision: "ACCEPTED", request: { setupId } },
     orderBy: [{ decidedAt: "desc" }, { id: "desc" }],
-    select: { items: { where: { required: true }, select: { collectedAt: true, expiresAt: true } } },
+    select: { attestationCheckedOn: true, items: { where: { required: true }, select: { collectedAt: true, expiresAt: true } } },
   });
-  return revision ? revision.items : null;
+  return revision ? { items: revision.items, attestedOn: revision.attestationCheckedOn } : null;
+}
+
+/**
+ * True when an enabled, expiry-driven setup has an accepted revision, no request open, and nothing to count the next due date
+ * from: no required item expires and the Control has no Evidence validity period (or there is no attestation date). The daily job
+ * skips such a setup without error; Compliance Managers are told on the Renewal card and in the queue. Read on `db`.
+ */
+export async function cannotScheduleNext(db: Db, setupId: string): Promise<boolean> {
+  const setup = await db.evidenceRenewalSetup.findUnique({
+    where: { id: setupId },
+    select: {
+      enabled: true,
+      mode: true,
+      controlAssessment: { select: { control: { select: { evidenceValidityMonths: true } } } },
+      implementation: { select: { control: { select: { evidenceValidityMonths: true } } } },
+    },
+  });
+  if (!setup || !setup.enabled || setup.mode !== "EXPIRY") return false;
+  if (await db.evidenceRenewalRequest.findFirst({ where: { setupId, state: NON_FINAL_REQUEST }, select: { id: true } })) return false;
+  const accepted = await latestAcceptedRequired(db, setupId);
+  if (!accepted) return false;
+  const validityMonths = (setup.controlAssessment ?? setup.implementation)?.control.evidenceValidityMonths ?? null;
+  return expiryDueFromAccepted(accepted.items, accepted.attestedOn, validityMonths) === null;
 }
 
 export type OpenRenewalsSummary = { setups: number; opened: number; existing: number; failed: number };
@@ -108,7 +131,8 @@ export async function openDueEvidenceRenewals(now = new Date(), options: { setup
           where: { setupId: id, state: { in: FINAL_STATES } },
           select: { state: true, dueDate: true, acceptedAt: true, endedAt: true },
         })) as FinalRequest[];
-        const dueDate = nextRenewalDueDate(setup, evidence, validityMonths, finals, await latestAcceptedRequired(tx, id));
+        const accepted = await latestAcceptedRequired(tx, id);
+        const dueDate = nextRenewalDueDate(setup, evidence, validityMonths, finals, accepted?.items ?? null, accepted?.attestedOn ?? null);
         if (!dueDate || !renewalHasOpened(dueDate, today)) return "skipped";
         await tx.evidenceRenewalRequest.create({ data: { setupId: id, dueDate, openedAt: now } });
         await history(tx, id, "REQUEST_OPENED", `Opened the renewal request due ${formatDay(dueDate.toISOString())}`, SYSTEM_ACTOR);

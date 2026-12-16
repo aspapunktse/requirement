@@ -2,8 +2,8 @@ import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
-import { NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
-import { canManageEvidenceRenewal, renewalIsOverdue, type RenewalRequestState } from "@/lib/evidence-renewal-rules";
+import { cannotScheduleNext, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
+import { canManageEvidenceRenewal, NO_NEXT_DUE_DATE_TEXT, renewalIsOverdue, type RenewalRequestState } from "@/lib/evidence-renewal-rules";
 import { formatDate, utcToday } from "@/lib/vendor-review-rules";
 
 /**
@@ -18,20 +18,25 @@ import { formatDate, utcToday } from "@/lib/vendor-review-rules";
  * - Due soon: waiting for the owner, not yet due.
  */
 
-export type RenewalLane = "DUE_SOON" | "AWAITING_REVIEW" | "RETURNED" | "OVERDUE";
+export type RenewalLane = "DUE_SOON" | "AWAITING_REVIEW" | "RETURNED" | "OVERDUE" | "CANT_SCHEDULE";
 export const RENEWAL_LANES: { key: RenewalLane; label: string }[] = [
   { key: "DUE_SOON", label: "Due soon" },
   { key: "AWAITING_REVIEW", label: "Awaiting review" },
   { key: "RETURNED", label: "Returned" },
   { key: "OVERDUE", label: "Overdue" },
+  // Compliance Managers only: an accepted setup whose next date can't be worked out (no request is open, so no due date).
+  { key: "CANT_SCHEDULE", label: "Can't schedule" },
 ];
 
 export type RenewalQueueRow = {
   id: string;
   lane: RenewalLane;
-  state: RenewalRequestState;
-  /** `YYYY-MM-DD`: the original due date. */
+  /** Null in the Can't schedule lane: no request is open. */
+  state: RenewalRequestState | null;
+  /** `YYYY-MM-DD`: the original due date; empty in the Can't schedule lane. */
   dueDate: string;
+  /** A line under the row, e.g. why the next renewal can't be scheduled. */
+  note: string | null;
   overdue: boolean;
   controlCode: string;
   controlTitle: string;
@@ -88,7 +93,7 @@ export async function loadRenewalQueue(user: { id: string; role: UserRole }, now
     const rows: RenewalQueueRow[] = [];
     const base = (request: { id: string; state: string; dueDate: Date }) => {
       const state = request.state as RenewalRequestState;
-      return { id: request.id, state, lane: laneOf(state, request.dueDate, today), dueDate: formatDate(request.dueDate), overdue: renewalIsOverdue(request.dueDate, today) };
+      return { id: request.id, state, lane: laneOf(state, request.dueDate, today), dueDate: formatDate(request.dueDate), overdue: renewalIsOverdue(request.dueDate, today), note: null };
     };
     for (const request of system) {
       const assessment = request.setup.controlAssessment;
@@ -121,7 +126,50 @@ export async function loadRenewalQueue(user: { id: string; role: UserRole }, now
         href: `/organization/controls#control-${control.id}/renewal`,
       });
     }
+    if (manager) {
+      // Accepted expiry setups with nothing to count the next due date from: told to Compliance Managers here, no new notification.
+      const candidates = await tx.evidenceRenewalSetup.findMany({
+        where: {
+          enabled: true,
+          mode: "EXPIRY",
+          requests: { none: open },
+          OR: [
+            { controlAssessment: { system: { ...systemWhere, evaluationClosedAt: null } } },
+            { implementation: { isNot: null } },
+          ],
+        },
+        select: {
+          id: true,
+          reviewer: { select: { name: true } },
+          controlAssessment: { select: { control: { select: { id: true, code: true, title: true } }, system: { select: { id: true, name: true, owner: { select: { name: true } } } } } },
+          implementation: { select: { control: { select: { id: true, code: true, title: true, owner: { select: { name: true } } } } } },
+        },
+        orderBy: { id: "asc" },
+      });
+      for (const setup of candidates) {
+        if (!(await cannotScheduleNext(tx, setup.id))) continue;
+        const assessment = setup.controlAssessment;
+        const control = assessment?.control ?? setup.implementation?.control;
+        if (!control) continue;
+        rows.push({
+          id: `setup:${setup.id}`,
+          lane: "CANT_SCHEDULE",
+          state: null,
+          dueDate: "",
+          overdue: false,
+          note: NO_NEXT_DUE_DATE_TEXT,
+          controlCode: control.code,
+          controlTitle: control.title,
+          where: assessment ? assessment.system.name : "Organization",
+          targetKind: assessment ? "SYSTEM" : "ORGANIZATION",
+          owner: assessment ? (assessment.system.owner?.name ?? null) : (setup.implementation?.control.owner?.name ?? null),
+          reviewer: setup.reviewer.name,
+          endpoint: assessment ? `/api/systems/${assessment.system.id}/assessments/${control.id}/renewal` : `/api/organization/controls/${control.id}/renewal`,
+          href: assessment ? `/systems/${assessment.system.id}#controls/${encodeURIComponent(control.code)}` : `/organization/controls#control-${control.id}/renewal`,
+        });
+      }
+    }
     const order = new Map(RENEWAL_LANES.map((lane, index) => [lane.key, index]));
-    return rows.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id) || (order.get(a.lane) ?? 0) - (order.get(b.lane) ?? 0));
+    return rows.sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || a.id.localeCompare(b.id) || (order.get(a.lane) ?? 0) - (order.get(b.lane) ?? 0));
   }, READ_SNAPSHOT);
 }

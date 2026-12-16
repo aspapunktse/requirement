@@ -82,9 +82,16 @@ describe("required Evidence of the latest accepted revision (#578)", () => {
     expect(nextRenewalDueDate(expirySetup, [], 6, [], [ev("2026-12-01")])).toEqual(d("2027-06-01"));
   });
 
-  it("gives no date when the accepted set has nothing that expires (an attestation alone, or no period): not the first due date again", () => {
+  it("counts an attestation alone, or required items with no expiry, from the day it was checked plus the validity period", () => {
+    expect(nextRenewalDueDate(expirySetup, [], 12, [], [], d("2026-12-10"))).toEqual(d("2027-12-10"));
+    expect(nextRenewalDueDate(expirySetup, [], 3, [], [ev("2026-11-01")], d("2026-11-30"))).toEqual(d("2027-02-28"));
+    expect(nextRenewalDueDate(expirySetup, [], 12, [], [ev("2026-11-01", "2027-06-01")], d("2026-12-10"))).toEqual(d("2027-06-01"));
+  });
+
+  it("gives no date when nothing can be counted from (no validity period, or no attestation date): not the first due date again", () => {
     expect(nextRenewalDueDate(expirySetup, [ev("2026-12-01", "2027-01-01")], 12, [], [])).toBeNull();
-    expect(nextRenewalDueDate(expirySetup, [], null, [], [ev("2026-12-01")])).toBeNull();
+    expect(nextRenewalDueDate(expirySetup, [], 12, [], [], null)).toBeNull();
+    expect(nextRenewalDueDate(expirySetup, [], null, [], [ev("2026-12-01")], d("2026-12-10"))).toBeNull();
   });
 
   it("still makes no request for a date an accepted request already covered", () => {

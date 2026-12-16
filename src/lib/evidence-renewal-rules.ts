@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { UserRole } from "@prisma/client";
-import { effectiveExpiry, MAX_EVIDENCE_VALIDITY_MONTHS, type EvidenceDates } from "@/lib/evidence";
+import { addMonthsUtc, effectiveExpiry, MAX_EVIDENCE_VALIDITY_MONTHS, type EvidenceDates } from "@/lib/evidence";
 import { addDays, parseDate, REVIEW_OPENS_DAYS_BEFORE, utcToday } from "@/lib/vendor-review-rules";
 
 /**
@@ -88,12 +88,30 @@ export type FinalRequest = { state: "ACCEPTED" | "ENDED"; dueDate: Date; accepte
  *   a Compliance Manager can switch the setup to a cadence. `null` (no accepted revision yet): every current Evidence item
  *   counts as required, as slice 2 had it.
  */
+/**
+ * The expiry-mode due date from the latest accepted revision's REQUIRED items. If a required item has an expiry of its own, the
+ * earliest effective expiry wins (an item without one uses its collected date plus the validity period). If none has, the day the
+ * owner attested (`attestedOn`) plus the Control's Evidence validity period; with no attestation it falls back to the items'
+ * collected dates plus the validity period. Null when none of that can be worked out (no validity period, nothing to count from).
+ */
+export function expiryDueFromAccepted(items: EvidenceDates[], attestedOn: Date | null, validityMonths: number | null): Date | null {
+  const hasValidity = validityMonths !== null && validityMonths > 0;
+  if (!items.some((item) => item.expiresAt) && attestedOn && hasValidity) return addMonthsUtc(attestedOn, validityMonths);
+  let earliest: Date | null = null;
+  for (const item of items) {
+    const expiry = effectiveExpiry(item, validityMonths);
+    if (expiry && (earliest === null || expiry.getTime() < earliest.getTime())) earliest = expiry;
+  }
+  return earliest;
+}
+
 export function nextRenewalDueDate(
   setup: ScheduleSetup,
   evidence: EvidenceDates[],
   validityMonths: number | null,
   finals: FinalRequest[],
   acceptedRequired: EvidenceDates[] | null = null,
+  attestedOn: Date | null = null,
 ): Date | null {
   if (setup.mode === "CADENCE") {
     if (setup.cadenceMonths === null || setup.cadenceMonths < 1) return null;
@@ -110,16 +128,21 @@ export function nextRenewalDueDate(
     return cutoff === null ? setup.firstDueDate : nextCadenceDateAfter(setup.firstDueDate, setup.cadenceMonths, cutoff);
   }
   let earliest: Date | null = null;
-  for (const item of acceptedRequired ?? evidence) {
-    const expiry = effectiveExpiry(item, validityMonths);
-    if (expiry && (earliest === null || expiry.getTime() < earliest.getTime())) earliest = expiry;
+  if (acceptedRequired !== null) earliest = expiryDueFromAccepted(acceptedRequired, attestedOn, validityMonths);
+  else {
+    for (const item of evidence) {
+      const expiry = effectiveExpiry(item, validityMonths);
+      if (expiry && (earliest === null || expiry.getTime() < earliest.getTime())) earliest = expiry;
+    }
   }
   if (acceptedRequired !== null && earliest === null) return null;
   const due = earliest ? utcToday(earliest) : setup.firstDueDate;
   return finals.some((request) => request.state === "ACCEPTED" && request.dueDate.getTime() === due.getTime()) ? null : due;
 }
 
-export type RenewalProblem = "OWNER_MISSING" | "REVIEWER_UNAVAILABLE" | "REVIEWER_IS_OWNER";
+/** NO_NEXT_DUE_DATE is not from `renewalProblems`: it is read from the accepted revision and the Control, for Compliance Managers only. */
+export type RenewalProblem = "OWNER_MISSING" | "REVIEWER_UNAVAILABLE" | "REVIEWER_IS_OWNER" | "NO_NEXT_DUE_DATE";
+export const NO_NEXT_DUE_DATE_TEXT = "Can't schedule the next renewal: the Control has no Evidence validity period";
 
 /**
  * What is wrong with an enabled setup right now, derived and never stored. No owner (an Organization Control with no Control Owner,
@@ -138,6 +161,7 @@ export function renewalProblems(owner: Pick<Person, "id" | "deactivatedAt"> | nu
 export function describeProblem(problem: RenewalProblem, people: { owner: string | null; reviewer: string }): string {
   if (problem === "OWNER_MISSING") return people.owner ? `The owner ${people.owner} is deactivated` : "There is no owner";
   if (problem === "REVIEWER_UNAVAILABLE") return `The reviewer ${people.reviewer} is deactivated or no longer a Compliance Manager`;
+  if (problem === "NO_NEXT_DUE_DATE") return NO_NEXT_DUE_DATE_TEXT;
   return `The reviewer ${people.reviewer} is also the owner`;
 }
 

@@ -571,13 +571,63 @@ describe.each(TARGETS)("required and optional Evidence drive the next due date o
     expect(next.dueDate).toEqual(d("2027-09-01"));
   });
 
-  it("opens no further request after an attestation alone, because nothing says when it lapses", async () => {
+  const ctlOf = (k: Kind) => (k === "system" ? controlId : orgControlId);
+  const setValidity = (months: number | null) => prisma.control.update({ where: { id: ctlOf(kind) }, data: { evidenceValidityMonths: months } });
+
+  it("counts an attestation alone from the day it was checked plus the Control's validity period, and opens the next request 30 days before", async () => {
     await resetPeople();
     const target = await makeTarget(kind, { allowAttestationOnly: true });
     const revision = await submitAs(kind, target, { items: [], attestation: { checked: "Checked", checkedOn: "2026-12-10" } } as never);
     expect((await accept(kind, revision)).status).toBe(200);
-    expect(await openDueEvidenceRenewals(at("2030-01-01"), { setupIds: [target.setupId] })).toMatchObject({ opened: 0 });
-    expect(await prisma.evidenceRenewalRequest.count({ where: { setupId: target.setupId } })).toBe(1);
+    expect(await openDueEvidenceRenewals(at("2027-11-09"), { setupIds: [target.setupId] })).toMatchObject({ opened: 0 }); // 31 days before 10 Dec 2027
+    expect(await openDueEvidenceRenewals(at("2027-11-10"), { setupIds: [target.setupId] })).toMatchObject({ opened: 1, failed: 0 });
+    const next = await prisma.evidenceRenewalRequest.findFirstOrThrow({ where: { setupId: target.setupId, state: "OPEN" } });
+    expect(next.dueDate).toEqual(d("2027-12-10"));
+    expect((await view(kind, users.cm)).problems).not.toContain("NO_NEXT_DUE_DATE");
+  });
+
+  it("falls back to the same rule for required items without an expiry of their own; an item with an expiry still wins", async () => {
+    await resetPeople();
+    const target = await makeTarget(kind, { allowAttestationOnly: true });
+    const body = { items: [evidence({ collectedAt: "2026-11-01" })], attestation: { checked: "Checked", checkedOn: "2026-12-10" } };
+    const revision = await submitAs(kind, target, body as never);
+    expect((await accept(kind, revision)).status).toBe(200);
+    await openDueEvidenceRenewals(at("2027-11-20"), { setupIds: [target.setupId] });
+    expect((await prisma.evidenceRenewalRequest.findFirstOrThrow({ where: { setupId: target.setupId, state: "OPEN" } })).dueDate).toEqual(d("2027-12-10"));
+
+    const other = await makeTarget(kind, { allowAttestationOnly: true });
+    const withExpiry = await submitAs(kind, other, { items: [evidence({ expiresAt: "2027-06-01" })], attestation: { checked: "Checked", checkedOn: "2026-12-10" } } as never);
+    expect((await accept(kind, withExpiry)).status).toBe(200);
+    await openDueEvidenceRenewals(at("2027-05-10"), { setupIds: [other.setupId] });
+    expect((await prisma.evidenceRenewalRequest.findFirstOrThrow({ where: { setupId: other.setupId, state: "OPEN" } })).dueDate).toEqual(d("2027-06-01"));
+  });
+
+  it("sets no due date when the Control has no validity period: the job skips it without error, and Compliance Managers are told on the card and in the queue", async () => {
+    await resetPeople();
+    const target = await makeTarget(kind, { allowAttestationOnly: true });
+    await setValidity(null);
+    try {
+      const revision = await submitAs(kind, target, { items: [], attestation: { checked: "Checked", checkedOn: "2026-12-10" } } as never);
+      expect((await accept(kind, revision)).status).toBe(200);
+      expect(await openDueEvidenceRenewals(at("2035-01-01"), { setupIds: [target.setupId] })).toMatchObject({ opened: 0, failed: 0 });
+      expect(await prisma.evidenceRenewalRequest.count({ where: { setupId: target.setupId } })).toBe(1);
+
+      expect((await view(kind, users.cm)).problems).toContain("NO_NEXT_DUE_DATE");
+      expect((await view(kind, users.admin)).problems).not.toContain("NO_NEXT_DUE_DATE"); // Compliance Managers only
+      expect((await view(kind, users[ownerKey(kind)])).problems).not.toContain("NO_NEXT_DUE_DATE"); // for those who manage renewal only
+      const mine = (rows: Awaited<ReturnType<typeof loadRenewalQueue>>) => rows.filter((row) => row.controlCode === (kind === "system" ? `RV-${SUFFIX}` : `RVO-${SUFFIX}`));
+      expect(mine(await loadRenewalQueue({ id: users.cm, role: "COMPLIANCE_MANAGER" }, at("2027-01-01")))).toMatchObject([
+        { lane: "CANT_SCHEDULE", state: null, note: "Can't schedule the next renewal: the Control has no Evidence validity period" },
+      ]);
+      expect(mine(await loadRenewalQueue({ id: users[ownerKey(kind)], role: "SYSTEM_OWNER" }, at("2027-01-01")))).toEqual([]);
+
+      // Giving the Control a validity period makes it schedulable again, and the flag goes.
+      await setValidity(12);
+      expect((await view(kind, users.cm)).problems).not.toContain("NO_NEXT_DUE_DATE");
+      expect(await openDueEvidenceRenewals(at("2027-11-20"), { setupIds: [target.setupId] })).toMatchObject({ opened: 1 });
+    } finally {
+      await setValidity(12);
+    }
   });
 
   it("moves a cadence on from the original due date after acceptance, with no catch-up request", async () => {

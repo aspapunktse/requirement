@@ -107,6 +107,12 @@ describe("EvidenceRenewalCard", () => {
     expect((within(disable).getByRole("button", { name: "Disable renewal" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("tells a Compliance Manager when the next renewal can't be scheduled", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ...ENABLED, request: null, problems: ["NO_NEXT_DUE_DATE"] })));
+    render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+    expect((await screen.findByRole("status")).textContent).toBe("Can't schedule the next renewal: the Control has no Evidence validity period");
+  });
+
   describe("submission and review (#578)", () => {
     const REVISION = {
       id: "v1",

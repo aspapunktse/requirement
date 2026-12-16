@@ -5,13 +5,14 @@ import { closedRefusalText } from "@/lib/system-closed";
 import { ensureAssessment } from "@/lib/status-history";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { formatDate, utcToday } from "@/lib/vendor-review-rules";
-import { endOpenRenewalRequest, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
+import { cannotScheduleNext, endOpenRenewalRequest, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
 import { loadLastAccepted, loadRevisionViews } from "@/lib/evidence-renewal-revisions";
 import {
   canManageEvidenceRenewal,
   isEligibleRenewalReviewer,
   renewalProblems,
   RENEWAL_MODE_LABEL,
+  type RenewalProblem,
   renewalIsOverdue,
   type RenewalMode,
   type RenewalRequestState,
@@ -253,7 +254,9 @@ export async function loadRenewalView(user: Actor, target: RenewalTarget): Promi
           })
         : [];
       const open = setup ? await tx.evidenceRenewalRequest.findFirst({ where: { setupId: setup.id, state: NON_FINAL_REQUEST }, select: { id: true, state: true, dueDate: true } }) : null;
-      const problems = setup?.enabled ? renewalProblems(owner, setup.reviewer) : [];
+      const problems: RenewalProblem[] = setup?.enabled ? renewalProblems(owner, setup.reviewer) : [];
+      const reviewProblems = [...problems]; // what blocks a review: not the scheduling note below
+      if (setup?.enabled && canManage && (await cannotScheduleNext(tx, setup.id))) problems.push("NO_NEXT_DUE_DATE");
       // The pending submission's content is for the people who work on it: the owner, the named reviewer, Compliance Managers and Admins.
       const sees = showHistory || (owner !== null && owner.id === user.id) || (setup !== null && setup.reviewerId === user.id);
       const revisions = open && sees ? await loadRevisionViews(tx, open.id) : [];
@@ -266,7 +269,7 @@ export async function loadRenewalView(user: Actor, target: RenewalTarget): Promi
         openState === "AWAITING_REVIEW" &&
         setup.reviewerId === user.id &&
         isEligibleRenewalReviewer(setup.reviewer) &&
-        !problems.includes("REVIEWER_IS_OWNER") &&
+        !reviewProblems.includes("REVIEWER_IS_OWNER") &&
         (owner === null || owner.id !== user.id) &&
         latest !== undefined &&
         latest.decision === null &&
