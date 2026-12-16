@@ -82,9 +82,19 @@ export type FinalRequest = { state: "ACCEPTED" | "ENDED"; dueDate: Date; accepte
  * - EXPIRY: the earliest effective expiry among the Evidence that counts as required (#455: an explicit expiry overrides the
  *   Control's validity period; Evidence with no expiry doesn't count). Before any Evidence with an expiry exists, the configured
  *   first due date. A date an accepted request already covered makes none (null), so one acceptance doesn't reopen itself.
- *   Until #578 marks items required or optional, every current Evidence item counts as required.
+ *   Once a reviewer has accepted a revision (#578), `acceptedRequired` is the items they marked required in the LATEST accepted
+ *   revision and replaces the target's Evidence: optional items, and Evidence added by hand since, don't drive timing. An accepted
+ *   set with no expiring required item (an attestation alone, say) gives no date at all (null): nothing says when it lapses, and
+ *   a Compliance Manager can switch the setup to a cadence. `null` (no accepted revision yet): every current Evidence item
+ *   counts as required, as slice 2 had it.
  */
-export function nextRenewalDueDate(setup: ScheduleSetup, evidence: EvidenceDates[], validityMonths: number | null, finals: FinalRequest[]): Date | null {
+export function nextRenewalDueDate(
+  setup: ScheduleSetup,
+  evidence: EvidenceDates[],
+  validityMonths: number | null,
+  finals: FinalRequest[],
+  acceptedRequired: EvidenceDates[] | null = null,
+): Date | null {
   if (setup.mode === "CADENCE") {
     if (setup.cadenceMonths === null || setup.cadenceMonths < 1) return null;
     let cutoff: Date | null = null;
@@ -100,10 +110,11 @@ export function nextRenewalDueDate(setup: ScheduleSetup, evidence: EvidenceDates
     return cutoff === null ? setup.firstDueDate : nextCadenceDateAfter(setup.firstDueDate, setup.cadenceMonths, cutoff);
   }
   let earliest: Date | null = null;
-  for (const item of evidence) {
+  for (const item of acceptedRequired ?? evidence) {
     const expiry = effectiveExpiry(item, validityMonths);
     if (expiry && (earliest === null || expiry.getTime() < earliest.getTime())) earliest = expiry;
   }
+  if (acceptedRequired !== null && earliest === null) return null;
   const due = earliest ? utcToday(earliest) : setup.firstDueDate;
   return finals.some((request) => request.state === "ACCEPTED" && request.dueDate.getTime() === due.getTime()) ? null : due;
 }
@@ -130,6 +141,32 @@ export function describeProblem(problem: RenewalProblem, people: { owner: string
   return `The reviewer ${people.reviewer} is also the owner`;
 }
 
+/** The states of a request that is not final. */
+export type RenewalRequestState = "OPEN" | "AWAITING_REVIEW" | "RETURNED";
+export const RENEWAL_STATE_LABEL: Record<RenewalRequestState, string> = { OPEN: "Open", AWAITING_REVIEW: "Awaiting review", RETURNED: "Returned" };
+
+/** What an accepted revision was: Evidence references, or an owner attestation alone. The UI says which. */
+export type RenewalOutcome = "EVIDENCE" | "ATTESTATION";
+export const RENEWAL_OUTCOME_LABEL: Record<RenewalOutcome, string> = { EVIDENCE: "Accepted Evidence", ATTESTATION: "Accepted owner attestation" };
+
+/** One submitted revision as the panel shows it. */
+export type RenewalRevisionView = {
+  id: string;
+  number: number;
+  submittedById: string;
+  submittedBy: string;
+  submittedAt: string;
+  /** What the owner checked and the day they did: an attestation, with or without Evidence. */
+  attestation: { checked: string; checkedOn: string } | null;
+  items: { id: string; url: string; title: string | null; collectedAt: string; expiresAt: string | null; required: boolean | null }[];
+  decision: "ACCEPTED" | "RETURNED" | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  returnReason: string | null;
+  /** Set once accepted. */
+  outcome: RenewalOutcome | null;
+};
+
 export type RenewalView = {
   /** Whether the viewer may enable, edit, disable and reassign (a Compliance Manager) on a target that can be written. */
   canManage: boolean;
@@ -149,8 +186,21 @@ export type RenewalView = {
   owner: { id: string; name: string; deactivated: boolean } | null;
   /** Derived while the setup is enabled; empty otherwise. */
   problems: RenewalProblem[];
-  /** The open request, if any: its original due date stays on it whatever happens (overdue is derived). */
-  request: { state: "OPEN"; dueDate: string; overdue: boolean } | null;
+  /** The open request, if any: its original due date stays on it whatever happens (overdue is derived), also while it is Awaiting review. */
+  request: {
+    id: string;
+    state: RenewalRequestState;
+    dueDate: string;
+    overdue: boolean;
+    /** Oldest first. Only for the owner, the named reviewer, a Compliance Manager or an Admin; empty for everyone else. */
+    revisions: RenewalRevisionView[];
+  } | null;
+  /** The viewer is the current owner and the request waits for a submission (Open or Returned). */
+  canSubmit: boolean;
+  /** The viewer may review the Awaiting review request now: the named, eligible reviewer, not the owner, not the submitter. */
+  canReview: boolean;
+  /** The latest accepted renewal of the target, for everyone who can see it: no links, only what kind of outcome it was. */
+  lastAccepted: { at: string; outcome: RenewalOutcome } | null;
   /** Newest first; only for a Compliance Manager or an Admin, empty for everyone else. */
   history: { at: string; by: string; kind: string; detail: string; reason: string | null }[];
   /** Active Compliance Managers other than the owner, for the reviewer pick; only for someone who can manage. */
@@ -211,3 +261,63 @@ export const disableRenewalSchema = z.object({ reason }).strict();
 export const reassignRenewalSchema = z
   .object({ reviewerId: z.string({ message: "Choose the reviewer" }).min(1, "Choose the reviewer"), reason })
   .strict();
+
+export const MAX_RENEWAL_ITEMS = 20;
+const RENEWAL_TEXT_MAX = 2000;
+
+const httpUrl = z
+  .string({ message: "An Evidence link is required" })
+  .trim()
+  .max(2000, "An Evidence link can be at most 2000 characters")
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "http:" || url.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Evidence links must be http or https URLs");
+
+const calendarDate = (label: string) =>
+  z.string({ message: `${label} must be a date (YYYY-MM-DD)` }).transform((text, ctx) => {
+    const date = parseDate(text);
+    if (!date) ctx.addIssue({ code: "custom", message: `${label} must be a date (YYYY-MM-DD)` });
+    return date ?? new Date(NaN);
+  });
+
+/** `POST .../renewal/submit`: Evidence references and/or an attestation (what was checked, and the day), as one new revision. */
+export const submitRenewalSchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            url: httpUrl,
+            title: z.string().trim().max(200, "A title can be at most 200 characters").nullable().optional(),
+            collectedAt: calendarDate("The collected date"),
+            expiresAt: calendarDate("The expiry date").nullable().optional(),
+          })
+          .strict(),
+      )
+      .max(MAX_RENEWAL_ITEMS, `A submission can hold at most ${MAX_RENEWAL_ITEMS} Evidence references`),
+    attestation: z
+      .object({
+        checked: z.string({ message: "Say what was checked" }).trim().min(1, "Say what was checked").max(RENEWAL_TEXT_MAX, `What was checked can be at most ${RENEWAL_TEXT_MAX} characters`),
+        checkedOn: calendarDate("The day it was checked"),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+/** `POST .../renewal/review`: accept (marking every item required or optional) or return with a reason. */
+export const reviewRenewalSchema = z.discriminatedUnion("decision", [
+  z
+    .object({
+      decision: z.literal("ACCEPT"),
+      marks: z.array(z.object({ itemId: z.string().min(1), required: z.boolean({ message: "Mark each item required or optional" }) }).strict()).max(MAX_RENEWAL_ITEMS),
+    })
+    .strict(),
+  z.object({ decision: z.literal("RETURN"), reason }).strict(),
+]);

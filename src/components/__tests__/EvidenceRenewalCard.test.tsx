@@ -8,7 +8,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 /** The Renewal card (#576): read-only for everyone but a Compliance Manager, who sets up, reassigns and disables it. */
 
-const EMPTY: RenewalView = { canManage: true, readOnlyReason: null, setup: null, request: null, owner: { id: "o", name: "Olle Owner", deactivated: false }, problems: [], history: [], reviewers: [{ id: "r1", name: "Rita Reviewer" }, { id: "r2", name: "Rolf Reviewer" }] };
+const EMPTY: RenewalView = { canManage: true, readOnlyReason: null, setup: null, request: null, owner: { id: "o", name: "Olle Owner", deactivated: false }, problems: [], canSubmit: false, canReview: false, lastAccepted: null, history: [], reviewers: [{ id: "r1", name: "Rita Reviewer" }, { id: "r2", name: "Rolf Reviewer" }] };
 const ENABLED: RenewalView = {
   ...EMPTY,
   setup: { enabled: true, reviewer: { id: "r1", name: "Rita Reviewer" }, mode: "CADENCE", cadenceMonths: 6, firstDueDate: "2027-03-01", allowAttestationOnly: true },
@@ -34,11 +34,11 @@ describe("EvidenceRenewalCard", () => {
   });
 
   it("shows the open request's due date, flags it overdue, and says when none is open (#577)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ ...ENABLED, request: { state: "OPEN", dueDate: "2027-03-31", overdue: false } })));
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ...ENABLED, request: { id: "q1", state: "OPEN", dueDate: "2027-03-31", overdue: false, revisions: [] } })));
     const { unmount } = render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
     expect(await screen.findByText("Open, due 31 Mar 2027")).toBeTruthy();
     unmount();
-    vi.stubGlobal("fetch", vi.fn(async () => json({ ...ENABLED, request: { state: "OPEN", dueDate: "2027-03-31", overdue: true } })));
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ...ENABLED, request: { id: "q1", state: "OPEN", dueDate: "2027-03-31", overdue: true, revisions: [] } })));
     render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
     expect(await screen.findByText("Open, due 31 Mar 2027 (overdue)")).toBeTruthy();
     cleanup();
@@ -105,5 +105,118 @@ describe("EvidenceRenewalCard", () => {
     await user.click(screen.getByRole("button", { name: "Disable renewal" }));
     const disable = screen.getByRole("form", { name: "Disable renewal of A.5.1" });
     expect((within(disable).getByRole("button", { name: "Disable renewal" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  describe("submission and review (#578)", () => {
+    const REVISION = {
+      id: "v1",
+      number: 1,
+      submittedById: "o",
+      submittedBy: "Olle Owner",
+      submittedAt: "2027-03-01T10:00:00.000Z",
+      attestation: null,
+      items: [
+        { id: "i1", url: "https://example.com/a", title: "Policy scan", collectedAt: "2027-03-01", expiresAt: "2028-03-01", required: null },
+        { id: "i2", url: "https://example.com/b", title: null, collectedAt: "2027-03-01", expiresAt: null, required: null },
+      ],
+      decision: null,
+      decidedBy: null,
+      decidedAt: null,
+      returnReason: null,
+      outcome: null,
+    } as const;
+    const withRequest = (state: string, extra: object) => ({ ...ENABLED, canManage: false, history: [], reviewers: [], request: { id: "q1", state, dueDate: "2027-03-31", overdue: false, revisions: [] }, ...extra });
+
+    it("lets the owner submit Evidence and sends exactly what was typed", async () => {
+      const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => (init?.method === "POST" ? json({ ok: true }) : json(withRequest("OPEN", { canSubmit: true }))));
+      vi.stubGlobal("fetch", fetchMock);
+      const user = userEvent.setup();
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      const submit = await screen.findByRole("button", { name: "Submit for review" });
+      expect((submit as HTMLButtonElement).disabled).toBe(true);
+      await user.type(screen.getByLabelText("Evidence link 1"), "https://example.com/policy");
+      await user.type(screen.getByLabelText("Evidence title 1"), "Policy");
+      await user.clear(screen.getByLabelText("Evidence collected date 1"));
+      await user.type(screen.getByLabelText("Evidence collected date 1"), "2027-03-02");
+      await user.click(screen.getByRole("button", { name: "Submit for review" }));
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+      expect(post?.[0]).toBe("/r/submit");
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ items: [{ url: "https://example.com/policy", title: "Policy", collectedAt: "2027-03-02", expiresAt: null }], attestation: null });
+    });
+
+    it("needs Evidence unless an attestation alone is allowed, and then needs the attestation text", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => json(withRequest("OPEN", { canSubmit: true, setup: { ...ENABLED.setup, allowAttestationOnly: false } }))));
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText("Attestation for A.5.1"), "Checked the register");
+      expect((screen.getByRole("button", { name: "Submit for review" }) as HTMLButtonElement).disabled).toBe(true);
+      cleanup();
+      vi.stubGlobal("fetch", vi.fn(async () => json(withRequest("OPEN", { canSubmit: true }))));
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      await user.type(await screen.findByLabelText("Attestation for A.5.1"), "Checked the register");
+      expect((screen.getByRole("button", { name: "Submit for review" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("shows the server's refusal when a submission is refused", async () => {
+      vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => (init?.method === "POST" ? json({ error: "This renewal is already awaiting review" }, 409) : json(withRequest("OPEN", { canSubmit: true })))));
+      const user = userEvent.setup();
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      await user.type(await screen.findByLabelText("Evidence link 1"), "https://example.com/x");
+      await user.click(screen.getByRole("button", { name: "Submit for review" }));
+      expect((await screen.findByRole("alert")).textContent).toBe("This renewal is already awaiting review");
+    });
+
+    it("shows the original due date while Awaiting review, and no form to someone who can't act", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => json(withRequest("AWAITING_REVIEW", {}))));
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      expect(await screen.findByText("Awaiting review, due 31 Mar 2027")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Submit for review|Accept|Return to the owner/ })).toBeNull();
+    });
+
+    it("lets the reviewer mark items, defaulting to required, and accept", async () => {
+      const view = withRequest("AWAITING_REVIEW", { canReview: true });
+      (view.request as { revisions: unknown[] }).revisions = [REVISION];
+      const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => (init?.method === "POST" ? json({ ok: true, outcome: "EVIDENCE" }) : json(view)));
+      vi.stubGlobal("fetch", fetchMock);
+      const user = userEvent.setup();
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      await screen.findByRole("form", { name: "Review revision 1 of A.5.1" });
+      const optional = screen.getAllByRole("radio", { name: "Optional" })[1];
+      await user.click(optional);
+      await user.click(screen.getByRole("button", { name: "Accept" }));
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+      expect(post?.[0]).toBe("/r/review");
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ decision: "ACCEPT", marks: [{ itemId: "i1", required: true }, { itemId: "i2", required: false }] });
+    });
+
+    it("blocks accepting with nothing required, and returns only with a reason", async () => {
+      const view = withRequest("AWAITING_REVIEW", { canReview: true });
+      (view.request as { revisions: unknown[] }).revisions = [{ ...REVISION, items: [REVISION.items[0]] }];
+      const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => (init?.method === "POST" ? json({ ok: true }) : json(view)));
+      vi.stubGlobal("fetch", fetchMock);
+      const user = userEvent.setup();
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      await user.click(await screen.findByRole("radio", { name: "Optional" }));
+      expect((screen.getByRole("button", { name: "Accept" }) as HTMLButtonElement).disabled).toBe(true);
+      const ret = screen.getByRole("button", { name: "Return to the owner" }) as HTMLButtonElement;
+      expect(ret.disabled).toBe(true);
+      await user.type(screen.getByLabelText("Return reason for A.5.1"), "Wrong period");
+      await user.click(ret);
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ decision: "RETURN", reason: "Wrong period" });
+    });
+
+    it("tells Accepted Evidence from an Accepted owner attestation, with the marks of a decided revision", async () => {
+      const accepted = { ...REVISION, decision: "ACCEPTED", decidedBy: "Rita Reviewer", decidedAt: "2027-03-05T10:00:00.000Z", outcome: "EVIDENCE", items: [{ ...REVISION.items[0], required: true }, { ...REVISION.items[1], required: false }] };
+      const view = withRequest("RETURNED", { lastAccepted: { at: "2027-03-05T10:00:00.000Z", outcome: "EVIDENCE" } });
+      (view.request as { revisions: unknown[] }).revisions = [accepted, { ...REVISION, id: "v2", number: 2, decision: "ACCEPTED", decidedBy: "Rita Reviewer", decidedAt: "2027-03-06T10:00:00.000Z", outcome: "ATTESTATION", items: [], attestation: { checked: "Read the register", checkedOn: "2027-03-06" } }];
+      vi.stubGlobal("fetch", vi.fn(async () => json(view)));
+      render(<EvidenceRenewalCard endpoint="/r" controlCode="A.5.1" />);
+      expect(await screen.findByText("Accepted Evidence")).toBeTruthy();
+      expect(screen.getByText("Accepted owner attestation")).toBeTruthy();
+      expect(screen.getByText(/· Required/)).toBeTruthy();
+      expect(screen.getByText(/· Optional/)).toBeTruthy();
+      expect(screen.getByText(/Last renewal: Accepted Evidence/)).toBeTruthy();
+    });
   });
 });

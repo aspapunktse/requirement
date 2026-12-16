@@ -25,6 +25,13 @@ import { canManageEvidenceRenewal, renewalIsOverdue, renewalProblems, type Renew
  *   Overdue once the date has passed, and goes when the request is accepted or ended or the owner changes. Not for a closed System.
  *   It links to the target's Renewal card.
  *
+ * Submission and review (#578) add two more, still with the ORIGINAL due date (Overdue stays derived from it):
+ *
+ * - "Evidence renewal returned", for the owner, when the reviewer returned the submission: resubmit. While a submission is
+ *   Awaiting review the owner has no row.
+ * - "Evidence renewal awaiting review", for the setup's named reviewer: a submission waits for their decision. Not while the
+ *   reviewer is unavailable or is the owner (the reassignment row says that); it goes when decided or when the request ends.
+ *
  * A disabled setup and a target on a closed System make no row. A System the user can't see makes none either (a Compliance
  * Manager sees them all). Two set-based reads, one per target kind, in one snapshot.
  */
@@ -34,28 +41,77 @@ export async function getEvidenceRenewalTasks(user: { id: string; role: UserRole
     const systemWhere = await visibleSystemsWhere(user, tx);
     const rows: TaskRow[] = [];
 
-        const open = { state: NON_FINAL_REQUEST };
+    const open = { state: NON_FINAL_REQUEST };
     const [systemDue, organizationDue] = await Promise.all([
       tx.evidenceRenewalRequest.findMany({
         where: { ...open, setup: { enabled: true, controlAssessment: { system: { ...systemWhere, ownerId: user.id, evaluationClosedAt: null } } } },
-        select: { id: true, dueDate: true, openedAt: true, setup: { select: { controlAssessment: { select: { control: { select: { code: true } }, system: { select: { id: true, name: true } } } } } } },
+        select: { id: true, state: true, dueDate: true, openedAt: true, setup: { select: { controlAssessment: { select: { control: { select: { code: true } }, system: { select: { id: true, name: true } } } } } } },
         orderBy: [{ dueDate: "asc" }, { id: "asc" }],
       }),
       tx.evidenceRenewalRequest.findMany({
         where: { ...open, setup: { enabled: true, implementation: { control: { ownerId: user.id } } } },
-        select: { id: true, dueDate: true, openedAt: true, setup: { select: { implementation: { select: { control: { select: { id: true, code: true } } } } } } },
+        select: { id: true, state: true, dueDate: true, openedAt: true, setup: { select: { implementation: { select: { control: { select: { id: true, code: true } } } } } } },
         orderBy: [{ dueDate: "asc" }, { id: "asc" }],
       }),
     ]);
-    const due = (request: { id: string; dueDate: Date; openedAt: Date }, title: string, href: string) => {
+    // What the named reviewer has to decide: Awaiting review requests of the setups they are the reviewer of.
+    const awaitingWhere = { state: "AWAITING_REVIEW" as const, setup: { enabled: true, reviewerId: user.id } };
+    const [systemAwaiting, organizationAwaiting] = canManageEvidenceRenewal(user)
+      ? await Promise.all([
+          tx.evidenceRenewalRequest.findMany({
+            where: { ...awaitingWhere, setup: { ...awaitingWhere.setup, controlAssessment: { system: { ...systemWhere, evaluationClosedAt: null } } } },
+            select: {
+              id: true,
+              dueDate: true,
+              openedAt: true,
+              setup: { select: { reviewer: { select: { id: true, role: true, deactivatedAt: true } }, controlAssessment: { select: { control: { select: { code: true } }, system: { select: { id: true, name: true, owner: { select: { id: true, deactivatedAt: true } } } } } } } },
+            },
+            orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+          }),
+          tx.evidenceRenewalRequest.findMany({
+            where: { ...awaitingWhere, setup: { ...awaitingWhere.setup, implementation: { isNot: null } } },
+            select: {
+              id: true,
+              dueDate: true,
+              openedAt: true,
+              setup: { select: { reviewer: { select: { id: true, role: true, deactivatedAt: true } }, implementation: { select: { control: { select: { id: true, code: true, owner: { select: { id: true, deactivatedAt: true } } } } } } } },
+            },
+            orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+          }),
+        ])
+      : [[], []];
+    const due = (request: { id: string; state: string; dueDate: Date; openedAt: Date }, title: string, href: string) => {
+      // While a submission waits for review the owner has nothing to do: the reviewer's row carries the due date then.
+      if (request.state === "AWAITING_REVIEW") return;
       const overdue = renewalIsOverdue(request.dueDate, today);
+      const returned = request.state === "RETURNED";
       rows.push({
-        id: `${request.id}:evidence-renewal-due`,
+        id: `${request.id}:evidence-renewal-${returned ? "returned" : "due"}`,
         kind: "Evidence renewal",
         title,
-        subtitle: `You are the owner · due ${formatDay(request.dueDate.toISOString())}${overdue ? " · Overdue" : ""}`,
+        subtitle: `You are the owner · ${returned ? "returned, resubmit · " : ""}due ${formatDay(request.dueDate.toISOString())}${overdue ? " · Overdue" : ""}`,
         tone: overdue ? "danger" : "warn",
-        status: "Evidence renewal due",
+        status: returned ? "Evidence renewal returned" : "Evidence renewal due",
+        updatedAt: request.openedAt,
+        href,
+      });
+    };
+    const awaiting = (
+      request: { id: string; dueDate: Date; openedAt: Date; setup: { reviewer: { id: string; role: UserRole; deactivatedAt: Date | null } } },
+      owner: { id: string; deactivatedAt: Date | null } | null,
+      title: string,
+      href: string,
+    ) => {
+      // Review can't proceed while the reviewer is unavailable or is the owner: the reassignment row says so.
+      if (renewalProblems(owner, request.setup.reviewer).some((problem) => problem !== "OWNER_MISSING")) return;
+      const overdue = renewalIsOverdue(request.dueDate, today);
+      rows.push({
+        id: `${request.id}:evidence-renewal-awaiting`,
+        kind: "Evidence renewal",
+        title,
+        subtitle: `You are the reviewer · due ${formatDay(request.dueDate.toISOString())}${overdue ? " · Overdue" : ""}`,
+        tone: overdue ? "danger" : "warn",
+        status: "Evidence renewal awaiting review",
         updatedAt: request.openedAt,
         href,
       });
@@ -67,6 +123,14 @@ export async function getEvidenceRenewalTasks(user: { id: string; role: UserRole
     for (const request of organizationDue) {
       const control = request.setup.implementation?.control;
       if (control) due(request, `${control.code} · Organization`, `/organization/controls#control-${control.id}/renewal`);
+    }
+    for (const request of systemAwaiting) {
+      const assessment = request.setup.controlAssessment;
+      if (assessment) awaiting(request, assessment.system.owner, `${assessment.control.code} · ${assessment.system.name}`, `/systems/${assessment.system.id}#controls/${encodeURIComponent(assessment.control.code)}`);
+    }
+    for (const request of organizationAwaiting) {
+      const control = request.setup.implementation?.control;
+      if (control) awaiting(request, control.owner, `${control.code} · Organization`, `/organization/controls#control-${control.id}/renewal`);
     }
 
     if (!canManageEvidenceRenewal(user)) return rows;

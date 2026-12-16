@@ -1268,16 +1268,26 @@ enum EvidenceRenewalHistoryKind {
   RE_ENABLED
   REQUEST_OPENED
   REQUEST_ACCEPTED
+  REQUEST_SUBMITTED
+  REQUEST_RETURNED
 }
 
 // The state of one renewal request (#577, slice 2 of #548). OPEN is a request waiting for the owner; ACCEPTED and ENDED are final
-// (ENDED: renewal was disabled; the reason is on the request). Submission and review (#578) add AWAITING_REVIEW and RETURNED, in
-// their own earlier migration, and pausing (#579) adds PAUSED. "Non-final" is everything but ACCEPTED and ENDED, which is what the
-// partial unique index below says, so the new values need no change to it.
+// (ENDED: renewal was disabled; the reason is on the request). Submission and review (#578) added AWAITING_REVIEW (a revision is
+// submitted and waits for the reviewer) and RETURNED (the reviewer sent it back; the owner resubmits), in their own earlier
+// migration, so they sort after the others here as they do in the database; pausing (#579) adds PAUSED. "Non-final" is everything
+// but ACCEPTED and ENDED, which is what the partial unique index below says, so the new values need no change to it.
 enum EvidenceRenewalRequestState {
   OPEN
   ACCEPTED
   ENDED
+  AWAITING_REVIEW
+  RETURNED
+}
+
+enum EvidenceRenewalDecision {
+  ACCEPTED
+  RETURNED
 }
 
 // The Evidence renewal setup of one target (#576, slice 1 of #548): a System's Control Assessment OR an Organization Control
@@ -1326,8 +1336,53 @@ model EvidenceRenewalRequest {
   acceptedAt DateTime?
   endedAt    DateTime?
   endReason  String?
+  revisions  EvidenceRenewalRevision[]
 
   @@index([setupId, state])
+}
+
+// One submission of a renewal request (#578, slice 3 of #548): the owner's Evidence references and/or attestation, frozen as
+// submitted. Numbered 1, 2, ... per request: a return keeps the request and its original due date, and the owner resubmits as a
+// NEW revision. The reviewer's decision (ACCEPTED or RETURNED), who made it, when, the reason for a return and, on the items, the
+// required or optional marks are written once, in the transaction that decides, and never changed afterwards (the code only
+// decides a revision whose `decision` is still null, and nothing else writes a revision or its items). `attestationChecked` is
+// what the owner checked and `attestationCheckedOn` when; a revision with no items is an attestation alone, which is allowed only
+// if the setup says so. People are soft references (like the history): the record outlives the user's row.
+model EvidenceRenewalRevision {
+  id                   String                       @id @default(cuid())
+  requestId            String
+  request              EvidenceRenewalRequest       @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  number               Int
+  submittedById        String
+  submittedAt          DateTime                     @default(now())
+  attestationChecked   String?
+  attestationCheckedOn DateTime?                    @db.Date
+  decision             EvidenceRenewalDecision?
+  decidedById          String?
+  decidedAt            DateTime?
+  returnReason         String?
+  items                EvidenceRenewalRevisionItem[]
+
+  @@unique([requestId, number])
+}
+
+// One Evidence reference of a revision (#578): a link with its collected date and optional expiry, as submitted. `required` is
+// null until the reviewer accepts, then true or false for every item; the required items of the latest accepted revision drive
+// the next due date of an expiry-driven setup. `acceptedEvidenceId` is the id of the EvidenceItem or OrganizationEvidenceItem that
+// acceptance added to the target (a soft reference: that record can be deleted later).
+model EvidenceRenewalRevisionItem {
+  id                 String                  @id @default(cuid())
+  revisionId         String
+  revision           EvidenceRenewalRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  position           Int
+  url                String
+  title              String?
+  collectedAt        DateTime
+  expiresAt          DateTime?
+  required           Boolean?
+  acceptedEvidenceId String?
+
+  @@index([revisionId])
 }
 
 // The history of a renewal setup (#576): who enabled, changed, reassigned or disabled it, and why. Append-only, like

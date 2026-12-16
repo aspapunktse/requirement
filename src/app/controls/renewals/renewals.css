@@ -1,0 +1,18 @@
+/* The Evidence renewal queue (#578). Builds on the Home look (`src/app/home/home.css`: hero, stat cards, lanes) and the card
+   parts of `src/app/systems/[id]/system-cockpit.css`. */
+
+.rq { display: grid; gap: 18px; }
+.rq .rq-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1040px) { .rq .rq-main { grid-template-columns: 1fr; } }
+.rq .rq-panel { position: sticky; top: 76px; }
+@media (max-width: 1040px) { .rq .rq-panel { position: static; } }
+.rq .rq-panel-b { padding: 12px 18px 18px; }
+.rq .rq-empty { padding: 16px 18px; color: var(--rg-muted); }
+.rq ul.rq-list { list-style: none; margin: 0; padding: 0; }
+.rq .rq-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 11px 18px; border: 0; border-top: 1px solid var(--hc-line-soft); background: none; color: var(--rg-ink); font: inherit; text-align: left; cursor: pointer; }
+.rq .rq-row:hover { background: var(--hc-raised); }
+.rq .rq-row[aria-pressed="true"] { background: var(--rg-accent-soft); box-shadow: inset 3px 0 0 var(--rg-accent); }
+.rq .rq-row .t { min-width: 0; }
+.rq .rq-row .t b { display: block; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rq .rq-row .t small { display: block; color: var(--rg-muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rq .rq-row .when { color: var(--rg-muted); font-size: 0.76rem; text-align: right; font-variant-numeric: tabular-nums; }
