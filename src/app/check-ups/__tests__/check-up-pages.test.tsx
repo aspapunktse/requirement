@@ -225,7 +225,7 @@ describe("Check-up pages (#155)", () => {
       expect(await checkUpPage(recipientId, answeredId)).not.toContain("Corrective Action");
     });
 
-    it("shows the Corrective Action page to Internal Auditors only", async () => {
+    it("shows the Corrective Action page to Internal Auditors and its eligible assignee only", async () => {
       const action = await prisma.correctiveAction.findUniqueOrThrow({ where: { checkUpId: answeredId } });
       const page = (userId: string) => render(userId, () => CorrectiveActionPage({ params: Promise.resolve({ id: action.id }) } as never));
       const html = await page(users.INTERNAL_AUDITOR);
@@ -234,7 +234,23 @@ describe("Check-up pages (#155)", () => {
       expect(html).toContain(`/check-ups/${answeredId}`);
       expect(html).toContain("Only tested in staging");
       expect(html).toContain("Test 155 page recipient");
-      for (const userId of [users.ADMIN, users.VIEWER, recipientId]) expect(await page(userId)).toContain("not available to you");
+      // The assignment controls (#587), for the audit team only: an Assignee select and a Due date input.
+      expect(html).toContain('aria-label="Assignment"');
+      expect(html).toContain('type="date"');
+      expect(html).not.toContain("Needs reassignment");
+      for (const userId of [users.ADMIN, users.VIEWER]) expect(await page(userId)).toContain("not available to you");
+      // The assignee (the recipient, assigned on evaluation) reads it while eligible (#587), without the assignment controls.
+      const own = await page(recipientId);
+      expect(own).toContain("Corrective Action:");
+      expect(own).not.toContain('aria-label="Assignment"');
+      // An ineligible assignee gets the refusal, and the action keeps its assignee.
+      await prisma.user.update({ where: { id: recipientId }, data: { deactivatedAt: new Date() } });
+      try {
+        expect(await page(recipientId)).toContain("not available to you");
+        expect((await prisma.correctiveAction.findUniqueOrThrow({ where: { id: action.id } })).assigneeId).toBe(recipientId);
+      } finally {
+        await prisma.user.update({ where: { id: recipientId }, data: { deactivatedAt: null } });
+      }
     });
 
     it("shows the outcome in the recipient's list and the audit page, which counts it as evaluated", async () => {

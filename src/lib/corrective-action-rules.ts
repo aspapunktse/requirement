@@ -16,9 +16,21 @@ export function canCreateCorrectiveActions(user: { role: UserRole }): boolean {
   return user.role === "INTERNAL_AUDITOR";
 }
 
-/** Who may open the read-only detail page in this slice: Internal Auditors only. Slice 4 (#589) widens it to the assignee and the target owner. */
+/**
+ * Who may open the read-only detail page of an action, by role alone: Internal Auditors. The current assignee also may, while
+ * eligible (`canReadCorrectiveActionAs`, #587); #589 widens it to the target owner.
+ */
 export function canReadCorrectiveAction(user: { role: UserRole }): boolean {
   return user.role === "INTERNAL_AUDITOR";
+}
+
+/**
+ * Whether `user` may open this action: an Internal Auditor, or its current assignee while still eligible (not deactivated, not an
+ * Internal Auditor, access to the target: `needsReassignment` false). Anyone else, an ineligible assignee included, is refused.
+ */
+export function canReadCorrectiveActionAs(user: { id: string; role: UserRole }, action: { assignee: { id: string } | null; needsReassignment: boolean }): boolean {
+  if (canReadCorrectiveAction(user)) return true;
+  return action.assignee !== null && action.assignee.id === user.id && !action.needsReassignment;
 }
 
 /**
@@ -38,4 +50,23 @@ export function correctiveActionCreationRefusal(checkUp: { outcome: CheckUpOutco
   if (checkUp.outcome !== "NONCONFORMITY") return "Only a Check-up evaluated as a Nonconformity has a Corrective Action";
   if (checkUp.hasAction) return "This Check-up already has a Corrective Action";
   return null;
+}
+
+/** Only an Internal Auditor assigns or reassigns a Corrective Action and sets its due date (#587): the audit team owns the queue. */
+export function canAssignCorrectiveActions(user: { role: UserRole }): boolean {
+  return user.role === "INTERNAL_AUDITOR";
+}
+
+/**
+ * Why `dueDate` can't be set as the remediation due date, or null if it can: before `today` (UTC; today itself is fine), the
+ * rule an audit's due date follows too (comment on #152). A date already on the action is never re-checked, so saving it again or
+ * changing only the assignee works after it has passed. Clearing is always allowed.
+ */
+export function correctiveActionDueDateRefusal(dueDate: Date, today: Date): string | null {
+  return dueDate.getTime() < today.getTime() ? "The due date can't be in the past" : null;
+}
+
+/** Overdue: the due date has passed (the day itself is not late), UTC calendar days. */
+export function correctiveActionIsOverdue(dueDate: Date | null, today: Date): boolean {
+  return dueDate !== null && dueDate.getTime() < today.getTime();
 }
