@@ -28,6 +28,7 @@ describe("classifyLane: whose move a Home task is (#226)", () => {
     ["Corrective Action", "To verify", "you"],
     ["Corrective Action", "Returned", "you"],
     ["Corrective Action", "Awaiting verification", "waiting"],
+    ["Corrective Action", "Following", "waiting"],
     ["Control", "Not started", "you"],
     ["Control", "In progress", "you"],
     ["Audit", "3 to evaluate", "you"],

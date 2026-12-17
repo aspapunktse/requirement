@@ -7,6 +7,7 @@ import { closedRefusalText } from "@/lib/system-closed";
 import { canReadCorrectiveActionAs } from "@/lib/corrective-action-rules";
 import { getCorrectiveActionDetail } from "@/lib/corrective-actions";
 import { getCorrectiveActionTasks } from "@/lib/corrective-action-tasks";
+import { classifyLane, taskAction } from "@/app/home/role-view";
 import { POST as postEvaluation } from "@/app/api/check-ups/[id]/evaluation/route";
 import { POST as postClose } from "@/app/api/internal-audits/[id]/close/route";
 import { PATCH } from "../[id]/route";
@@ -375,6 +376,22 @@ describe("Corrective Action: audit close, System pause and resume, visibility (#
       expect((await decide(id, revision.id, s.systemOwner, { decision: "VERIFIED" })).status).toBe(403);
       expect((await patch(id, s.systemOwner, { dueDate: day(4) })).status).toBe(403);
       expect(await snapshot(id, s.suffix)).toEqual(before);
+    });
+
+    it("puts the target owner's Following row in Waiting on others, in every state it can show", async () => {
+      for (const status of ["OPEN", "SUBMITTED", "RETURNED"] as const) {
+        const id = await actionIn("system", status);
+        const [row] = await tasksFor(s.systemOwner, "SYSTEM_OWNER", id);
+        expect(row.status, status).toBe("Following");
+        expect(row.subtitle).toContain(status === "SUBMITTED" ? "Awaiting verification" : status === "OPEN" ? "Open" : "Returned");
+        expect(classifyLane(row), status).toBe("waiting");
+        expect(taskAction(row, "SYSTEM_OWNER")).toBe("Open");
+      }
+      // The assignee's own rows keep their lanes: Open is soon, Returned is their move, Awaiting verification waits.
+      const open = await freshAction("system");
+      expect(classifyLane((await tasksFor(bso, "VIEWER", open))[0])).toBe("soon");
+      const returned = await actionIn("system", "RETURNED");
+      expect(classifyLane((await tasksFor(bso, "VIEWER", returned))[0])).toBe("you");
     });
 
     it("gives an assignee who is also the target owner one row, as the assignee, and the right to submit", async () => {
