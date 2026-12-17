@@ -24,7 +24,8 @@ function QueueRow({ item, selected }: { item: CorrectiveActionQueueItem; selecte
             {item.control.code} on {targetName(item)}
           </b>
           <small>
-            {item.assigneeName ? `Assignee ${item.assigneeName}` : "No assignee"} · {item.auditTitle}
+            {item.assigneeName ? `Assignee ${item.assigneeName}` : "No assignee"}
+            {item.auditTitle ? ` · ${item.auditTitle}` : ""}
           </small>
         </span>
         <span className="cq-side">

@@ -69,6 +69,7 @@ describe("the Corrective Action queue page (#595)", () => {
     for (const key of Object.keys(codes)) expect(html).toContain(codes[key]);
     for (const lane of ["To verify", "Needs the audit team", "With the assignee", "Paused", "Verified"]) expect(html).toContain(lane);
     expect(html).toContain("All actions, the audit team first");
+    expect(html).toContain(s.auditTitle);
     expect(html).not.toContain("Only actions on targets you can open");
     expect(html).toContain("Pick an action from the queue");
     expect(html).toContain(`href="/corrective-actions?action=${ids.open}"`);
@@ -84,6 +85,7 @@ describe("the Corrective Action queue page (#595)", () => {
   it("shows an assignee only their actions, with the sub-title, and nothing that names another", async () => {
     const html = await page(bso);
     expect(html).toContain("Only actions on targets you can open");
+    expect(html).not.toContain(s.auditTitle);
     expect(html).toContain(codes.submitted);
     expect(html).toContain(codes.open);
     for (const key of ["unassigned", "org"]) {
@@ -124,6 +126,7 @@ describe("the Corrective Action queue page (#595)", () => {
     const owner = await page(s.systemOwner, ids.submitted);
     for (const key of ["submitted", "open", "unassigned"]) expect(owner).toContain(codes[key]);
     expect(owner).not.toContain(codes.org);
+    expect(owner).not.toContain(s.auditTitle);
     expect(owner).toContain("You follow this action");
     expect(owner).not.toContain('aria-label="Assignment"');
     expect(owner).not.toContain('aria-label="Decide revision"');

@@ -1,7 +1,7 @@
 import type { CorrectiveActionStatus, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
-import { formatCalendarDate } from "@/lib/internal-audit-rules";
+import { canReadInternalAudits, formatCalendarDate } from "@/lib/internal-audit-rules";
 import { utcToday } from "@/lib/vendor-review-rules";
 import {
   auditTeamReason,
@@ -32,7 +32,8 @@ export type CorrectiveActionQueueItem = {
   reason: AuditTeamReason | null;
   control: { code: string; title: string };
   target: { kind: "system"; name: string } | { kind: "organization" };
-  auditTitle: string;
+  /** Null unless the reader may read Internal Audits: the action page shows the audit only to them, and a delegated assignee sees no audit name (#589). */
+  auditTitle: string | null;
   assigneeName: string | null;
   needsReassignment: boolean;
   /** `YYYY-MM-DD`, or null. */
@@ -136,7 +137,7 @@ export async function loadCorrectiveActionQueue(user: { id: string; role: UserRo
             title: action.checkUp.control.title,
           },
           target: action.checkUp.system ? { kind: "system", name: action.checkUp.system.name } : { kind: "organization" },
-          auditTitle: action.checkUp.internalAudit.title,
+          auditTitle: canReadInternalAudits(user) ? action.checkUp.internalAudit.title : null,
           assigneeName: action.assignee?.name ?? null,
           needsReassignment,
           dueDate: action.dueDate ? formatCalendarDate(action.dueDate) : null,

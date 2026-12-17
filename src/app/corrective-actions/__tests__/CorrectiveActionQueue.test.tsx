@@ -122,6 +122,15 @@ describe("CorrectiveActionQueue (#595)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("shows the audit title only when the item carries one, with no dangling separator otherwise", () => {
+    render(<CorrectiveActionQueue queue={{ scope: "readable", items: [item("a1", "WITH_ASSIGNEE", { auditTitle: null })] }} selectedId={null} detail={null} />);
+    expect(screen.queryByText(/Q4 audit/)).not.toBeInTheDocument();
+    expect(screen.getByText("Assignee Ada")).toBeInTheDocument();
+    cleanup();
+    render(<CorrectiveActionQueue queue={QUEUE} selectedId={null} detail={null} />);
+    expect(screen.getAllByText(/Assignee Ada · Q4 audit/).length).toBeGreaterThan(0);
+  });
+
   it("says Nothing here in an empty lane", () => {
     render(<CorrectiveActionQueue queue={{ scope: "all", items: [item("v1", "TO_VERIFY")] }} selectedId={null} detail={null} />);
     expect(within(lane("Paused")).getByText("Nothing here.")).toBeInTheDocument();

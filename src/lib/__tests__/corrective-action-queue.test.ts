@@ -194,6 +194,9 @@ describe("loadCorrectiveActionQueue (#595)", () => {
     // Nothing else is in the result, other test files' actions included, and its payload names no other action.
     expect(all.map((item) => item.id).sort()).toEqual(items.map((item) => item.id).sort());
     const payload = JSON.stringify(all);
+    // No audit name for a reader who may not read Internal Audits (#589), in the items or anywhere in the payload.
+    expect(items.every((item) => item.auditTitle === null)).toBe(true);
+    expect(payload).not.toContain(s.auditTitle);
     for (const key of ["unassigned", "reassign", "toVerifyOrg", "openOrg", "verified", "pausedOpen"]) {
       expect(payload).not.toContain(ids[key]);
     }
@@ -206,6 +209,8 @@ describe("loadCorrectiveActionQueue (#595)", () => {
     const owner = await queueOf(as(s.systemOwner, "SYSTEM_OWNER"));
     expect(owner.scope).toBe("readable");
     expect(namesOf(owner.items)).toEqual(["noDueDate", "openLate", "openSoon", "overdue", "reassign", "returned", "toVerifySystem", "unassigned"]);
+    expect(owner.items.every((item) => item.auditTitle === null)).toBe(true);
+    expect(JSON.stringify(owner.all)).not.toContain(s.auditTitle);
     expect(owner.items.find((item) => item.id === ids.reassign)).toMatchObject({ lane: "NEEDS_TEAM", needsReassignment: true });
     // The Control Owner follows the Organization findings, and no System one.
     const controlOwner = await queueOf(as(s.controlOwner, "RISK_OWNER"));
