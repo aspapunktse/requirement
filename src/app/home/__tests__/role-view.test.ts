@@ -160,7 +160,8 @@ describe("roleView: owner tasks for any role (#98)", () => {
     it("has a live Internal Audits tile counting draft audits, the read tiles and an empty My tasks (#152)", async () => {
       const auditor = await makeUser("auditor", "INTERNAL_AUDITOR");
       const view = await roleView(auditor);
-      expect(view.tasks).toEqual([]);
+      // The audit team's queue of Corrective Actions (#587) is shared by every Internal Auditor and holds other test files' actions too.
+      expect(view.tasks?.filter((t) => t.kind !== "Corrective Action")).toEqual([]);
       expect(labels(view)).toEqual(["Systems", "Frameworks", "Draft Internal Audits", "Check-ups awaiting evaluation"]);
       expect(view.tiles.map((t) => t.title)).toEqual([
         "Internal Audits",
@@ -225,7 +226,8 @@ describe("roleView: owner tasks for any role (#98)", () => {
       });
       try {
         const view = await roleView(auditor);
-        expect(view.tasks).toEqual([]);
+        // The audit team's queue of Corrective Actions (#587) is shared by every Internal Auditor and holds other test files' actions too.
+        expect(view.tasks?.filter((t) => t.kind !== "Corrective Action")).toEqual([]);
         expect(labels(view)).toEqual(["Systems", "Frameworks", "Draft Internal Audits", "Check-ups awaiting evaluation"]);
       } finally {
         await prisma.control.delete({ where: { id: owned.id } });

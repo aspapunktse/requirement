@@ -39,3 +39,22 @@ export function correctiveActionCreationRefusal(checkUp: { outcome: CheckUpOutco
   if (checkUp.hasAction) return "This Check-up already has a Corrective Action";
   return null;
 }
+
+/** Only an Internal Auditor assigns or reassigns a Corrective Action and sets its due date (#587): the audit team owns the queue. */
+export function canAssignCorrectiveActions(user: { role: UserRole }): boolean {
+  return user.role === "INTERNAL_AUDITOR";
+}
+
+/**
+ * Why `dueDate` can't be set as the remediation due date, or null if it can: before `today` (UTC; today itself is fine), the
+ * rule an audit's due date follows too (comment on #152). A date already on the action is never re-checked, so saving it again or
+ * changing only the assignee works after it has passed. Clearing is always allowed.
+ */
+export function correctiveActionDueDateRefusal(dueDate: Date, today: Date): string | null {
+  return dueDate.getTime() < today.getTime() ? "The due date can't be in the past" : null;
+}
+
+/** Overdue: the due date has passed (the day itself is not late), UTC calendar days. */
+export function correctiveActionIsOverdue(dueDate: Date | null, today: Date): boolean {
+  return dueDate !== null && dueDate.getTime() < today.getTime();
+}

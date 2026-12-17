@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
 import { canReadCorrectiveAction, CORRECTIVE_ACTION_STATUS_LABEL } from "@/lib/corrective-action-rules";
-import { getCorrectiveActionDetail } from "@/lib/corrective-actions";
+import { getCorrectiveActionDetail, listEligibleAssignees } from "@/lib/corrective-actions";
+import { AssignmentForm } from "./AssignmentForm";
 import { StatusChip } from "@/components/ui/StatusChip";
 
 /**
  * One Corrective Action (#586, slice 1 of #547), read-only, for Internal Auditors: its status, assignee and due
  * date, and links to the Check-up, the audit and the Risk it belongs to. Anyone else sees nothing, and not
- * whether the action exists. Assigning, submitting and verifying come in the next slices; the full design
- * follows the proposal the product owner picks.
+ * whether the action exists. An Internal Auditor assigns it and sets its due date here (#587, minimal controls: the
+ * queue page comes with the design the product owner picked, proposal A); an assignee who is no longer eligible is
+ * flagged as needing reassignment. Submitting and verifying come in the next slices.
  */
 export default async function CorrectiveActionPage({ params }: PageProps<"/corrective-actions/[id]">) {
   const { id } = await params;
@@ -19,6 +21,7 @@ export default async function CorrectiveActionPage({ params }: PageProps<"/corre
   if (!action) return <p className="p-6 text-rg-muted">This Corrective Action is not available to you.</p>;
 
   const { checkUp, risk } = action;
+  const assignees = await listEligibleAssignees(checkUp.target.kind === "system" ? checkUp.target.id : null);
   const target = checkUp.target.kind === "system" ? checkUp.target.name : "Organization";
   return (
     <div className="mx-auto max-w-4xl p-6">
@@ -37,12 +40,21 @@ export default async function CorrectiveActionPage({ params }: PageProps<"/corre
         <StatusChip tone="accent">{CORRECTIVE_ACTION_STATUS_LABEL[action.status]}</StatusChip>
         <span>Target: {target}</span>
         <span>Assignee: {action.assignee ? action.assignee.name : "Unassigned"}</span>
+        {action.needsReassignment && <StatusChip tone="danger">Needs reassignment</StatusChip>}
         <span>Due: {action.dueDate ?? "No due date"}</span>
         <span>
           Created {action.createdAt.slice(0, 10)}
           {action.createdBy ? ` by ${action.createdBy.name}` : ""}
         </span>
       </div>
+      <AssignmentForm
+        // Remount on a saved change so the fields show what the server has.
+        key={`${action.assignee?.id ?? ""}:${action.dueDate ?? ""}`}
+        actionId={action.id}
+        assignees={assignees}
+        current={action.assignee && { ...action.assignee, eligible: !action.needsReassignment }}
+        dueDate={action.dueDate}
+      />
       {checkUp.evaluationComment && (
         <section aria-label="Finding" className="mb-6">
           <h2 className="mb-1 text-lg">Finding</h2>

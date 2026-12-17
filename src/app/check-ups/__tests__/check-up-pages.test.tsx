@@ -234,6 +234,10 @@ describe("Check-up pages (#155)", () => {
       expect(html).toContain(`/check-ups/${answeredId}`);
       expect(html).toContain("Only tested in staging");
       expect(html).toContain("Test 155 page recipient");
+      // The assignment controls (#587), for the audit team only: an Assignee select and a Due date input.
+      expect(html).toContain('aria-label="Assignment"');
+      expect(html).toContain('type="date"');
+      expect(html).not.toContain("Needs reassignment");
       for (const userId of [users.ADMIN, users.VIEWER, recipientId]) expect(await page(userId)).toContain("not available to you");
     });
 
