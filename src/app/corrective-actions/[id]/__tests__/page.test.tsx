@@ -54,6 +54,10 @@ describe("Corrective Action page (#588)", () => {
     await submitRevision(id, { id: assignee, role: "VIEWER" }, GOOD);
     html = await page(assignee, id);
     expect(html).toContain("With the audit team");
+    // The assignee gets the one neutral note, not the self-verification wording meant for an Internal Auditor.
+    expect(html).toContain("Your revision 1 waits for an Internal Auditor to verify it");
+    expect(html).not.toContain("You submitted this revision");
+    expect(html).not.toContain("border-rg-danger");
     expect(html).not.toContain('aria-label="Submit a revision"');
     expect(html).toContain("Revision 1");
     expect(html).toContain(GOOD.description);

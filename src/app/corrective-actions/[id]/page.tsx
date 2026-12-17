@@ -40,7 +40,8 @@ export default async function CorrectiveActionPage({ params }: PageProps<"/corre
   const isAssignee = action.assignee?.id === user.id && !action.needsReassignment && !isAuditor;
   const canSubmit = isAssignee && (action.status === "OPEN" || action.status === "RETURNED");
   const pending = action.status === "SUBMITTED" && latest && latest.decision === null ? latest : null;
-  const ownPending = pending !== null && pending.submittedBy?.id === user.id;
+  // Only an Internal Auditor who submitted it (as an assignee, before being made one) gets the self-verification note; the assignee gets the neutral one.
+  const ownPending = pending !== null && isAuditor && pending.submittedBy?.id === user.id;
   const canDecide = pending !== null && canDecideCorrectiveActionRevisions(user) && !ownPending;
   return (
     <div className="mx-auto max-w-4xl p-6">
