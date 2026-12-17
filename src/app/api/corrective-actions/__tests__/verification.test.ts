@@ -417,7 +417,7 @@ describe("Corrective Action submission and verification (#588)", () => {
         assessments: await prisma.controlAssessment.findMany({ where: { systemId: { in: systemIds } }, orderBy: { id: "asc" } }),
         implementations: await prisma.organizationControlImplementation.findMany({ where: { controlId: { in: controlIds } }, orderBy: { id: "asc" } }),
         evidence: await prisma.evidenceItem.findMany({ where: { controlAssessment: { systemId: { in: systemIds } } }, orderBy: { id: "asc" } }),
-        organizationEvidence: await prisma.organizationEvidenceItem.count(),
+        organizationEvidence: await prisma.organizationEvidenceItem.findMany({ where: { organizationControlImplementationId: orgImplementation.id }, orderBy: { id: "asc" } }),
         releases: await prisma.oscalRelease.count({ where: { systemId: { in: systemIds } } }),
         checkUp: await prisma.checkUp.findUniqueOrThrow({ where: { id: checkUp.id }, include: { evaluation: true, response: true } }),
         inherited: await Promise.all(
