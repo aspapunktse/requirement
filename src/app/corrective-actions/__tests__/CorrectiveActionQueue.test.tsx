@@ -167,6 +167,18 @@ describe("CorrectiveActionQueue (#595)", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/corrective-actions/v1/revisions/r1/decision", expect.objectContaining({ method: "POST" }));
   });
 
+  it("remounts the panel's forms when another action is selected, so a draft never reaches the next action", async () => {
+    const user = userEvent.setup();
+    // The page keys the panel by the action id, as here.
+    const panel = (id: string) => <DecisionForm key={id} actionId={id} revisionId={`r-${id}`} revisionNumber={1} assigneeName="Ada" />;
+    const { rerender } = render(<CorrectiveActionQueue queue={QUEUE} selectedId="v1" detail={panel("v1")} />);
+    const reason = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+    await user.type(reason(), "Draft for the first action");
+    expect(reason().value).toBe("Draft for the first action");
+    rerender(<CorrectiveActionQueue queue={QUEUE} selectedId="a1" detail={panel("a1")} />);
+    expect(reason().value).toBe("");
+  });
+
   it("registers the actions for the Ctrl+K palette, each opening its row", () => {
     render(<CorrectiveActionQueue queue={QUEUE} selectedId={null} detail={null} />);
     const items = registration.current?.items ?? [];

@@ -26,7 +26,7 @@ export default async function CorrectiveActionQueuePage({ searchParams }: PagePr
     // The rule again on the loaded detail: the queue and the detail are two reads.
     if (found && canReadCorrectiveActionAs(user, found)) {
       const assignees = canAssignCorrectiveActions(user) ? await listEligibleAssignees(found.checkUp.target.kind === "system" ? found.checkUp.target.id : null) : [];
-      detail = <CorrectiveActionView user={user} action={found} assignees={assignees} variant="panel" />;
+      detail = <CorrectiveActionView key={found.id} user={user} action={found} assignees={assignees} variant="panel" />;
     } else selectedId = null;
   }
 
