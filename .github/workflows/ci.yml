@@ -20,6 +20,7 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
+      - run: npm run check:cycles
       - run: npx prisma generate
       - run: npm run lint
       - run: npm run typecheck
