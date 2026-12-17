@@ -1,7 +1,8 @@
-import type { CorrectiveActionStatus, Prisma, UserRole } from "@prisma/client";
+import type { CorrectiveActionDecision, CorrectiveActionStatus, Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { formatCalendarDate } from "@/lib/internal-audit-rules";
 import { utcToday } from "@/lib/vendor-review-rules";
+import { logChangeEvent } from "@/lib/change-events";
 import { checkUpRecipientId } from "@/lib/check-up-response-rules";
 import { CheckUpResponseError, lockCheckUp } from "@/lib/check-up-responses";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
@@ -10,6 +11,8 @@ import {
   canCreateCorrectiveActions,
   correctiveActionCreationRefusal,
   correctiveActionDueDateRefusal,
+  correctiveActionIsFinal,
+  describeCorrectiveActionEvent,
   roleAndStateEligible,
   ROLES_NEVER_ASSIGNED_CORRECTIVE_ACTIONS,
 } from "@/lib/corrective-action-rules";
@@ -21,8 +24,8 @@ import {
  * closed. Either way it writes the action row and nothing else: not the Check-up, its response or
  * evaluation, not the audit, not the Risk or its milestones, and no Change Event (the existing
  * `CHECK_UP_EVALUATED` event already records the finding; no existing event kind fits an action's
- * creation, so none is written; a later slice adds them with the lifecycle). `checkUpId` is unique,
- * the backstop under the Check-up's row lock.
+ * creation, so none is written). Assigning, changing the due date, submitting and deciding write theirs (#588). `checkUpId` is
+ * unique, the backstop under the Check-up's row lock.
  */
 
 type Tx = Prisma.TransactionClient;
@@ -127,6 +130,21 @@ export async function createCorrectiveAction(checkUpId: string, user: { id: stri
   });
 }
 
+/** Takes the action's row lock (`FOR UPDATE`): concurrent changes, submissions and decisions on one action run one after the other. False if there is no such action. */
+export async function lockCorrectiveAction(tx: Tx, id: string): Promise<boolean> {
+  const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "CorrectiveAction" WHERE "id" = ${id} FOR UPDATE`;
+  return locked.length > 0;
+}
+
+/** What a Change Event about the action names: its Control, target and Internal Audit. Reads on `tx`. */
+export async function correctiveActionEventSubject(tx: Tx, id: string): Promise<{ controlCode: string; systemName: string | null; auditTitle: string }> {
+  const { checkUp } = await tx.correctiveAction.findUniqueOrThrow({
+    where: { id },
+    select: { checkUp: { select: { control: { select: { code: true } }, system: { select: { name: true } }, internalAudit: { select: { title: true } } } } },
+  });
+  return { controlCode: checkUp.control.code, systemName: checkUp.system?.name ?? null, auditTitle: checkUp.internalAudit.title };
+}
+
 export type CorrectiveActionChange = {
   /** A User id to assign or reassign to, or null to unassign; omitted leaves the assignee alone. */
   assigneeId?: string | null;
@@ -139,9 +157,10 @@ export type CorrectiveActionChange = {
  * write. Throws `CheckUpResponseError`: 403 unless `user` is an Internal Auditor (checked before anything is read), 404 if there is
  * no such action, 400 if the new assignee isn't eligible (`isEligibleAssignee`: active, can access the target, not an Internal
  * Auditor) or the new due date is in the past. A refusal changes nothing. The action's row is locked first, so concurrent changes run
- * one after the other. Writes the action row and nothing else: not the Check-up, the audit or the Risk, and no Change Event (adding
- * one needs a new `ChangeEventAction` value, a migration; slice 1 left events to the lifecycle slices). A change of System owner or
- * Control Owner never reaches this: the assignee stays until an Internal Auditor changes it.
+ * one after the other. A Verified action is final (#588): 409, nothing changed. A change writes the action row and one
+ * CORRECTIVE_ACTION_CHANGED Change Event in the same transaction, and nothing else: not the Check-up, the audit or the Risk; a write
+ * that changes nothing writes no event. A change of System owner or Control Owner never reaches this: the assignee stays until an
+ * Internal Auditor changes it. Reassigning while a revision awaits verification leaves that revision in the queue.
  */
 export async function updateCorrectiveAction(
   id: string,
@@ -151,12 +170,13 @@ export async function updateCorrectiveAction(
 ): Promise<{ id: string; assigneeId: string | null; dueDate: string | null }> {
   if (!canAssignCorrectiveActions(user)) throw new CheckUpResponseError(403, "Only an Internal Auditor can assign a Corrective Action or set its due date");
   return prisma.$transaction(async (tx) => {
-    const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "CorrectiveAction" WHERE "id" = ${id} FOR UPDATE`;
-    if (locked.length === 0) throw new CheckUpResponseError(404, "Corrective Action not found");
-    const action = await tx.correctiveAction.findUnique({ where: { id }, select: { assigneeId: true, dueDate: true, checkUp: { select: { systemId: true } } } });
+    if (!(await lockCorrectiveAction(tx, id))) throw new CheckUpResponseError(404, "Corrective Action not found");
+    const action = await tx.correctiveAction.findUnique({ where: { id }, select: { status: true, assigneeId: true, dueDate: true, checkUp: { select: { systemId: true } } } });
     if (!action) throw new CheckUpResponseError(404, "Corrective Action not found");
+    if (correctiveActionIsFinal(action.status)) throw new CheckUpResponseError(409, "This Corrective Action is verified; its assignee and due date can't change");
 
     const data: Prisma.CorrectiveActionUncheckedUpdateInput = {};
+    const what: string[] = [];
     if (change.assigneeId !== undefined) {
       // Only a changed, non-null assignee is checked: resending the current one (even a stale one) writes nothing for it.
       if (change.assigneeId !== action.assigneeId) {
@@ -164,6 +184,7 @@ export async function updateCorrectiveAction(
           throw new CheckUpResponseError(400, "The assignee must be an active User who can access the target and is not an Internal Auditor");
         }
         data.assigneeId = change.assigneeId;
+        what.push(change.assigneeId === null ? "unassigned" : action.assigneeId === null ? "assigned" : "reassigned");
       }
     }
     if (change.dueDate !== undefined) {
@@ -172,11 +193,14 @@ export async function updateCorrectiveAction(
         const refusal = change.dueDate === null ? null : correctiveActionDueDateRefusal(change.dueDate, utcToday(now));
         if (refusal) throw new CheckUpResponseError(400, refusal);
         data.dueDate = change.dueDate;
+        what.push(change.dueDate === null ? "due date cleared" : action.dueDate === null ? "due date set" : "due date changed");
       }
     }
-    const updated = Object.keys(data).length > 0
-      ? await tx.correctiveAction.update({ where: { id }, data, select: { id: true, assigneeId: true, dueDate: true } })
-      : { id, assigneeId: action.assigneeId, dueDate: action.dueDate };
+    let updated = { id, assigneeId: action.assigneeId, dueDate: action.dueDate };
+    if (Object.keys(data).length > 0) {
+      updated = await tx.correctiveAction.update({ where: { id }, data, select: { id: true, assigneeId: true, dueDate: true } });
+      await logChangeEvent(null, "CORRECTIVE_ACTION_CHANGED", describeCorrectiveActionEvent(what.join(" and "), await correctiveActionEventSubject(tx, id)), user.id, tx);
+    }
     return { id: updated.id, assigneeId: updated.assigneeId, dueDate: updated.dueDate ? formatCalendarDate(updated.dueDate) : null };
   });
 }
@@ -200,6 +224,21 @@ export type CorrectiveActionDetail = {
   };
   /** The linked Risk (#157), reached through the Check-up; the action doesn't change it. */
   risk: { id: string; title: string; systemId: string | null } | null;
+  /** Every revision, oldest first, with its references and decision (#588). */
+  revisions: CorrectiveActionRevisionDetail[];
+};
+
+export type CorrectiveActionRevisionDetail = {
+  id: string;
+  number: number;
+  description: string;
+  submittedBy: { id: string; name: string } | null;
+  submittedAt: string;
+  references: { url: string; note: string | null }[];
+  decision: CorrectiveActionDecision | null;
+  decidedBy: { id: string; name: string } | null;
+  decidedAt: string | null;
+  decisionReason: string | null;
 };
 
 /** One Corrective Action, or null if there is none. Authorisation is the caller's (`canReadCorrectiveAction`). */
@@ -225,6 +264,21 @@ export async function getCorrectiveActionDetail(id: string): Promise<CorrectiveA
             risk: { select: { id: true, title: true, systemId: true } },
           },
         },
+        revisions: {
+          orderBy: { number: "asc" },
+          select: {
+            id: true,
+            number: true,
+            description: true,
+            submittedAt: true,
+            decision: true,
+            decidedAt: true,
+            decisionReason: true,
+            submittedBy: { select: { id: true, name: true } },
+            decidedBy: { select: { id: true, name: true } },
+            references: { orderBy: { position: "asc" }, select: { url: true, note: true } },
+          },
+        },
       },
     });
     if (!action) return null;
@@ -245,6 +299,11 @@ export async function getCorrectiveActionDetail(id: string): Promise<CorrectiveA
         evaluationComment: action.checkUp.evaluation?.comment ?? null,
       },
       risk: action.checkUp.risk,
+      revisions: action.revisions.map((revision) => ({
+        ...revision,
+        submittedAt: revision.submittedAt.toISOString(),
+        decidedAt: revision.decidedAt?.toISOString() ?? null,
+      })),
     };
   }, { isolationLevel: "RepeatableRead" });
 }
