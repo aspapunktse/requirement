@@ -16,9 +16,21 @@ export function canCreateCorrectiveActions(user: { role: UserRole }): boolean {
   return user.role === "INTERNAL_AUDITOR";
 }
 
-/** Who may open the read-only detail page in this slice: Internal Auditors only. Slice 4 (#589) widens it to the assignee and the target owner. */
+/**
+ * Who may open the read-only detail page of an action, by role alone: Internal Auditors. The current assignee also may, while
+ * eligible (`canReadCorrectiveActionAs`, #587); #589 widens it to the target owner.
+ */
 export function canReadCorrectiveAction(user: { role: UserRole }): boolean {
   return user.role === "INTERNAL_AUDITOR";
+}
+
+/**
+ * Whether `user` may open this action: an Internal Auditor, or its current assignee while still eligible (not deactivated, not an
+ * Internal Auditor, access to the target: `needsReassignment` false). Anyone else, an ineligible assignee included, is refused.
+ */
+export function canReadCorrectiveActionAs(user: { id: string; role: UserRole }, action: { assignee: { id: string } | null; needsReassignment: boolean }): boolean {
+  if (canReadCorrectiveAction(user)) return true;
+  return action.assignee !== null && action.assignee.id === user.id && !action.needsReassignment;
 }
 
 /**

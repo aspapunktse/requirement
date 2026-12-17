@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
-import { canReadCorrectiveAction, CORRECTIVE_ACTION_STATUS_LABEL } from "@/lib/corrective-action-rules";
+import { canAssignCorrectiveActions, canReadCorrectiveActionAs, CORRECTIVE_ACTION_STATUS_LABEL } from "@/lib/corrective-action-rules";
 import { getCorrectiveActionDetail, listEligibleAssignees } from "@/lib/corrective-actions";
 import { AssignmentForm } from "./AssignmentForm";
 import { StatusChip } from "@/components/ui/StatusChip";
 
 /**
- * One Corrective Action (#586, slice 1 of #547), read-only, for Internal Auditors: its status, assignee and due
- * date, and links to the Check-up, the audit and the Risk it belongs to. Anyone else sees nothing, and not
+ * One Corrective Action (#586, slice 1 of #547), read-only, for Internal Auditors and the action's eligible assignee (#587): its status, assignee and due
+ * date, and links to the Check-up, the audit and the Risk it belongs to. Anyone else, an assignee who is no longer eligible included, sees nothing, and not
  * whether the action exists. An Internal Auditor assigns it and sets its due date here (#587, minimal controls: the
  * queue page comes with the design the product owner picked, proposal A); an assignee who is no longer eligible is
  * flagged as needing reassignment. Submitting and verifying come in the next slices.
@@ -17,11 +17,13 @@ export default async function CorrectiveActionPage({ params }: PageProps<"/corre
   const user = await getActingUser();
   if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
 
-  const action = canReadCorrectiveAction(user) ? await getCorrectiveActionDetail(id) : null;
+  const found = await getCorrectiveActionDetail(id);
+  const action = found && canReadCorrectiveActionAs(user, found) ? found : null;
   if (!action) return <p className="p-6 text-rg-muted">This Corrective Action is not available to you.</p>;
 
   const { checkUp, risk } = action;
-  const assignees = await listEligibleAssignees(checkUp.target.kind === "system" ? checkUp.target.id : null);
+  const isAuditor = canAssignCorrectiveActions(user);
+  const assignees = isAuditor ? await listEligibleAssignees(checkUp.target.kind === "system" ? checkUp.target.id : null) : [];
   const target = checkUp.target.kind === "system" ? checkUp.target.name : "Organization";
   return (
     <div className="mx-auto max-w-4xl p-6">
@@ -47,14 +49,16 @@ export default async function CorrectiveActionPage({ params }: PageProps<"/corre
           {action.createdBy ? ` by ${action.createdBy.name}` : ""}
         </span>
       </div>
-      <AssignmentForm
+      {isAuditor && (
+        <AssignmentForm
         // Remount on a saved change so the fields show what the server has.
         key={`${action.assignee?.id ?? ""}:${action.dueDate ?? ""}`}
         actionId={action.id}
         assignees={assignees}
         current={action.assignee && { ...action.assignee, eligible: !action.needsReassignment }}
         dueDate={action.dueDate}
-      />
+        />
+      )}
       {checkUp.evaluationComment && (
         <section aria-label="Finding" className="mb-6">
           <h2 className="mb-1 text-lg">Finding</h2>
