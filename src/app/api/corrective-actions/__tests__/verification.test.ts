@@ -364,7 +364,8 @@ describe("Corrective Action submission and verification (#588)", () => {
       expect((await tasksFor(s.secondAuditor, "INTERNAL_AUDITOR", id)).map((row) => row.status)).toEqual(["To verify"]);
       // Other roles have no row for it.
       expect(await tasksFor(s.roleUser.ADMIN, "ADMIN", id)).toHaveLength(0);
-      expect(await tasksFor(s.systemOwner, "SYSTEM_OWNER", id)).toHaveLength(0);
+      // The System's owner is the target owner and only follows (#589).
+      expect((await tasksFor(s.systemOwner, "SYSTEM_OWNER", id)).map((row) => row.status)).toEqual(["Following"]);
 
       const [revision] = await revisions(id);
       await decide(id, revision.id, auditor(), { decision: "RETURNED", reason: "The link is private" });

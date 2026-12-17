@@ -30,21 +30,32 @@ export function canCreateCorrectiveActions(user: { role: UserRole }): boolean {
 }
 
 /**
- * Who may open the read-only detail page of an action, by role alone: Internal Auditors. The current assignee also may, while
- * eligible (`canReadCorrectiveActionAs`, #587); #589 widens it to the target owner.
+ * Who may open the read-only detail page of an action, by role alone: Internal Auditors. The current assignee (while eligible) and
+ * the current target owner also may (`canReadCorrectiveActionAs`, #587, #589).
  */
 export function canReadCorrectiveAction(user: { role: UserRole }): boolean {
   return user.role === "INTERNAL_AUDITOR";
 }
 
 /**
- * Whether `user` may open this action: an Internal Auditor, or its current assignee while still eligible (not deactivated, not an
- * Internal Auditor, access to the target: `needsReassignment` false). Anyone else, an ineligible assignee included, is refused.
+ * The one rule for who can read and follow an action, shared by My tasks, the detail page, the direct links (the routes) and every
+ * check that decides what someone may learn about it (#589). `user` may if they are an Internal Auditor; its current assignee while
+ * still eligible (not deactivated, not an Internal Auditor, access to the target: `needsReassignment` false); or its current target
+ * owner (`targetOwnerId`: the System's owner for a System finding, the Control's current Control Owner for an Organization finding,
+ * i.e. the Check-up recipient), who follows read-only. Anyone else, an assignee who is no longer eligible and a former assignee
+ * included, is refused. Reading is never write access, and assignment grants no access to the Check-up, the Risk or any document.
  */
-export function canReadCorrectiveActionAs(user: { id: string; role: UserRole }, action: { assignee: { id: string } | null; needsReassignment: boolean }): boolean {
+export function canReadCorrectiveActionAs(
+  user: { id: string; role: UserRole },
+  action: { assignee: { id: string } | null; needsReassignment: boolean; targetOwnerId: string | null },
+): boolean {
   if (canReadCorrectiveAction(user)) return true;
+  if (action.targetOwnerId !== null && action.targetOwnerId === user.id) return true;
   return action.assignee !== null && action.assignee.id === user.id && !action.needsReassignment;
 }
+
+/** Shown on a paused action (#589), and on a closed System's refusal; the refusal itself is the System's (`closedRefusalText`). */
+export const CORRECTIVE_ACTION_PAUSED_LABEL = "Paused: the System is closed";
 
 /**
  * Whether `user` may be the assignee, apart from what only the database knows (access to the target): an

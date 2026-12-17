@@ -146,7 +146,8 @@ export function classifyLane(row: { kind: string; status: string }): HomeLane {
     case "Corrective Action":
       // The fixer's open action is theirs but not urgent until it is overdue; their submitted revision is waiting on the audit team;
       // the audit team's flagged ones, what awaits their verification and a returned action are their move.
-      if (row.status === "Awaiting verification") return "waiting";
+      // A target owner's read-only "Following" row (#589) is always waiting on others, whatever state the action is in.
+      if (row.status === "Awaiting verification" || row.status === "Following") return "waiting";
       return row.status === "Open" ? "soon" : "you";
     case "Audit":
       if (row.status === "Waiting on owners") return "waiting";

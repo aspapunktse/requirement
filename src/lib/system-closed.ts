@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -20,4 +21,16 @@ export function closedRefusalText(status: string): string {
 export async function refuseIfSystemClosed(systemId: string): Promise<NextResponse | null> {
   const system = await prisma.system.findUnique({ where: { id: systemId }, select: { evaluationClosedAt: true, status: true } });
   return system?.evaluationClosedAt ? NextResponse.json({ error: closedRefusalText(system.status) }, { status: 409 }) : null;
+}
+
+/**
+ * The closed refusal text of System `systemId` if it is closed right now (`evaluationClosedAt` set: Rejected, or Not selected), else
+ * null. For a row that belongs to a System but is written in a library function under its own lock, like a Corrective Action (#589),
+ * which pauses while the System is closed and resumes when it is reopened: derived on every read, never stored. Reads on `db`
+ * (the caller's transaction client inside a transaction).
+ */
+export async function closedSystemRefusalIn(db: Pick<Prisma.TransactionClient, "system">, systemId: string | null): Promise<string | null> {
+  if (systemId === null) return null;
+  const system = await db.system.findUnique({ where: { id: systemId }, select: { evaluationClosedAt: true, status: true } });
+  return system?.evaluationClosedAt ? closedRefusalText(system.status) : null;
 }

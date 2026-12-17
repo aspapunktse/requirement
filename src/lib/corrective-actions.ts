@@ -6,9 +6,11 @@ import { logChangeEvent } from "@/lib/change-events";
 import { checkUpRecipientId } from "@/lib/check-up-response-rules";
 import { CheckUpResponseError, lockCheckUp } from "@/lib/check-up-responses";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
+import { closedRefusalText, closedSystemRefusalIn } from "@/lib/system-closed";
 import {
   canAssignCorrectiveActions,
   canCreateCorrectiveActions,
+  canReadCorrectiveActionAs,
   correctiveActionCreationRefusal,
   correctiveActionDueDateRefusal,
   correctiveActionIsFinal,
@@ -136,6 +138,46 @@ export async function lockCorrectiveAction(tx: Tx, id: string): Promise<boolean>
   return locked.length > 0;
 }
 
+/** What `canReadActionIn` and the pause check need of an action: select it with the action. */
+export const ACTION_ACCESS_SELECT = {
+  status: true,
+  assigneeId: true,
+  checkUp: { select: { systemId: true, system: { select: { ownerId: true } }, control: { select: { ownerId: true } } } },
+} as const;
+
+type ActionAccessRow = {
+  assigneeId: string | null;
+  checkUp: { systemId: string | null; system: { ownerId: string } | null; control: { ownerId: string | null } };
+};
+
+/** The action's current target owner: the Check-up recipient (the System's owner, or the Control's current Control Owner), never stored. */
+export function targetOwnerIdOf(action: { checkUp: { system: { ownerId: string } | null; control: { ownerId: string | null } } }): string | null {
+  return checkUpRecipientId({ system: action.checkUp.system, control: action.checkUp.control });
+}
+
+/**
+ * The same rule as `canReadCorrectiveActionAs`, for a write path that has the action's row (`ACTION_ACCESS_SELECT`) and no detail:
+ * an Internal Auditor, the current assignee while still eligible, or the current target owner. Reads on `db`.
+ */
+export async function canReadActionIn(db: Tx, user: { id: string; role: UserRole }, action: ActionAccessRow): Promise<boolean> {
+  const assigneeEligible = action.assigneeId === user.id && (await isEligibleAssignee(db, user.id, action.checkUp.systemId));
+  return canReadCorrectiveActionAs(user, {
+    assignee: action.assigneeId === null ? null : { id: action.assigneeId },
+    needsReassignment: action.assigneeId === user.id ? !assigneeEligible : false,
+    targetOwnerId: targetOwnerIdOf(action),
+  });
+}
+
+/**
+ * Throws the 409 of a write on an action whose System is closed (#589): the action is paused, read-only, and the refusal is the
+ * System's own closed wording. Not for a Verified action, which is final and not shown as paused; the callers refuse that first.
+ * Organization actions never pause. Call it under the action's row lock, before writing anything.
+ */
+export async function refuseIfActionPaused(db: Tx, action: { checkUp: { systemId: string | null } }): Promise<void> {
+  const refusal = await closedSystemRefusalIn(db, action.checkUp.systemId);
+  if (refusal) throw new CheckUpResponseError(409, refusal);
+}
+
 /** What a Change Event about the action names: its Control, target and Internal Audit. Reads on `tx`. */
 export async function correctiveActionEventSubject(tx: Tx, id: string): Promise<{ controlCode: string; systemName: string | null; auditTitle: string }> {
   const { checkUp } = await tx.correctiveAction.findUniqueOrThrow({
@@ -160,7 +202,8 @@ export type CorrectiveActionChange = {
  * one after the other. A Verified action is final (#588): 409, nothing changed. A change writes the action row and one
  * CORRECTIVE_ACTION_CHANGED Change Event in the same transaction, and nothing else: not the Check-up, the audit or the Risk; a write
  * that changes nothing writes no event. A change of System owner or Control Owner never reaches this: the assignee stays until an
- * Internal Auditor changes it. Reassigning while a revision awaits verification leaves that revision in the queue.
+ * Internal Auditor changes it. Reassigning while a revision awaits verification leaves that revision in the queue. While the target
+ * System is closed the action is paused (#589): 409 with the System's closed wording, nothing changed.
  */
 export async function updateCorrectiveAction(
   id: string,
@@ -174,6 +217,7 @@ export async function updateCorrectiveAction(
     const action = await tx.correctiveAction.findUnique({ where: { id }, select: { status: true, assigneeId: true, dueDate: true, checkUp: { select: { systemId: true } } } });
     if (!action) throw new CheckUpResponseError(404, "Corrective Action not found");
     if (correctiveActionIsFinal(action.status)) throw new CheckUpResponseError(409, "This Corrective Action is verified; its assignee and due date can't change");
+    await refuseIfActionPaused(tx, action);
 
     const data: Prisma.CorrectiveActionUncheckedUpdateInput = {};
     const what: string[] = [];
@@ -211,6 +255,13 @@ export type CorrectiveActionDetail = {
   assignee: { id: string; name: string } | null;
   /** The assignee is set but not eligible now (deactivated, lost access to the target, or an Internal Auditor): the audit team reassigns it (#587). */
   needsReassignment: boolean;
+  /** The current target owner (the Check-up recipient: the System's owner, or the Control's Control Owner), who follows the action read-only (#589). */
+  targetOwnerId: string | null;
+  /**
+   * Why the action is paused (#589), in the System's closed wording, or null: its System is closed (Rejected, or Not selected) and
+   * it isn't Verified. Derived on every read, so reopening the System resumes it with nothing written; an Organization action never pauses.
+   */
+  pausedReason: string | null;
   /** The remediation due date, `YYYY-MM-DD`, or null until it is set. */
   dueDate: string | null;
   createdBy: { id: string; name: string } | null;
@@ -241,7 +292,7 @@ export type CorrectiveActionRevisionDetail = {
   decisionReason: string | null;
 };
 
-/** One Corrective Action, or null if there is none. Authorisation is the caller's (`canReadCorrectiveAction`). */
+/** One Corrective Action, or null if there is none. Authorisation is the caller's (`canReadCorrectiveActionAs`). */
 export async function getCorrectiveActionDetail(id: string): Promise<CorrectiveActionDetail | null> {
   // One snapshot: the action and the Check-up, Control, audit, evaluation and Risk it reads can't disagree under a concurrent delete.
   return prisma.$transaction(async (tx) => {
@@ -257,8 +308,8 @@ export async function getCorrectiveActionDetail(id: string): Promise<CorrectiveA
         checkUp: {
           select: {
             id: true,
-            control: { select: { code: true, title: true } },
-            system: { select: { id: true, name: true } },
+            control: { select: { code: true, title: true, ownerId: true } },
+            system: { select: { id: true, name: true, ownerId: true, evaluationClosedAt: true, status: true } },
             internalAudit: { select: { id: true, title: true } },
             evaluation: { select: { comment: true } },
             risk: { select: { id: true, title: true, systemId: true } },
@@ -288,12 +339,14 @@ export async function getCorrectiveActionDetail(id: string): Promise<CorrectiveA
       status: action.status,
       assignee: action.assignee && { id: action.assignee.id, name: action.assignee.name },
       needsReassignment: ineligible.has(action.id),
+      targetOwnerId: checkUpRecipientId({ system: action.checkUp.system, control: action.checkUp.control }),
+      pausedReason: action.status !== "VERIFIED" && action.checkUp.system?.evaluationClosedAt ? closedRefusalText(action.checkUp.system.status) : null,
       dueDate: action.dueDate ? formatCalendarDate(action.dueDate) : null,
       createdBy: action.createdBy,
       createdAt: action.createdAt.toISOString(),
       checkUp: {
         id: action.checkUp.id,
-        control: action.checkUp.control,
+        control: { code: action.checkUp.control.code, title: action.checkUp.control.title },
         target: action.checkUp.system ? { kind: "system", id: action.checkUp.system.id, name: action.checkUp.system.name } : { kind: "organization" },
         audit: action.checkUp.internalAudit,
         evaluationComment: action.checkUp.evaluation?.comment ?? null,
