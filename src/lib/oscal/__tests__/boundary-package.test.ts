@@ -26,12 +26,14 @@ const release = (systemId: string, name: string, number: number, withProvider: b
 
 describe("buildBoundaryPackage", () => {
   const now = new Date("2026-11-28T12:00:00Z");
+  // Built once: a zip carries the time it was made (2-second resolution), so zipping the same files again can hash differently.
+  const systems = [release("sys-1", "Payroll", 2, true), release("sys-2", "Payroll", 5, false)];
   const build = () =>
     buildBoundaryPackage({
       boundaryName: "ISMS scope",
       number: 4,
       now,
-      systems: [release("sys-1", "Payroll", 2, true), release("sys-2", "Payroll", 5, false)],
+      systems,
       statementCsv: "csv",
       statementHtml: "<html></html>",
     });
@@ -55,7 +57,7 @@ describe("buildBoundaryPackage", () => {
     expect(names.some((n) => n.startsWith("systems/") && n.includes("component-definition"))).toBe(false);
     for (const file of manifest.files) expect(sha256Hex(unzipped[file.name])).toBe(file.sha256);
     expect(manifest.files.map((f) => f.name)).not.toContain("manifest.json");
-    expect(manifest.systems.map((s) => [s.release, s.releaseSha256])).toEqual([[2, release("sys-1", "Payroll", 2, true).sha256], [5, release("sys-2", "Payroll", 5, false).sha256]]);
+    expect(manifest.systems.map((s) => [s.release, s.releaseSha256])).toEqual([[2, systems[0].sha256], [5, systems[1].sha256]]);
   });
 
   it("refuses a package with no System", () => {
