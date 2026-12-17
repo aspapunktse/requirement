@@ -20,6 +20,7 @@ import { EVIDENCE_INCLUDE } from "@/lib/evidence-data";
 import { editReopensSteps, lockSystem, reopenStepsForEdit } from "@/lib/review-steps";
 import {
   APPLICABLE_APPLICABILITIES,
+  APPLICABILITY_SCOPING,
   controlAppliesToSystem,
   meetsAllImpactThresholds,
   type SystemClassification,
@@ -157,34 +158,6 @@ export function checkWaiveGate(
   }
   return { ok: true };
 }
-
-/**
- * The DB-side applicability conditions for `classification`, ANDed together:
- * - Framework gate (ADR 0007): the Control is mapped, at any Coverage, to a
- *   Requirement of a PUBLISHED Framework that's either the base Framework
- *   (always in scope, stored scope row or not) or one of the System's declared
- *   Framework Scope rows. A declared row pointing at a Draft Framework matches
- *   nothing, so it's inert until that Framework is published.
- * - Deployment Facet scoping: unscoped, or scoped to include at least one of
- *   the System's declared facets.
- * Impact Level thresholds are applied in application code afterwards.
- */
-export const APPLICABILITY_SCOPING = (classification: Pick<SystemClassification, "deploymentFacets" | "frameworkScopes">) => {
-  const facetIds = classification.deploymentFacets.map((f) => f.id);
-  const scopedFrameworkIds = classification.frameworkScopes.map((f) => f.id);
-  return [
-    {
-      mappings: {
-        some: {
-          requirement: {
-            framework: { status: "PUBLISHED" as const, OR: [{ isBase: true }, { id: { in: scopedFrameworkIds } }] },
-          },
-        },
-      },
-    },
-    { OR: [{ deploymentFacets: { none: {} } }, { deploymentFacets: { some: { id: { in: facetIds } } } }] },
-  ];
-};
 
 /**
  * Controls that apply to a System with the given classification: scoped

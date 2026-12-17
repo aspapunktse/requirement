@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
-import { APPLICABILITY_SCOPING } from "@/lib/control-assessments";
 import {
   APPLICABLE_APPLICABILITIES,
+  APPLICABILITY_SCOPING,
   controlAppliesToSystem,
   meetsAllImpactThresholds,
   type SystemClassification,
