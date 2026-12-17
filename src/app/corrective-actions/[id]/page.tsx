@@ -1,0 +1,65 @@
+import Link from "next/link";
+import { getActingUser } from "@/lib/acting-user";
+import { canReadCorrectiveAction, CORRECTIVE_ACTION_STATUS_LABEL } from "@/lib/corrective-action-rules";
+import { getCorrectiveActionDetail } from "@/lib/corrective-actions";
+import { StatusChip } from "@/components/ui/StatusChip";
+
+/**
+ * One Corrective Action (#586, slice 1 of #547), read-only, for Internal Auditors: its status, assignee and due
+ * date, and links to the Check-up, the audit and the Risk it belongs to. Anyone else sees nothing, and not
+ * whether the action exists. Assigning, submitting and verifying come in the next slices; the full design
+ * follows the proposal the product owner picks.
+ */
+export default async function CorrectiveActionPage({ params }: PageProps<"/corrective-actions/[id]">) {
+  const { id } = await params;
+  const user = await getActingUser();
+  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+
+  const action = canReadCorrectiveAction(user) ? await getCorrectiveActionDetail(id) : null;
+  if (!action) return <p className="p-6 text-rg-muted">This Corrective Action is not available to you.</p>;
+
+  const { checkUp, risk } = action;
+  const target = checkUp.target.kind === "system" ? checkUp.target.name : "Organization";
+  return (
+    <div className="mx-auto max-w-4xl p-6">
+      <p className="mb-2 flex gap-4 text-sm">
+        <Link className="underline" href={`/check-ups/${checkUp.id}`}>
+          Check-up
+        </Link>
+        <Link className="underline" href={`/internal-audits/${checkUp.audit.id}`}>
+          {checkUp.audit.title}
+        </Link>
+      </p>
+      <h1 className="mb-2 text-2xl">
+        Corrective Action: {checkUp.control.code} {checkUp.control.title}
+      </h1>
+      <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-rg-muted">
+        <StatusChip tone="accent">{CORRECTIVE_ACTION_STATUS_LABEL[action.status]}</StatusChip>
+        <span>Target: {target}</span>
+        <span>Assignee: {action.assignee ? action.assignee.name : "Unassigned"}</span>
+        <span>Due: {action.dueDate ?? "No due date"}</span>
+        <span>
+          Created {action.createdAt.slice(0, 10)}
+          {action.createdBy ? ` by ${action.createdBy.name}` : ""}
+        </span>
+      </div>
+      {checkUp.evaluationComment && (
+        <section aria-label="Finding" className="mb-6">
+          <h2 className="mb-1 text-lg">Finding</h2>
+          <p className="whitespace-pre-wrap text-sm">{checkUp.evaluationComment}</p>
+        </section>
+      )}
+      {risk && (
+        <section aria-label="Risk" className="mb-6">
+          <h2 className="mb-1 text-lg">Risk</h2>
+          <p className="text-sm">
+            {risk.title}{" "}
+            <Link className="underline" href={risk.systemId ? `/systems/${risk.systemId}` : "/risks/organization"}>
+              Open the Risk
+            </Link>
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -135,6 +135,7 @@ export function SystemRisks({
   canManageStatus,
   canAssignOwner = canManageStatus,
   canOpenCheckUp,
+  canOpenCorrectiveAction,
   owners,
   riskAnalyses,
 }: {
@@ -144,6 +145,7 @@ export function SystemRisks({
   /** Whether the opened Risk and the log form get an owner control (#360): an Admin, a Risk Owner or a Risk Facilitator. */
   canAssignOwner?: boolean;
   canOpenCheckUp: boolean;
+  canOpenCorrectiveAction?: boolean;
   /** Every User, for assigning a Risk's owner (any role) and picking Risk Analysis participants; passed only to those who may do either. */
   owners?: { id: string; name: string }[];
   /**
@@ -265,7 +267,7 @@ export function SystemRisks({
                           onToggle={() => setOpenId(expanded ? null : risk.id)}
                           patchUrl={`/api/systems/${systemId}/risks/${risk.id}`}
                           canManageStatus={canManageStatus}
-                          canOpenCheckUp={canOpenCheckUp}
+                          canOpenCheckUp={canOpenCheckUp} canOpenCorrectiveAction={canOpenCorrectiveAction}
                           owners={canAssignOwner ? owners : undefined}
                           onUpdated={(updated) => {
                             setRisks((previous) => (previous ?? []).map((candidate) => (candidate.id === updated.id ? updated : candidate)));
@@ -304,6 +306,7 @@ function RiskTableRow({
   patchUrl,
   canManageStatus,
   canOpenCheckUp,
+  canOpenCorrectiveAction,
   owners,
   onUpdated,
 }: {
@@ -313,6 +316,7 @@ function RiskTableRow({
   patchUrl: string;
   canManageStatus: boolean;
   canOpenCheckUp: boolean;
+  canOpenCorrectiveAction?: boolean;
   owners?: { id: string; name: string }[];
   onUpdated: (risk: Risk) => void;
 }) {
@@ -358,7 +362,7 @@ function RiskTableRow({
         <tr className="sc-risk-detail">
           <td colSpan={6} id={detailId}>
             <ul className="sc-risk-list">
-              <RiskRow risk={risk} patchUrl={patchUrl} canManageStatus={canManageStatus} canOpenCheckUp={canOpenCheckUp} owners={owners} onUpdated={onUpdated} />
+              <RiskRow risk={risk} patchUrl={patchUrl} canManageStatus={canManageStatus} canOpenCheckUp={canOpenCheckUp} canOpenCorrectiveAction={canOpenCorrectiveAction} owners={owners} onUpdated={onUpdated} />
             </ul>
           </td>
         </tr>

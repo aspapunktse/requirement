@@ -218,6 +218,20 @@ describe("a Risk's row", () => {
     expect(screen.queryByRole("link", { name: "see the finding" })).not.toBeInTheDocument();
   });
 
+  it("links the Corrective Action only to those who can read it (Internal Auditors), not to other readers of the Risk", async () => {
+    const user = userEvent.setup();
+    risks = [risk({ id: "r3", title: "From a finding", checkUp: { id: "cu1", correctiveAction: { id: "ca1" } }, source: "AUDIT_FINDING" })];
+    const { unmount } = renderRisks({ canOpenCorrectiveAction: true });
+    await user.click(await screen.findByRole("button", { name: /From a finding/ }));
+    expect(screen.getByRole("link", { name: "Corrective Action" })).toHaveAttribute("href", "/corrective-actions/ca1");
+    unmount();
+
+    renderRisks({ canOpenCheckUp: true });
+    await user.click(await screen.findByRole("button", { name: /From a finding/ }));
+    expect(screen.getByRole("link", { name: "see the finding" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Corrective Action" })).not.toBeInTheDocument();
+  });
+
   it("changes a Risk's status through the same PATCH and shows the new status in the table", async () => {
     const user = userEvent.setup();
     renderRisks();

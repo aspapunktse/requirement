@@ -1,3 +1,4 @@
+import { canReadCorrectiveAction } from "@/lib/corrective-action-rules";
 import { ACTIVE_USER } from "@/lib/active-user";
 import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
@@ -121,6 +122,7 @@ export default async function SystemDetailPage({ params }: PageProps<"/systems/[
         canManageStatus={canManageRisks}
         canAssignOwner={canAssignOwner}
         canOpenCheckUp={canReadInternalAudits(user)}
+        canOpenCorrectiveAction={canReadCorrectiveAction(user)}
         owners={riskOwners}
         riskAnalyses={{ canRecord: canRecordAnalysis }}
       />

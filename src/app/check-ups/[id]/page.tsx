@@ -10,6 +10,8 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { CheckUpResponseForm } from "@/components/CheckUpResponseForm";
 import { CheckUpEvaluationForm } from "@/components/CheckUpEvaluationForm";
 import { WithdrawCheckUpControl } from "@/components/WithdrawCheckUpControl";
+import { CreateCorrectiveActionControl } from "@/components/CreateCorrectiveActionControl";
+import { canCreateCorrectiveActions, canReadCorrectiveAction } from "@/lib/corrective-action-rules";
 
 /**
  * One Check-up (PRD 0001 F-IA.4, F-IA.5, #155): the Control, the target, the audit's title and due
@@ -222,6 +224,22 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
             )}
           </p>
           <p className="whitespace-pre-wrap text-sm text-rg-muted">{checkUp.risk.description}</p>
+        </section>
+      )}
+
+      {checkUp.evaluation?.outcome === "NONCONFORMITY" && (canReadCorrectiveAction(user) || canCreateCorrectiveActions(user)) && (
+        <section aria-label="Corrective Action" className="mt-6">
+          <h2 className="mb-1 text-lg">Corrective Action</h2>
+          {checkUp.correctiveActionId ? (
+            <Link className="text-sm underline" href={`/corrective-actions/${checkUp.correctiveActionId}`}>
+              Open the Corrective Action
+            </Link>
+          ) : (
+            <>
+              <p className="mb-2 text-sm text-rg-muted">This Nonconformity has no Corrective Action yet. Creating one changes nothing about the evaluation or the audit.</p>
+              {canCreateCorrectiveActions(user) && <CreateCorrectiveActionControl checkUpId={checkUp.id} />}
+            </>
+          )}
         </section>
       )}
     </div>

@@ -12,6 +12,7 @@ import {
 } from "@/lib/check-up-evaluation-rules";
 import { CheckUpResponseError, lockCheckUp } from "@/lib/check-up-responses";
 import { applyNonconformity } from "@/lib/check-up-nonconformity";
+import { createCorrectiveActionIn } from "@/lib/corrective-actions";
 import { ORGANIZATION_TRANSACTION_TIMEOUT_MS } from "@/lib/organization-inheritance";
 
 /**
@@ -20,9 +21,9 @@ import { ORGANIZATION_TRANSACTION_TIMEOUT_MS } from "@/lib/organization-inherita
  * One transaction writes the evaluation and exactly one System-less CHECK_UP_EVALUATED Change
  * Event, actor the auditor. It takes the Check-up's row lock first (`lockCheckUp`) and checks every
  * precondition after it, so it can't interleave with the recipient changing the response or with a
- * second evaluation; every read uses the transaction client. A Nonconformity opens a Risk and sets
- * a Fulfilled target back (`applyNonconformity`, #157) at `onEvaluated` below, in the same
- * transaction: if a side effect fails the evaluation, its Change Event and the Risk all roll back.
+ * second evaluation; every read uses the transaction client. A Nonconformity opens a Risk, sets
+ * a Fulfilled target back (`applyNonconformity`, #157) and creates its Corrective Action (#586) at `onEvaluated` below, in the same
+ * transaction: if a side effect fails the evaluation, its Change Event, the Risk and the action all roll back.
  * The transaction has the generous timeout of an Organization implementation change, since an
  * Organization-level set-back can write an event for every inheriting System.
  */
@@ -42,8 +43,8 @@ export type EvaluatedCheckUp = {
 };
 
 /**
- * What an outcome triggers (#157): a Nonconformity opens a Risk linked to the Check-up and sets a
- * Fulfilled target back to In Progress; Conforming and Observation do nothing. It runs inside
+ * What an outcome triggers (#157): a Nonconformity opens a Risk linked to the Check-up, sets a
+ * Fulfilled target back to In Progress and creates the Corrective Action (#586); Conforming and Observation do nothing. It runs inside
  * the evaluation's transaction, after the evaluation and its Change Event are written, with the
  * transaction client: whatever it writes commits or rolls back with the evaluation.
  * Exported as the seam tests use to make a side effect fail (`vi.spyOn`).
@@ -52,6 +53,8 @@ export const sideEffects = {
   async onEvaluated(evaluated: EvaluatedCheckUp): Promise<void> {
     if (evaluated.outcome === "NONCONFORMITY") {
       await applyNonconformity({ tx: evaluated.tx, checkUpId: evaluated.checkUpId, comment: evaluated.comment, actorId: evaluated.actorId });
+      // The Corrective Action (#586): exactly one, with the Risk, in this transaction (the Check-up's lock is held and its evaluation is unique).
+      await createCorrectiveActionIn(evaluated.tx, { checkUpId: evaluated.checkUpId, createdById: evaluated.actorId });
     }
   },
 };

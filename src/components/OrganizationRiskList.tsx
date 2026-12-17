@@ -13,11 +13,13 @@ export function OrganizationRiskList({
   initialRisks,
   canManage,
   canOpenCheckUp,
+  canOpenCorrectiveAction,
   owners,
 }: {
   initialRisks: Risk[];
   canManage: boolean;
   canOpenCheckUp: boolean;
+  canOpenCorrectiveAction?: boolean;
   owners: { id: string; name: string }[];
 }) {
   const [risks, setRisks] = useState<Risk[]>(initialRisks);
@@ -35,6 +37,7 @@ export function OrganizationRiskList({
           patchUrl={`/api/risks/${risk.id}`}
           canManageStatus={canManage}
           canOpenCheckUp={canOpenCheckUp}
+          canOpenCorrectiveAction={canOpenCorrectiveAction}
           owners={canManage ? owners : undefined}
           onUpdated={(updated) => setRisks((previous) => previous.map((r) => (r.id === updated.id ? updated : r)))}
         />

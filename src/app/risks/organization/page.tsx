@@ -1,3 +1,4 @@
+import { canReadCorrectiveAction } from "@/lib/corrective-action-rules";
 import { ACTIVE_USER } from "@/lib/active-user";
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
@@ -54,7 +55,7 @@ export default async function OrganizationRisksPage() {
         and it links to that finding.
         {canManage ? "" : " You can read them; a Risk Owner or an Admin manages them."}
       </p>
-      <OrganizationRiskList initialRisks={risks} canManage={canManage} canOpenCheckUp={canReadInternalAudits(user)} owners={owners} />
+      <OrganizationRiskList initialRisks={risks} canManage={canManage} canOpenCheckUp={canReadInternalAudits(user)} canOpenCorrectiveAction={canReadCorrectiveAction(user)} owners={owners} />
     </div>
   );
 }
