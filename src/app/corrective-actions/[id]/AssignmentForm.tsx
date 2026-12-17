@@ -32,13 +32,21 @@ export function AssignmentForm({
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
+    // Send only what changed: resending the current assignee would have the server re-check an assignee who is no longer eligible.
+    const body: { assigneeId?: string | null; dueDate?: string | null } = {};
+    if (assigneeId !== (current?.id ?? "")) body.assigneeId = assigneeId === "" ? null : assigneeId;
+    if (due !== (dueDate ?? "")) body.dueDate = due === "" ? null : due;
+    if (Object.keys(body).length === 0) {
+      setError("Nothing to save");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const response = await fetch(`/api/corrective-actions/${actionId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assigneeId: assigneeId === "" ? null : assigneeId, dueDate: due === "" ? null : due }),
+        body: JSON.stringify(body),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));

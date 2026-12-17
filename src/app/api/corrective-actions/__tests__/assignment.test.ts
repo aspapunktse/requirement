@@ -117,6 +117,17 @@ describe("Corrective Action assignment (#587)", () => {
     });
   });
 
+  it("leaves a stale assignee alone: a due-date-only change and a resend of the same assignee both succeed", async () => {
+    const id = await freshAction("organization", { assigneeId: deactivated });
+    expect((await patch(id, { dueDate: day(8) })).status).toBe(200);
+    expect((await patch(id, { assigneeId: deactivated, dueDate: day(9) })).status).toBe(200);
+    expect(await read(id)).toMatchObject({ assigneeId: deactivated });
+    expect((await read(id)).dueDate?.toISOString().slice(0, 10)).toBe(day(9));
+    expect((await getCorrectiveActionDetail(id))!.needsReassignment).toBe(true);
+    // Changing to a different ineligible assignee is still refused.
+    expect((await patch(id, { assigneeId: s.secondAuditor })).status).toBe(400);
+  });
+
   describe("refused writes change nothing", () => {
     it("refuses every role but the Internal Auditor with 403, and a request with no acting user with 401", async () => {
       const id = await freshAction("system", { assigneeId: bso, dueDate: day(5) });

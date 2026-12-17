@@ -158,10 +158,13 @@ export async function updateCorrectiveAction(
 
     const data: Prisma.CorrectiveActionUncheckedUpdateInput = {};
     if (change.assigneeId !== undefined) {
-      if (change.assigneeId !== null && !(await isEligibleAssignee(tx, change.assigneeId, action.checkUp.systemId))) {
-        throw new CheckUpResponseError(400, "The assignee must be an active User who can access the target and is not an Internal Auditor");
+      // Only a changed, non-null assignee is checked: resending the current one (even a stale one) writes nothing for it.
+      if (change.assigneeId !== action.assigneeId) {
+        if (change.assigneeId !== null && !(await isEligibleAssignee(tx, change.assigneeId, action.checkUp.systemId))) {
+          throw new CheckUpResponseError(400, "The assignee must be an active User who can access the target and is not an Internal Auditor");
+        }
+        data.assigneeId = change.assigneeId;
       }
-      if (change.assigneeId !== action.assigneeId) data.assigneeId = change.assigneeId;
     }
     if (change.dueDate !== undefined) {
       const unchanged = change.dueDate?.getTime() === action.dueDate?.getTime();
