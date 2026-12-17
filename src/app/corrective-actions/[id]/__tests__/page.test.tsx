@@ -51,7 +51,7 @@ describe("Corrective Action page (#588)", () => {
     expect(html).toContain("No revision has been submitted yet");
     expect(await page(s.roleUser.INTERNAL_AUDITOR, id)).not.toContain('aria-label="Submit a revision"');
 
-    await submitRevision(id, { id: assignee }, GOOD);
+    await submitRevision(id, { id: assignee, role: "VIEWER" }, GOOD);
     html = await page(assignee, id);
     expect(html).toContain("With the audit team");
     expect(html).not.toContain('aria-label="Submit a revision"');
@@ -72,7 +72,7 @@ describe("Corrective Action page (#588)", () => {
   it("shows the reason of a return to the assignee, who can resubmit, and keeps the history", async () => {
     const id = await action(1);
     const assignee = s.roleUser.VIEWER;
-    await submitRevision(id, { id: assignee }, GOOD);
+    await submitRevision(id, { id: assignee, role: "VIEWER" }, GOOD);
     const [revision] = await prisma.correctiveActionRevision.findMany({ where: { correctiveActionId: id } });
     await decideRevision(id, revision.id, auditor(), "RETURNED", "The proof link is private");
     const html = await page(assignee, id);
@@ -87,7 +87,7 @@ describe("Corrective Action page (#588)", () => {
   it("marks a revision the viewer submitted themselves, without a decision form for them", async () => {
     const id = await action(2);
     const assignee = s.roleUser.VIEWER;
-    await submitRevision(id, { id: assignee }, GOOD);
+    await submitRevision(id, { id: assignee, role: "VIEWER" }, GOOD);
     await prisma.user.update({ where: { id: assignee }, data: { role: "INTERNAL_AUDITOR" } });
     try {
       const html = await page(assignee, id);
@@ -102,7 +102,7 @@ describe("Corrective Action page (#588)", () => {
   it("shows a Verified action as final: no forms for anyone, the history kept", async () => {
     const id = await action(3);
     const assignee = s.roleUser.VIEWER;
-    await submitRevision(id, { id: assignee }, GOOD);
+    await submitRevision(id, { id: assignee, role: "VIEWER" }, GOOD);
     const [revision] = await prisma.correctiveActionRevision.findMany({ where: { correctiveActionId: id } });
     await decideRevision(id, revision.id, auditor(), "VERIFIED", "");
     for (const userId of [assignee, s.roleUser.INTERNAL_AUDITOR, s.secondAuditor]) {

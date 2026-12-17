@@ -23,13 +23,13 @@ import { correctiveActionEventSubject, isEligibleAssignee, lockCorrectiveAction 
 /**
  * The current, eligible assignee submits a revision: a description and at least one evidence reference. Allowed while the action is
  * Open or Returned (a resubmission is a new revision, numbered after the last). Throws `CheckUpResponseError`: 404 if there is no
- * such action, 403 for anyone but the current assignee while still eligible (active, can access the target, not an Internal
+ * such action, 403 for an Internal Auditor, 404 for anyone else but the current assignee while still eligible (active, can access the target, not an Internal
  * Auditor: `isEligibleAssignee`), 409 if a revision already awaits a decision or the action is Verified, 400 for an invalid
  * description or reference. A refusal changes nothing.
  */
 export async function submitRevision(
   actionId: string,
-  user: { id: string },
+  user: { id: string; role: UserRole },
   input: { description: string; references: { url: string; note?: string | null }[] },
 ): Promise<{ id: string; number: number; status: CorrectiveActionStatus }> {
   return prisma.$transaction(async (tx) => {
@@ -37,6 +37,8 @@ export async function submitRevision(
     const action = await tx.correctiveAction.findUnique({ where: { id: actionId }, select: { status: true, assigneeId: true, checkUp: { select: { systemId: true } } } });
     if (!action) throw new CheckUpResponseError(404, "Corrective Action not found");
     const assigneeEligible = action.assigneeId === user.id && (await isEligibleAssignee(tx, user.id, action.checkUp.systemId));
+    // Not an Internal Auditor and not the current eligible assignee: can't read the action, so it doesn't exist as far as they know.
+    if (user.role !== "INTERNAL_AUDITOR" && !assigneeEligible) throw new CheckUpResponseError(404, "Corrective Action not found");
     const refusal = revisionSubmissionRefusal(user, { status: action.status, assigneeId: action.assigneeId, assigneeEligible });
     if (refusal) throw new CheckUpResponseError(refusal.status, refusal.message);
     const valid = validateRevisionInput(input);
@@ -62,8 +64,8 @@ export async function submitRevision(
 
 /**
  * An Internal Auditor decides a submitted revision: Verified, or Returned with a required reason. The first valid decision wins.
- * Throws `CheckUpResponseError`: 403 unless `user` is an Internal Auditor (checked before anything is read) or if they submitted
- * the revision themselves (self-verification), 404 if the action or the revision isn't there, 409 if the revision was already
+ * Throws `CheckUpResponseError`: 404 if the action or the revision isn't there or `user` can't read the action, 403 unless `user` is an Internal Auditor
+ * or if they submitted the revision themselves (self-verification), 409 if the revision was already
  * decided or the action isn't awaiting verification, 400 for a Return without a reason. A refusal changes nothing. Verified is
  * final. The decider need not be the original evaluator, and a submitter who has since lost eligibility doesn't matter.
  */
@@ -75,9 +77,14 @@ export async function decideRevision(
   reason: string,
   now = new Date(),
 ): Promise<{ id: string; status: CorrectiveActionStatus; decision: CorrectiveActionDecision }> {
-  if (!canDecideCorrectiveActionRevisions(user)) throw new CheckUpResponseError(403, "Only an Internal Auditor can decide a revision");
   return prisma.$transaction(async (tx) => {
     if (!(await lockCorrectiveAction(tx, actionId))) throw new CheckUpResponseError(404, "Corrective Action not found");
+    const action = await tx.correctiveAction.findUnique({ where: { id: actionId }, select: { assigneeId: true, checkUp: { select: { systemId: true } } } });
+    if (!action) throw new CheckUpResponseError(404, "Corrective Action not found");
+    // Someone who can't read the action (not an Internal Auditor, not its current eligible assignee) learns nothing about it: 404.
+    const canRead = canDecideCorrectiveActionRevisions(user) || (action.assigneeId === user.id && (await isEligibleAssignee(tx, user.id, action.checkUp.systemId)));
+    if (!canRead) throw new CheckUpResponseError(404, "Corrective Action not found");
+    if (!canDecideCorrectiveActionRevisions(user)) throw new CheckUpResponseError(403, "Only an Internal Auditor can decide a revision");
     const revision = await tx.correctiveActionRevision.findUnique({
       where: { id: revisionId },
       select: { correctiveActionId: true, number: true, decision: true, submittedById: true, correctiveAction: { select: { status: true } } },

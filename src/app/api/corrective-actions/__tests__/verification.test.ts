@@ -135,7 +135,8 @@ describe("Corrective Action submission and verification (#588)", () => {
     it("refuses everyone but the current assignee, with nothing changed", async () => {
       const id = await freshAction("system");
       const before = await snapshot(id);
-      for (const role of ALL_ROLES) expect((await submit(id, s.roleUser[role])).status, role).toBe(403);
+      // An Internal Auditor can read the action, so is refused (403); anyone else can't, and gets the 404 of a missing id.
+      for (const role of ALL_ROLES) expect((await submit(id, s.roleUser[role])).status, role).toBe(role === "INTERNAL_AUDITOR" ? 403 : 404);
       expect((await submit(id, s.secondAuditor)).status).toBe(403);
       expect((await submit(id, null)).status).toBe(401);
       expect((await submit("no-such-action", bso)).status).toBe(404);
@@ -149,19 +150,20 @@ describe("Corrective Action submission and verification (#588)", () => {
       try {
         // A deactivated User has no session at all (401); the function itself refuses them too (403).
         expect((await submit(id, bso)).status).toBe(401);
-        await expect(submitRevision(id, { id: bso }, GOOD)).rejects.toMatchObject({ status: 403 });
+        await expect(submitRevision(id, { id: bso, role: "VIEWER" }, GOOD)).rejects.toMatchObject({ status: 404 });
       } finally {
         await prisma.user.update({ where: { id: bso }, data: { deactivatedAt: null } });
       }
       await prisma.user.update({ where: { id: bso }, data: { role: "INTERNAL_AUDITOR" } });
       try {
+        // An Internal Auditor can read every action, so this is a refusal, not a missing action.
         expect((await submit(id, bso)).status).toBe(403);
       } finally {
         await prisma.user.update({ where: { id: bso }, data: { role: "VIEWER" } });
       }
       await prisma.system.update({ where: { id: s.systemId }, data: { businessSystemOwnerId: null } });
       try {
-        expect((await submit(id, bso)).status).toBe(403);
+        expect((await submit(id, bso)).status).toBe(404);
       } finally {
         await prisma.system.update({ where: { id: s.systemId }, data: { businessSystemOwnerId: bso } });
       }
@@ -175,7 +177,7 @@ describe("Corrective Action submission and verification (#588)", () => {
       expect(await snapshot(id)).toEqual(before);
 
       const unassigned = await freshAction("system", null);
-      expect((await submit(unassigned, bso)).status).toBe(403);
+      expect((await submit(unassigned, bso)).status).toBe(404);
       expect(await revisions(unassigned)).toHaveLength(0);
     });
   });
@@ -226,8 +228,10 @@ describe("Corrective Action submission and verification (#588)", () => {
     it("refuses every role but the Internal Auditor and a request with no acting user, with nothing changed", async () => {
       const { id, revisionId } = await submitted();
       const before = await snapshot(id);
-      for (const role of ALL_ROLES.filter((r) => r !== "INTERNAL_AUDITOR")) expect((await decide(id, revisionId, s.roleUser[role], { decision: "VERIFIED" })).status, role).toBe(403);
+      // Non-readers get the 404 of a missing id; the eligible assignee can read the action, so is refused (403).
+      for (const role of ALL_ROLES.filter((r) => r !== "INTERNAL_AUDITOR")) expect((await decide(id, revisionId, s.roleUser[role], { decision: "VERIFIED" })).status, role).toBe(404);
       expect((await decide(id, revisionId, bso, { decision: "VERIFIED" })).status).toBe(403);
+      expect((await decide(id, "no-such-revision", s.roleUser.ADMIN, { decision: "VERIFIED" })).status).toBe(404);
       expect((await decide(id, revisionId, null, { decision: "VERIFIED" })).status).toBe(401);
       expect(await snapshot(id)).toEqual(before);
     });
