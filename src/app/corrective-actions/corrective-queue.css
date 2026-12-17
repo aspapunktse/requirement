@@ -1,0 +1,22 @@
+/* The Corrective Action queue (design proposal A "Audit team's queue", issue #595). It builds on the Home look
+   (`src/app/home/home.css`: hero, ring, stat cards, lane headers, buttons, empty state) and adds the two columns and the rows.
+   Register tokens (--rg-*) only. The root carries `hc cq`. */
+
+.cq-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 960px) { .cq-main { grid-template-columns: 1fr; } }
+.cq-detail { position: sticky; top: 76px; }
+@media (max-width: 960px) { .cq-detail { position: static; } }
+.cq-detail .hc-card-b { font-size: 0.88rem; }
+.cq-lanes { margin-top: 12px; }
+.cq-none { color: var(--rg-muted); font-size: 0.82rem; padding: 12px 18px; border-top: 1px solid var(--hc-line-soft); }
+.cq-rows { list-style: none; margin: 0; padding: 0; }
+.cq-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--hc-line-soft); color: inherit; text-decoration: none; }
+.cq-row:hover { background: var(--hc-raised); }
+.cq-row:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: -2px; }
+.cq-row[aria-current="true"] { background: var(--rg-accent-soft); box-shadow: inset 3px 0 0 var(--rg-accent); }
+.cq-scope { display: block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rg-accent); }
+.cq-scope.org { color: var(--rg-gold-ink); }
+.cq-row b { display: block; font-weight: 650; overflow-wrap: anywhere; }
+.cq-row small { display: block; color: var(--rg-muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.cq-side { display: grid; gap: 3px; justify-items: end; }
+.cq-legend { font-size: 0.82rem; }

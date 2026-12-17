@@ -1,6 +1,7 @@
 import type { UserRole } from "@prisma/client";
 import type { HomeIconKey } from "@/app/home/home-types";
 import { canReadInternalAudits } from "@/lib/internal-audit-rules";
+import { canReadCorrectiveAction } from "@/lib/corrective-action-rules";
 
 /**
  * The app header's main navigation (#256): which items there are, which of them a role may open, which one a
@@ -17,6 +18,7 @@ export type NavKey =
   | "risks"
   | "check-ups"
   | "internal-audits"
+  | "corrective-actions"
   | "soa"
   | "boundaries"
   | "frameworks"
@@ -54,6 +56,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "risks", label: "Risks", icon: "risk", href: "/risks", prefixes: ["/risks"], allows: everyone },
   { key: "check-ups", label: "Check-ups", icon: "checkup", href: "/check-ups", prefixes: ["/check-ups"], allows: everyone },
   { key: "internal-audits", label: "Internal Audits", icon: "audit", href: "/internal-audits", prefixes: ["/internal-audits"], allows: (role) => canReadInternalAudits({ role }) },
+  // The Corrective Action queue (#595): the audit team's work, so only the Internal Auditor's header has it. Anyone else who can read an action reaches the page from My tasks or the action page.
+  { key: "corrective-actions", label: "Corrective actions", icon: "audit", href: "/corrective-actions", prefixes: ["/corrective-actions"], allows: (role) => canReadCorrectiveAction({ role }) },
   { key: "soa", label: "SoA", title: "Statement of Applicability", icon: "doc", href: "/statement-of-applicability", prefixes: ["/statement-of-applicability"], allows: everyone },
   // Compliance Boundaries (#418): every signed-in role reads them, so the item sits beside SoA for everyone.
   { key: "boundaries", label: "Boundaries", title: "Compliance Boundaries", icon: "layers", href: "/compliance-boundaries", prefixes: ["/compliance-boundaries"], allows: everyone },

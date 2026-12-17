@@ -198,7 +198,7 @@ describe("Corrective Action assignment (#587)", () => {
       const id = await freshAction("system", { assigneeId: bso, dueDate: day(10) });
       const { own, team, detail } = await state(id, { id: bso, role: "VIEWER" });
       expect(own).toHaveLength(1);
-      expect(own[0]).toMatchObject({ kind: "Corrective Action", status: "Open", tone: "accent", href: `/corrective-actions/${id}` });
+      expect(own[0]).toMatchObject({ kind: "Corrective Action", status: "Open", tone: "accent", href: `/corrective-actions?action=${id}` });
       expect(team).toHaveLength(0);
       expect(detail.needsReassignment).toBe(false);
     });

@@ -107,7 +107,7 @@ describe("AppHeader: main navigation", () => {
     BUSINESS_RISK_OWNER: [...SHARED, "My Business Risks"],
     VIEWER: SHARED,
     RISK_FACILITATOR: SHARED,
-    INTERNAL_AUDITOR: ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Internal Audits", "SoA", "Boundaries", "Frameworks", "Help"],
+    INTERNAL_AUDITOR: ["Home", "Systems", "Information Types", "Document Requirements", "Controls", "Risks", "Check-ups", "Internal Audits", "Corrective actions", "SoA", "Boundaries", "Frameworks", "Help"],
   };
 
   it.each(Object.entries(ITEMS_BY_ROLE))("lists the pages %s may open, in order, and no others", (role, expected) => {
@@ -135,6 +135,17 @@ describe("AppHeader: main navigation", () => {
     render(<AppHeader devStub={false} user={asRole("RISK_OWNER")} />);
     expect(within(mainNav()).getByRole("link", { name: "Risks" })).toHaveAttribute("href", "/risks");
     expect(within(mainNav()).getByRole("link", { name: "Internal Audits" })).toHaveAttribute("href", "/internal-audits");
+  });
+
+  it("links Corrective actions to the queue, for an Internal Auditor only, and marks it for the queue and an action page (#595)", () => {
+    pathname = "/corrective-actions";
+    const { unmount } = render(<AppHeader devStub={false} user={asRole("INTERNAL_AUDITOR")} />);
+    expect(within(mainNav()).getByRole("link", { name: "Corrective actions" })).toHaveAttribute("href", "/corrective-actions");
+    expect([...mainNav().querySelectorAll("[aria-current]")].map((el) => el.textContent)).toEqual(["Corrective actions"]);
+    unmount();
+    pathname = "/corrective-actions/ca1";
+    render(<AppHeader devStub={false} user={asRole("INTERNAL_AUDITOR")} />);
+    expect([...mainNav().querySelectorAll("[aria-current]")].map((el) => el.textContent)).toEqual(["Corrective actions"]);
   });
 
   it("follows the acting user when the role changes", () => {

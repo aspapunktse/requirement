@@ -54,6 +54,46 @@ export function canReadCorrectiveActionAs(
   return action.assignee !== null && action.assignee.id === user.id && !action.needsReassignment;
 }
 
+/**
+ * Why an action that isn't Verified is the audit team's to act on rather than the assignee's (#587, #595), in order of precedence:
+ * the assignee can no longer take it, it has no assignee, or it has no due date. Null for an assigned, eligible, dated action. The
+ * one derivation behind the My tasks rows of an Internal Auditor and the queue page's "Needs the audit team" lane, so they agree.
+ */
+export type AuditTeamReason = "NEEDS_REASSIGNMENT" | "UNASSIGNED" | "NO_DUE_DATE";
+
+export function auditTeamReason(action: { hasAssignee: boolean; needsReassignment: boolean; hasDueDate: boolean }): AuditTeamReason | null {
+  if (action.needsReassignment) return "NEEDS_REASSIGNMENT";
+  if (!action.hasAssignee) return "UNASSIGNED";
+  if (!action.hasDueDate) return "NO_DUE_DATE";
+  return null;
+}
+
+/** An action is paused (#589) while its System is closed, unless it is Verified, which is final and never shown as paused. Organization actions never pause. */
+export function correctiveActionIsPaused(action: { status: CorrectiveActionStatus; systemClosed: boolean }): boolean {
+  return action.status !== "VERIFIED" && action.systemClosed;
+}
+
+/** The queue page's lanes (#595), in display order. Each action is in exactly one. */
+export type CorrectiveActionLane = "TO_VERIFY" | "NEEDS_TEAM" | "WITH_ASSIGNEE" | "PAUSED" | "VERIFIED";
+
+/**
+ * The lane of an action, derived from stored status, `needsReassignment` and the System's closure (never stored): Verified; else
+ * Paused while the System is closed; else To verify when Submitted; else Needs the audit team for an unassigned, undated or
+ * needs-reassignment action (`auditTeamReason`); else With the assignee (Open or Returned, assigned, dated, eligible).
+ */
+export function correctiveActionLane(action: {
+  status: CorrectiveActionStatus;
+  systemClosed: boolean;
+  hasAssignee: boolean;
+  needsReassignment: boolean;
+  hasDueDate: boolean;
+}): CorrectiveActionLane {
+  if (action.status === "VERIFIED") return "VERIFIED";
+  if (correctiveActionIsPaused(action)) return "PAUSED";
+  if (action.status === "SUBMITTED") return "TO_VERIFY";
+  return auditTeamReason(action) !== null ? "NEEDS_TEAM" : "WITH_ASSIGNEE";
+}
+
 /** Shown on a paused action (#589), and on a closed System's refusal; the refusal itself is the System's (`closedRefusalText`). */
 export const CORRECTIVE_ACTION_PAUSED_LABEL = "Paused: the System is closed";
 
