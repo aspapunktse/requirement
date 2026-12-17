@@ -358,7 +358,7 @@ describe("Corrective Action submission and verification (#588)", () => {
       expect(await tasksFor(auditor(), "INTERNAL_AUDITOR", id)).toHaveLength(0);
 
       await submit(id, bso);
-      expect(await tasksFor(bso, "VIEWER", id)).toMatchObject([{ status: "Awaiting verification", href: `/corrective-actions/${id}` }]);
+      expect(await tasksFor(bso, "VIEWER", id)).toMatchObject([{ status: "Awaiting verification", href: `/corrective-actions?action=${id}` }]);
       const queue = await tasksFor(auditor(), "INTERNAL_AUDITOR", id);
       expect(queue).toMatchObject([{ status: "To verify", tone: "accent" }]);
       expect((await tasksFor(s.secondAuditor, "INTERNAL_AUDITOR", id)).map((row) => row.status)).toEqual(["To verify"]);

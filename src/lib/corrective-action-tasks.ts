@@ -4,7 +4,7 @@ import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import type { TaskRow } from "@/components/ui/TaskTable";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { utcToday } from "@/lib/vendor-review-rules";
-import { canAssignCorrectiveActions, CORRECTIVE_ACTION_STATUS_LABEL, correctiveActionIsOverdue, roleAndStateEligible } from "@/lib/corrective-action-rules";
+import { auditTeamReason, canAssignCorrectiveActions, CORRECTIVE_ACTION_STATUS_LABEL, correctiveActionIsOverdue, roleAndStateEligible } from "@/lib/corrective-action-rules";
 import { ineligibleAssignedActionIds, targetOwnerIdOf } from "@/lib/corrective-actions";
 
 /**
@@ -67,7 +67,7 @@ function row(action: OpenAction, status: string, tone: TaskRow["tone"], note: st
     tone,
     status,
     updatedAt: action.createdAt,
-    href: `/corrective-actions/${action.id}`,
+    href: `/corrective-actions?action=${action.id}`,
   };
 }
 
@@ -102,9 +102,11 @@ export async function getCorrectiveActionTasks(user: { id: string; role: UserRol
           const own = latest.submittedById === user.id;
           rows.push(row(action, "To verify", "accent", `revision ${latest.number} submitted ${formatDay(latest.submittedAt.toISOString())}${own ? " · your own revision, another Internal Auditor decides it" : ""}`, ":verify"));
         }
-        if (ineligible.has(action.id)) rows.push(row(action, "Needs reassignment", "danger", `the assignee can no longer take it · ${dueNote(action, today)}`));
-        else if (action.assignee === null) rows.push(row(action, "Unassigned", "warn", dueNote(action, today)));
-        else if (action.dueDate === null) rows.push(row(action, "No due date", "warn", "assigned, no due date"));
+        // The queue page's "Needs the audit team" lane (#595) is the same derivation.
+        const reason = auditTeamReason({ hasAssignee: action.assignee !== null, needsReassignment: ineligible.has(action.id), hasDueDate: action.dueDate !== null });
+        if (reason === "NEEDS_REASSIGNMENT") rows.push(row(action, "Needs reassignment", "danger", `the assignee can no longer take it · ${dueNote(action, today)}`));
+        else if (reason === "UNASSIGNED") rows.push(row(action, "Unassigned", "warn", dueNote(action, today)));
+        else if (reason === "NO_DUE_DATE") rows.push(row(action, "No due date", "warn", "assigned, no due date"));
       } else if (action.assignee?.id === user.id && roleAndStateEligible(action.assignee) && !ineligible.has(action.id)) {
         if (action.status === "SUBMITTED") {
           rows.push(row(action, "Awaiting verification", "accent", `revision ${latest?.number ?? 1} waits for an Internal Auditor · ${dueNote(action, today)}`));

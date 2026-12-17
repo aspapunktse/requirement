@@ -355,7 +355,7 @@ describe("Corrective Action: audit close, System pause and resume, visibility (#
           const rows = await tasksFor(userId, role, id);
           expect(rows.map((r) => r.status), `${role}`).toEqual(row ? [row] : []);
           expect(canReadCorrectiveActionAs({ id: userId, role }, detail), `${role}`).toBe(row !== null);
-          for (const r of rows) expect(r.href).toBe(`/corrective-actions/${id}`);
+          for (const r of rows) expect(r.href).toBe(`/corrective-actions?action=${id}`);
         }
         // An assigned, dated, eligible action has no row for the audit team, which still reads it.
         expect(await tasksFor(auditor(), "INTERNAL_AUDITOR", id)).toHaveLength(0);
