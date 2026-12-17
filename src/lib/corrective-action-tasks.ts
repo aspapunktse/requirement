@@ -1,11 +1,11 @@
-import type { CorrectiveActionStatus, UserRole } from "@prisma/client";
+import type { CorrectiveActionStatus, Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import type { TaskRow } from "@/components/ui/TaskTable";
 import { formatDay } from "@/app/systems/[id]/system-page-logic";
 import { utcToday } from "@/lib/vendor-review-rules";
-import { canAssignCorrectiveActions, correctiveActionIsOverdue, roleAndStateEligible } from "@/lib/corrective-action-rules";
-import { ineligibleAssignedActionIds } from "@/lib/corrective-actions";
+import { canAssignCorrectiveActions, CORRECTIVE_ACTION_STATUS_LABEL, correctiveActionIsOverdue, roleAndStateEligible } from "@/lib/corrective-action-rules";
+import { ineligibleAssignedActionIds, targetOwnerIdOf } from "@/lib/corrective-actions";
 
 /**
  * The "My tasks" rows of Corrective Actions (#587, #588, slices 2 and 3 of #547), derived on every read from the actions that aren't
@@ -23,6 +23,12 @@ import { ineligibleAssignedActionIds } from "@/lib/corrective-actions";
  *   An action both awaiting verification and needing the audit team has both rows. An Internal Auditor is never an eligible
  *   assignee, so the two audiences never overlap.
  *
+ * - The current target owner (the System's owner, or the Control's Control Owner) who isn't the eligible assignee: a read-only "Following"
+ *   row with the action's state, so they can follow it (#589). The same rule as the page and the routes (`canReadCorrectiveActionAs`).
+ *
+ * An action whose System is closed (Rejected, or Not selected) is paused (#589) and has no row for anyone; reopening the System
+ * brings it back with its existing due date (overdue is computed from it), nothing having been written. Organization actions never pause.
+ *
  * Set-based: one read of the actions in one snapshot, and the eligibility check is batched
  * (`ineligibleAssignedActionIds`: one visibility read per distinct assignee who needs one, not per action).
  */
@@ -32,10 +38,10 @@ type OpenAction = {
   dueDate: Date | null;
   createdAt: Date;
   status: CorrectiveActionStatus;
-  assignee: { id: string; role: UserRole; deactivatedAt: Date | null } | null;
+  assignee: { id: string; name: string; role: UserRole; deactivatedAt: Date | null } | null;
   /** The newest revision, if any: what the verification queue and a returned action show. */
   revisions: { number: number; submittedById: string | null; submittedAt: Date; decisionReason: string | null }[];
-  checkUp: { control: { code: string; title: string }; system: { id: string; name: string } | null; internalAudit: { title: string } };
+  checkUp: { control: { code: string; title: string; ownerId: string | null }; system: { id: string; name: string; ownerId: string } | null; internalAudit: { title: string } };
 };
 
 const ACTION_SELECT = {
@@ -43,10 +49,13 @@ const ACTION_SELECT = {
   dueDate: true,
   createdAt: true,
   status: true,
-  assignee: { select: { id: true, role: true, deactivatedAt: true } },
+  assignee: { select: { id: true, name: true, role: true, deactivatedAt: true } },
   revisions: { orderBy: { number: "desc" }, take: 1, select: { number: true, submittedById: true, submittedAt: true, decisionReason: true } },
-  checkUp: { select: { control: { select: { code: true, title: true } }, system: { select: { id: true, name: true } }, internalAudit: { select: { title: true } } } },
+  checkUp: { select: { control: { select: { code: true, title: true, ownerId: true } }, system: { select: { id: true, name: true, ownerId: true } }, internalAudit: { select: { title: true } } } },
 } as const;
+
+/** Not paused: an Organization action, or one whose System is open. A closed System (`evaluationClosedAt`) pauses its actions (#589). */
+const NOT_PAUSED: Prisma.CorrectiveActionWhereInput = { OR: [{ checkUp: { systemId: null } }, { checkUp: { system: { evaluationClosedAt: null } } }] };
 
 function row(action: OpenAction, status: string, tone: TaskRow["tone"], note: string, idSuffix = ""): TaskRow {
   const target = action.checkUp.system?.name ?? "Organization";
@@ -71,7 +80,15 @@ export async function getCorrectiveActionTasks(user: { id: string; role: UserRol
   const isAuditor = canAssignCorrectiveActions(user);
   return prisma.$transaction(async (tx) => {
     const actions: OpenAction[] = await tx.correctiveAction.findMany({
-      where: { status: { not: "VERIFIED" }, ...(isAuditor ? {} : { assigneeId: user.id }) },
+      where: {
+        status: { not: "VERIFIED" },
+        AND: [
+          NOT_PAUSED,
+          ...(isAuditor
+            ? []
+            : [{ OR: [{ assigneeId: user.id }, { checkUp: { system: { ownerId: user.id } } }, { checkUp: { systemId: null, control: { ownerId: user.id } } }] }]),
+        ],
+      },
       select: ACTION_SELECT,
       orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }, { id: "asc" }],
     });
@@ -88,7 +105,7 @@ export async function getCorrectiveActionTasks(user: { id: string; role: UserRol
         if (ineligible.has(action.id)) rows.push(row(action, "Needs reassignment", "danger", `the assignee can no longer take it · ${dueNote(action, today)}`));
         else if (action.assignee === null) rows.push(row(action, "Unassigned", "warn", dueNote(action, today)));
         else if (action.dueDate === null) rows.push(row(action, "No due date", "warn", "assigned, no due date"));
-      } else if (action.assignee && roleAndStateEligible(action.assignee) && !ineligible.has(action.id)) {
+      } else if (action.assignee?.id === user.id && roleAndStateEligible(action.assignee) && !ineligible.has(action.id)) {
         if (action.status === "SUBMITTED") {
           rows.push(row(action, "Awaiting verification", "accent", `revision ${latest?.number ?? 1} waits for an Internal Auditor · ${dueNote(action, today)}`));
         } else if (action.status === "RETURNED") {
@@ -97,6 +114,9 @@ export async function getCorrectiveActionTasks(user: { id: string; role: UserRol
           const overdue = correctiveActionIsOverdue(action.dueDate, today);
           rows.push(row(action, overdue ? "Overdue" : "Open", overdue ? "danger" : "accent", `You are the assignee · ${dueNote(action, today)}`));
         }
+      } else if (targetOwnerIdOf(action) === user.id) {
+        const who = action.assignee ? (ineligible.has(action.id) ? `${action.assignee.name}, who can no longer take it` : action.assignee.name) : "unassigned";
+        rows.push(row(action, "Following", "neutral", `${CORRECTIVE_ACTION_STATUS_LABEL[action.status]} · assignee ${who} · ${dueNote(action, today)}`, ":follow"));
       }
     }
     return rows;

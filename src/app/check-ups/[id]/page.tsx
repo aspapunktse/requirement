@@ -227,7 +227,7 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
         </section>
       )}
 
-      {checkUp.evaluation?.outcome === "NONCONFORMITY" && (canReadCorrectiveAction(user) || canCreateCorrectiveActions(user)) && (
+      {checkUp.evaluation?.outcome === "NONCONFORMITY" && (canReadCorrectiveAction(user) || canCreateCorrectiveActions(user) || (isRecipient && checkUp.correctiveActionId !== null)) && (
         <section aria-label="Corrective Action" className="mt-6">
           <h2 className="mb-1 text-lg">Corrective Action</h2>
           {checkUp.correctiveActionId ? (
