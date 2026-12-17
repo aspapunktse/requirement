@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import {
   DOCUMENTATION_STAGES,
   STAGE_LABEL,

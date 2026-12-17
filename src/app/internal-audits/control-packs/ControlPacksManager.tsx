@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import type { ControlPackRow } from "@/lib/control-pack";
 import { MAX_CONTROL_PACK_NAME_LENGTH, MAX_CONTROL_PACK_NOTE_LENGTH } from "@/lib/control-pack";
 import "@/app/home/home.css";

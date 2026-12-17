@@ -222,7 +222,7 @@ So a time series is: **SSP v1 → AP → AR (result 1) → POA&M v1 → SSP v2 �
 
 **Repository**
 - [`oscal-compliance-as-code.md`](oscal-compliance-as-code.md), [ADR 0017](../adr/0017-oscal-identifiers-derive-from-record-ids.md), [ADR 0008](../adr/0008-providers-are-systems.md), [ADR 0016](../adr/0016-compliance-boundaries-bring-frameworks-into-scope.md), [CONTEXT.md](../../CONTEXT.md)
-- [`package-builder.ts`](../../src/lib/oscal/package-builder.ts), [`ids.ts`](../../src/lib/oscal/ids.ts), [`validate.ts`](../../src/lib/oscal/validate.ts), [download route](../../src/app/api/systems/[id]/oscal-package/route.ts), [`stat-snapshots.ts`](../../src/lib/stat-snapshots.ts), [`prisma/schema.prisma`](../../prisma/schema.prisma)
+- [`package-builder.ts`](../../src/lib/oscal/package-builder.ts), [`ids.ts`](../../src/lib/oscal/ids.ts), [`validate.ts`](../../src/lib/oscal/validate.ts), [download route](../../src/app/api/systems/[id]/oscal-package/route.ts), [`stat-snapshots.ts`](../../src/app/api/cron/stat-snapshots/stat-snapshots.ts), [`prisma/schema.prisma`](../../prisma/schema.prisma)
 - Issues #440–#445, PRs #446–#450
 
 **Could not verify**

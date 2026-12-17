@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 // database and write snapshots for other files' fixtures, so the job is replaced by a spy: a refused request
 // never reaching it is what "writes nothing" means.
 const record = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/stat-snapshots", () => ({ recordStatSnapshots: record }));
+vi.mock("../stat-snapshots", () => ({ recordStatSnapshots: record }));
 const recordCompliance = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/compliance-snapshots", () => ({ recordComplianceSnapshots: recordCompliance }));
 // Likewise the Recurring Internal Audit runs (#475), which `src/app/api/recurring-internal-audits/__tests__` drives against the database.

@@ -1,6 +1,6 @@
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import { OPEN_RISK_STATUS } from "@/lib/risk-analysis";
 import { systemRiskHref } from "@/lib/risk-roles";
 import { riskSeverityTone } from "@/lib/status-tones";

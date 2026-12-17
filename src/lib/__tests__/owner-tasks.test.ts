@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import { addQueryMessage, raiseQuery, resolveQuery, NAMED } from "../assessment-queries";
 import { getOwnerTasks, mergeTaskRows } from "../owner-tasks";
 

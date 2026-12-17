@@ -7,7 +7,7 @@ import { createInternalAudit } from "@/lib/internal-audits";
 import { frameworkLabel } from "@/lib/framework-label";
 import { roleView } from "../role-view";
 import { loadFrameworkRingsPicture } from "../home-pictures";
-import type { HomePicture } from "../home-types";
+import type { HomePicture } from "@/components/home-types";
 
 type Pic<T extends HomePicture["type"]> = Extract<HomePicture, { type: T }>;
 function expectType<T extends HomePicture["type"]>(picture: HomePicture, type: T): Pic<T> {

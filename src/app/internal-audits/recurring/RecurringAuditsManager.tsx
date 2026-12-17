@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { frameworkLabel } from "@/lib/framework-label";
 import { INTERNAL_AUDIT_STATUS_LABEL } from "@/lib/internal-audit-rules";

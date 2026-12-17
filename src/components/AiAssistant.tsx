@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import type { AiMessage } from "@/lib/ai";
 import { boundedHistory, MAX_MESSAGE_CHARS } from "@/lib/ai-history";
 

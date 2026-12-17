@@ -1,6 +1,6 @@
 import type { CheckUpOutcome, InternalAuditStatus, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import { formatCalendarDate } from "@/lib/internal-audit-rules";
 import { isCheckUpOpen, isCheckUpOverdue, ROLES_NEVER_ANSWERING_CHECK_UPS } from "@/lib/check-up-response-rules";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";

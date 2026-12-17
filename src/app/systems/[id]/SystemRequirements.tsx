@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Ring } from "@/app/home/HomeGraphics";
+import { Ring } from "@/components/HomeGraphics";
 import { compliancePercentage, formatCompliancePercentage } from "@/lib/requirement-status-rules";
 import { FrameworkRequirementsDetail, type SystemFrameworkRequirements } from "./FrameworkRequirementsDetail";
 import { ComplianceTrend } from "@/components/ComplianceTrend";

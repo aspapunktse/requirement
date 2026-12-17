@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { TaskTable, type TaskRow } from "../TaskTable";
+import { TaskTable } from "../TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 
 const row: TaskRow = {
   id: "r1",

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import "@/app/home/home.css";
 import "./planner.css";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import type { PlannerControl, PlannerData, PlannerInitial } from "@/lib/audit-planner";
 import { dueDateRefusal, isDueForAudit, validateInternalAudit } from "@/lib/internal-audit-rules";
 import type { SystemFilterMatch, SystemFilterOptions } from "@/lib/internal-audits";

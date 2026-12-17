@@ -6,8 +6,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type C
 import { StatusChip } from "@/components/ui/StatusChip";
 import { onboardingStatusTone } from "@/lib/status-tones";
 import { ago, initialsOf } from "@/app/home/home-format";
-import { Icon, Ring, Spark } from "@/app/home/HomeGraphics";
-import { useSearchHotkey, type PaletteItem } from "@/app/home/JumpPalette";
+import { Icon, Ring, Spark } from "@/components/HomeGraphics";
+import { useSearchHotkey, type PaletteItem } from "@/components/JumpPalette";
 import { usePagePalette } from "@/components/PaletteProvider";
 import "@/app/home/home.css";
 import "./systems.css";

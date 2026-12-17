@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withHeader } from "@/components/__tests__/with-header";
 import { ago, HomeCommandCenter, visibleTasks } from "../HomeCommandCenter";
-import { paletteItems } from "../JumpPalette";
-import type { HomeTask, HomeView } from "../home-types";
+import { paletteItems } from "@/components/JumpPalette";
+import type { HomeTask, HomeView } from "@/components/home-types";
 
 const push = vi.fn();
 const USER = { id: "u1", name: "Ada", email: "ada@example.com", role: "SYSTEM_OWNER" as const };

@@ -1,6 +1,6 @@
 import { CHECK_UP_OUTCOME_LABEL } from "@/lib/check-up-evaluation-rules";
 import { CHECK_UP_STATE_LABEL, type CheckUpStateKey } from "@/lib/check-up-states";
-import type { ChipTone } from "@/components/ui/StatusChip";
+import type { ChipTone } from "@/lib/status-tones";
 import type { CheckUpOutcome } from "@prisma/client";
 import { checkUpOutcomeTone } from "@/lib/status-tones";
 

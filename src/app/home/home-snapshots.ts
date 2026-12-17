@@ -1,6 +1,7 @@
 import type { Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { HomeStat } from "./home-types";
+import { utcDay } from "@/lib/utc-day";
+import type { HomeStat } from "@/components/home-types";
 import { TREND_POINTS, weekEnds } from "./home-trends";
 
 /**
@@ -8,11 +9,6 @@ import { TREND_POINTS, weekEnds } from "./home-trends";
  * snapshot of that User and stat on exactly that UTC day when one was recorded, and otherwise keeps the
  * value `computeTrends` derived from timestamps. The last point is always the live value.
  */
-
-/** The UTC calendar day of an instant, as the midnight-UTC Date stored in `StatSnapshot.day`. */
-export function utcDay(at: Date): Date {
-  return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
-}
 
 /** The number a stat card's snapshot stores: its value, or for "Oldest waiting" its days ("none" is 0). */
 export function statNumber(stat: Pick<HomeStat, "value">): number {

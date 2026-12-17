@@ -1,5 +1,5 @@
 import { getActingUser } from "@/lib/acting-user";
-import { OnboardingInterview } from "@/components/OnboardingInterview";
+import { OnboardingInterview } from "./OnboardingInterview";
 import { canCreateSystem } from "@/lib/system-permissions";
 import { readInterviewContext } from "@/lib/comparison";
 import "@/app/home/home.css";

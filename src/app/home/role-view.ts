@@ -1,7 +1,7 @@
 import type { UserRole } from "@prisma/client";
 import { systemsWithFrameworkInScope } from "@/lib/effective-framework-scope";
 import { prisma } from "@/lib/prisma";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import type { NavTile } from "@/components/ui/TileNav";
 import { getAllOpenRisks } from "@/lib/dashboard";
 import { getOpenStepsForUser } from "@/lib/review-steps";
@@ -54,7 +54,7 @@ import {
   reviewWaitPicture,
   riskHeatPicture,
 } from "./home-pictures";
-import type { HomeActivity, HomeLane, HomePicture, HomeStat, HomeTask } from "./home-types";
+import type { HomeActivity, HomeLane, HomePicture, HomeStat, HomeTask } from "@/components/home-types";
 
 /** Compliance Manager, Admin and Internal Auditor shortcut to the Organization's Control implementations (#120, #147). */
 const ORGANIZATION_CONTROLS_TILE: NavTile = {

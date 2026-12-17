@@ -1,5 +1,5 @@
 import { homeTiles } from "../home-view";
-import { paletteItems } from "../JumpPalette";
+import { paletteItems } from "@/components/JumpPalette";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";

@@ -1,6 +1,6 @@
 import { Prisma, type UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import { DEACTIVATED_MARK } from "@/lib/active-user";
 import { describeHeld } from "@/lib/user-admin-shared";
 import { loadUserHeld, RISK_ON_OPEN_SYSTEM_OR_ORGANIZATION } from "@/lib/user-deactivation";

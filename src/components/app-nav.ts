@@ -1,5 +1,5 @@
 import type { UserRole } from "@prisma/client";
-import type { HomeIconKey } from "@/app/home/home-types";
+import type { HomeIconKey } from "@/components/home-types";
 import { canReadInternalAudits } from "@/lib/internal-audit-rules";
 import { canReadCorrectiveAction } from "@/lib/corrective-action-rules";
 

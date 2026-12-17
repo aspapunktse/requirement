@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { Ring } from "@/app/home/HomeGraphics";
+import { Ring } from "@/components/HomeGraphics";
 import { evaluationSteps, EVALUATION_STAGE_LABEL, STEP_INFO, TRACK_LABEL, type Step, type StepKey } from "@/lib/evaluation-stages";
 import type { EvaluationOagParticipantView, EvaluationParticipantView, EvaluationView, GateView } from "@/lib/evaluation";
 import { formatDay } from "./system-page-logic";

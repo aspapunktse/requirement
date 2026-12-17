@@ -1,5 +1,5 @@
 import type { UserRole } from "@prisma/client";
-import type { ChipTone } from "@/components/ui/StatusChip";
+import type { ChipTone } from "@/lib/status-tones";
 
 /**
  * The serialisable shapes the Home page passes from the server (`role-view.ts`, `home-view.ts`) to its

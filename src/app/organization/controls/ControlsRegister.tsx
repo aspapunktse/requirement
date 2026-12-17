@@ -3,8 +3,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import Link from "next/link";
 import type { ControlAssessmentStatus } from "@prisma/client";
-import { Icon, Ring } from "@/app/home/HomeGraphics";
-import { useSearchHotkey, type PaletteItem } from "@/app/home/JumpPalette";
+import { Icon, Ring } from "@/components/HomeGraphics";
+import { useSearchHotkey, type PaletteItem } from "@/components/JumpPalette";
 import { usePagePalette } from "@/components/PaletteProvider";
 import { ORGANIZATION_BULK_MAX_CONTROLS, bulkLimitMessage } from "@/lib/organization-implementation-rules";
 import { downloadCsv } from "@/lib/download-csv";

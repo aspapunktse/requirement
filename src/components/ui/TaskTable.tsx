@@ -1,17 +1,7 @@
 import Link from "next/link";
-import { StatusChip, type ChipTone } from "@/components/ui/StatusChip";
+import { StatusChip } from "@/components/ui/StatusChip";
 import { relativeTime } from "@/lib/format";
-
-export type TaskRow = {
-  id: string;
-  kind: string;
-  title: string;
-  subtitle?: string;
-  tone: ChipTone;
-  status: string;
-  updatedAt?: Date;
-  href: string;
-};
+import type { TaskRow } from "@/lib/task-row";
 
 const TH =
   "whitespace-nowrap border-b border-rg-line bg-rg-paper px-3.5 py-2.5 text-left text-xs font-bold tracking-[0.07em] text-rg-accent uppercase";

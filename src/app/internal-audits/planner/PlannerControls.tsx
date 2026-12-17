@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import type { PlannerControl } from "@/lib/audit-planner";
 import { MAX_QUESTION_LENGTH } from "@/lib/check-up-rules";
 import { isDueForAudit } from "@/lib/internal-audit-rules";

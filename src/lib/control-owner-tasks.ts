@@ -1,6 +1,6 @@
 import type { ControlAssessmentStatus, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import { CONTROL_ASSESSMENT_STATUS_LABEL } from "@/lib/requirement-status-rules";
 import { controlAssessmentStatusTone } from "@/lib/status-tones";
 import { ORGANIZATION_IMPLEMENTED_APPLICABILITIES } from "@/lib/organization-implementation-rules";
