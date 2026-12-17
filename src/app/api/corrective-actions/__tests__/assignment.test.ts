@@ -70,9 +70,10 @@ describe("Corrective Action assignment (#587)", () => {
   });
 
   describe("an Internal Auditor assigns and sets the due date", () => {
-    it("assigns, reassigns and unassigns a System finding, writing only the action", async () => {
+    it("assigns, reassigns and unassigns a System finding, writing the action and its Change Events", async () => {
       const id = await freshAction("system");
-      const before = await prisma.changeEvent.count({ where: { OR: [{ systemId: s.systemId }, { systemId: null, detail: { contains: s.suffix } }] } });
+      const events = () => prisma.changeEvent.findMany({ where: { action: "CORRECTIVE_ACTION_CHANGED", systemId: null, detail: { contains: s.suffix } }, orderBy: { createdAt: "asc" } });
+      const before = (await events()).length;
 
       let response = await patch(id, { assigneeId: bso });
       expect(response.status).toBe(200);
@@ -86,7 +87,21 @@ describe("Corrective Action assignment (#587)", () => {
       response = await patch(id, { assigneeId: null });
       expect(response.status).toBe(200);
       expect((await read(id)).assigneeId).toBeNull();
-      expect(await prisma.changeEvent.count({ where: { OR: [{ systemId: s.systemId }, { systemId: null, detail: { contains: s.suffix } }] } })).toBe(before);
+      // PO decision 1a on #587: each change writes one System-less Change Event (#588), by the Internal Auditor, in the same transaction.
+      const written = (await events()).slice(before);
+      expect(written.map((event) => event.detail.split(":")[0])).toEqual(["Corrective Action assigned", "Corrective Action reassigned", "Corrective Action unassigned"]);
+      expect(written.every((event) => event.actorId === auditor())).toBe(true);
+      // Resending what is already there writes no event; a due date change writes one.
+      expect((await patch(id, { assigneeId: null })).status).toBe(200);
+      expect((await events()).length).toBe(before + 3);
+      expect((await patch(id, { dueDate: day(12) })).status).toBe(200);
+      expect((await patch(id, { dueDate: day(13) })).status).toBe(200);
+      expect((await patch(id, { dueDate: null })).status).toBe(200);
+      expect((await events()).slice(before + 3).map((event) => event.detail.split(":")[0])).toEqual([
+        "Corrective Action due date set",
+        "Corrective Action due date changed",
+        "Corrective Action due date cleared",
+      ]);
     });
 
     it("assigns an Organization finding to any active User who is not an Internal Auditor", async () => {

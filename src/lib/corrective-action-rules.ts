@@ -1,4 +1,5 @@
-import type { CorrectiveActionStatus, CheckUpOutcome, UserRole } from "@prisma/client";
+import type { CorrectiveActionDecision, CorrectiveActionStatus, CheckUpOutcome, UserRole } from "@prisma/client";
+import { MAX_EVIDENCE_LINKS, safeHttpUrl } from "@/lib/check-up-response-rules";
 
 /**
  * Corrective Actions (#547, slice 1 = #586): the rules that need no database, so the route, the
@@ -6,7 +7,19 @@ import type { CorrectiveActionStatus, CheckUpOutcome, UserRole } from "@prisma/c
  * Nonconformity to a verified fix; this slice only records and creates it (status Open).
  */
 
-export const CORRECTIVE_ACTION_STATUS_LABEL: Record<CorrectiveActionStatus, string> = { OPEN: "Open" };
+export const CORRECTIVE_ACTION_STATUS_LABEL: Record<CorrectiveActionStatus, string> = {
+  OPEN: "Open",
+  SUBMITTED: "Awaiting verification",
+  RETURNED: "Returned",
+  VERIFIED: "Verified",
+};
+
+export const CORRECTIVE_ACTION_DECISION_LABEL: Record<CorrectiveActionDecision, string> = { VERIFIED: "Verified", RETURNED: "Returned" };
+
+/** Verified is final (#588): no reopening, no further revisions, no reassignment and no due-date change. */
+export function correctiveActionIsFinal(status: CorrectiveActionStatus): boolean {
+  return status === "VERIFIED";
+}
 
 /** Product-owner decision of 2026-12-16 on #547: an Internal Auditor never carries out a fix (independence), so is never an assignee. */
 export const ROLES_NEVER_ASSIGNED_CORRECTIVE_ACTIONS: UserRole[] = ["INTERNAL_AUDITOR"];
@@ -69,4 +82,89 @@ export function correctiveActionDueDateRefusal(dueDate: Date, today: Date): stri
 /** Overdue: the due date has passed (the day itself is not late), UTC calendar days. */
 export function correctiveActionIsOverdue(dueDate: Date | null, today: Date): boolean {
   return dueDate !== null && dueDate.getTime() < today.getTime();
+}
+
+// Submission and verification (#588, slice 3 of #547)
+
+export const MAX_REVISION_DESCRIPTION_LENGTH = 4000;
+export const MAX_REVISION_REFERENCES = MAX_EVIDENCE_LINKS;
+export const MAX_REFERENCE_NOTE_LENGTH = 500;
+export const MAX_DECISION_REASON_LENGTH = 2000;
+
+export type RevisionReferenceInput = { url: string; note: string | null };
+
+/**
+ * Validates a submission: a short fix description and at least one evidence reference (an absolute http(s) URL, with an optional
+ * version or note). Returns the trimmed values, or the first problem. Blank rows are dropped, so an empty extra row doesn't count.
+ */
+export function validateRevisionInput(input: {
+  description: string;
+  references: { url: string; note?: string | null }[];
+}): { ok: true; description: string; references: RevisionReferenceInput[] } | { ok: false; error: string } {
+  const description = input.description.trim();
+  if (description === "") return { ok: false, error: "Describe what you fixed" };
+  if (description.length > MAX_REVISION_DESCRIPTION_LENGTH) return { ok: false, error: `The description can be at most ${MAX_REVISION_DESCRIPTION_LENGTH} characters` };
+  const references: RevisionReferenceInput[] = [];
+  for (const reference of input.references) {
+    const url = reference.url.trim();
+    const note = (reference.note ?? "").trim();
+    if (url === "" && note === "") continue;
+    if (safeHttpUrl(url) === null) return { ok: false, error: `"${url.slice(0, 60)}" is not an http(s) URL` };
+    if (note.length > MAX_REFERENCE_NOTE_LENGTH) return { ok: false, error: `A version or note can be at most ${MAX_REFERENCE_NOTE_LENGTH} characters` };
+    references.push({ url, note: note === "" ? null : note });
+  }
+  if (references.length === 0) return { ok: false, error: "Add at least one evidence reference" };
+  if (references.length > MAX_REVISION_REFERENCES) return { ok: false, error: `At most ${MAX_REVISION_REFERENCES} evidence references` };
+  return { ok: true, description, references };
+}
+
+/**
+ * Why `user` can't submit a revision on an action in this state, or null if they can: only the current assignee, while still
+ * eligible (`needsReassignment` false), and only while the action is Open or Returned (not awaiting a decision, not Verified).
+ * Status is checked after the person so a stranger learns nothing about the action's state.
+ */
+export function revisionSubmissionRefusal(
+  user: { id: string },
+  action: { status: CorrectiveActionStatus; assigneeId: string | null; assigneeEligible: boolean },
+): { status: 403 | 409; message: string } | null {
+  if (action.assigneeId === null || action.assigneeId !== user.id || !action.assigneeEligible) {
+    return { status: 403, message: "Only the Corrective Action's current assignee can submit a revision" };
+  }
+  if (action.status === "SUBMITTED") return { status: 409, message: "A revision is already waiting for verification" };
+  if (correctiveActionIsFinal(action.status)) return { status: 409, message: "This Corrective Action is verified and can't take another revision" };
+  return null;
+}
+
+/** Only an Internal Auditor decides a revision. */
+export function canDecideCorrectiveActionRevisions(user: { role: UserRole }): boolean {
+  return user.role === "INTERNAL_AUDITOR";
+}
+
+/**
+ * Why `user` can't decide `revision`, or null if they can: it is already decided (the first valid decision won), or `user`
+ * submitted it (self-verification). Returning needs a reason; verifying may carry one.
+ */
+export function revisionDecisionRefusal(
+  user: { id: string },
+  revision: { decision: CorrectiveActionDecision | null; submittedById: string | null },
+  decision: CorrectiveActionDecision,
+  reason: string,
+): { status: 400 | 403 | 409; message: string } | null {
+  if (revision.decision !== null) return { status: 409, message: "This revision has already been decided" };
+  if (revision.submittedById === user.id) return { status: 403, message: "You submitted this revision, so another Internal Auditor has to decide it" };
+  if (decision === "RETURNED" && reason.trim() === "") return { status: 400, message: "A reason is required to return a revision" };
+  if (reason.length > MAX_DECISION_REASON_LENGTH) return { status: 400, message: `The reason can be at most ${MAX_DECISION_REASON_LENGTH} characters` };
+  return null;
+}
+
+const EVENT_NAME_LIMIT = 200;
+const capped = (text: string) => (text.length > EVENT_NAME_LIMIT ? `${text.slice(0, EVENT_NAME_LIMIT)}…` : text);
+
+/**
+ * The detail of a Corrective Action Change Event: what happened, then the Control, the target and the Internal Audit. Never the fix
+ * description, a reason or a reference, which are free text the Recent updates feed has no business repeating.
+ */
+export function describeCorrectiveActionEvent(what: string, subject: { controlCode: string; systemName: string | null; auditTitle: string }): string {
+  const target = subject.systemName === null ? "the Organization" : `System "${capped(subject.systemName)}"`;
+  return `Corrective Action ${what}: Control ${subject.controlCode} for ${target} (Internal Audit "${capped(subject.auditTitle)}")`;
 }

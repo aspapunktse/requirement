@@ -65,6 +65,9 @@ export const CHANGE_EVENT_ACTION_LABEL: Record<ChangeEventAction, string> = {
   REQUIREMENT_DEFINITION_CHANGED: "changed a Requirement's definition",
   VENDOR_LINK_CHANGED: "changed a System's Vendor",
   VENDOR_CHANGED: "changed a Vendor linked to a System",
+  CORRECTIVE_ACTION_SUBMITTED: "submitted a revision of a Corrective Action",
+  CORRECTIVE_ACTION_DECIDED: "decided a revision of a Corrective Action",
+  CORRECTIVE_ACTION_CHANGED: "changed a Corrective Action's assignee or due date",
 };
 
 export type ChangeEventTone = "ok" | "warn" | "danger" | "accent";
@@ -118,6 +121,9 @@ export const CHANGE_EVENT_ACTION_TONE: Record<ChangeEventAction, ChangeEventTone
   REQUIREMENT_DEFINITION_CHANGED: "warn",
   VENDOR_LINK_CHANGED: "accent",
   VENDOR_CHANGED: "accent",
+  CORRECTIVE_ACTION_SUBMITTED: "accent",
+  CORRECTIVE_ACTION_DECIDED: "accent",
+  CORRECTIVE_ACTION_CHANGED: "accent",
   EVALUATION_STAGE_CHANGED: "accent",
   TRACK_VERDICT_GIVEN: "accent",
   TRACK_VERDICT_REOPENED: "warn",

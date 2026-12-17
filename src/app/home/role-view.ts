@@ -144,7 +144,9 @@ export function classifyLane(row: { kind: string; status: string }): HomeLane {
     case "Check-up":
       return row.status === "Overdue" ? "you" : "soon";
     case "Corrective Action":
-      // The fixer's open action is theirs but not urgent until it is overdue; the audit team's flagged ones are their move.
+      // The fixer's open action is theirs but not urgent until it is overdue; their submitted revision is waiting on the audit team;
+      // the audit team's flagged ones, what awaits their verification and a returned action are their move.
+      if (row.status === "Awaiting verification") return "waiting";
       return row.status === "Open" ? "soon" : "you";
     case "Audit":
       if (row.status === "Waiting on owners") return "waiting";
@@ -174,6 +176,9 @@ export function taskAction(row: { kind: string; status: string }, role: UserRole
       return "Conduct";
     case "Corrective Action":
       if (row.status === "Unassigned" || row.status === "Needs reassignment") return "Assign";
+      if (row.status === "To verify") return "Verify";
+      if (row.status === "Returned") return "Fix and resubmit";
+      if (row.status === "Open" || row.status === "Overdue") return "Submit fix";
       return row.status === "No due date" ? "Set due date" : "Open";
     case "Control":
       return row.status === "Not started" ? "Start" : "Continue";

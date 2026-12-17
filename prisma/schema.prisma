@@ -153,6 +153,8 @@ model User {
   // Corrective Actions (#586): the ones assigned to this User, and the ones this User created. Deleting the User keeps the action.
   correctiveActionsAssigned          CorrectiveAction[]                  @relation("CorrectiveActionAssignee")
   correctiveActionsCreated           CorrectiveAction[]                  @relation("CorrectiveActionCreator")
+  correctiveActionRevisionsSubmitted CorrectiveActionRevision[]          @relation("CorrectiveActionRevisionSubmitter")
+  correctiveActionRevisionsDecided   CorrectiveActionRevision[]          @relation("CorrectiveActionRevisionDecider")
   approvals                          Approval[]
   // OG1 verdicts this User gave (#328).
   trackVerdicts                      TrackVerdict[]
@@ -1916,6 +1918,12 @@ enum ChangeEventAction {
   // A shared Vendor was edited, retired or reactivated (#561). One event on every System linked at the time, actor the person; the
   // detail names the Vendor and what changed (or the reason).
   VENDOR_CHANGED
+  // System-less, like CHECK_UP_EVALUATED (#588): a Corrective Action's lifecycle. The assignee submitted a revision, an Internal
+  // Auditor decided one (Verified or Returned, in the detail), or an Internal Auditor changed the assignee or the due date.
+  // Actor the User who did it; the detail names the Control, the target and the Internal Audit.
+  CORRECTIVE_ACTION_SUBMITTED
+  CORRECTIVE_ACTION_DECIDED
+  CORRECTIVE_ACTION_CHANGED
 }
 
 // A curated, System-lifecycle-relevant mutation record — feeds the landing
@@ -2199,10 +2207,22 @@ model CheckUp {
   @@index([systemId])
 }
 
-// Where a Corrective Action is in its life (#586). Slice 1 has only Open; later slices add the submitted, returned, verified and
-// paused states with their own migrations (an enum value can't be used in the migration that adds it).
+// Where a Corrective Action is in its life (#586, #588). The stored status is the one source of truth, changed only in the
+// transaction that writes the revision or decision behind it, under the action's row lock: OPEN (with the assignee, never
+// submitted), SUBMITTED (the latest revision awaits a decision), RETURNED (the latest revision was returned; with the assignee
+// again) and VERIFIED (final). The paused state comes with #589 and its own migration (an enum value can't be used in the
+// migration that adds it).
 enum CorrectiveActionStatus {
   OPEN
+  SUBMITTED
+  RETURNED
+  VERIFIED
+}
+
+// An Internal Auditor's decision on a submitted revision (#588): the revision is Verified, or Returned to the assignee with a reason.
+enum CorrectiveActionDecision {
+  VERIFIED
+  RETURNED
 }
 
 // The accountable path from a Nonconformity to a verified fix (#547, slice 1 = #586): one per Check-up evaluated as Nonconformity.
@@ -2224,8 +2244,50 @@ model CorrectiveAction {
   createdBy   User?                  @relation("CorrectiveActionCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime               @default(now())
   updatedAt   DateTime               @updatedAt
+  // Every revision the assignee submitted, oldest first (#588); the last one decides the status.
+  revisions   CorrectiveActionRevision[]
 
   @@index([assigneeId])
+}
+
+// One submission of a fix (#588): what the assignee says they fixed and the references that show it, then the Internal Auditor's
+// decision. `number` counts from 1 per action (`@@unique`), so a resubmission after a return is revision 2. A revision is kept
+// for good: a return doesn't edit or delete it, and its decision, once set, never changes (the action's row lock admits one
+// decision per revision). `submittedById` and `decidedById` keep the action's history readable if the User is later deleted
+// (SetNull). Cascade from the action: the action itself is never deleted (its Check-up key is Restrict), only test fixtures are.
+model CorrectiveActionRevision {
+  id                 String                    @id @default(cuid())
+  correctiveActionId String
+  correctiveAction   CorrectiveAction          @relation(fields: [correctiveActionId], references: [id], onDelete: Cascade)
+  number             Int
+  description        String
+  submittedById      String?
+  submittedBy        User?                     @relation("CorrectiveActionRevisionSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  submittedAt        DateTime                  @default(now())
+  // All four are null until a decision; reason is required for RETURNED and optional for VERIFIED.
+  decision           CorrectiveActionDecision?
+  decidedById        String?
+  decidedBy          User?                     @relation("CorrectiveActionRevisionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt          DateTime?
+  decisionReason     String?
+  references         CorrectiveActionEvidenceReference[]
+
+  @@unique([correctiveActionId, number])
+  @@index([submittedById])
+  @@index([decidedById])
+}
+
+// One reference to the evidence of a fix (#588): a link, with an optional version or note. The action's own record, apart from the
+// target's Evidence: verifying a revision adds nothing to a Control Assessment or an Organization Control Implementation.
+model CorrectiveActionEvidenceReference {
+  id         String                   @id @default(cuid())
+  revisionId String
+  revision   CorrectiveActionRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  position   Int
+  url        String
+  note       String?
+
+  @@unique([revisionId, position])
 }
 
 // A question of a Check-up, copied at launch from the draft's list so that editing a Control (its
