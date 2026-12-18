@@ -140,7 +140,10 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-staff]'); if (r) r.click(); } });
   document.addEventListener('change', (e) => { if (e.target.id === 'cdSel') { cd = e.target.value; renderControl(); } });
   O.bind(document, (id, act) => { if (act === 'ack') { tab = 'me'; sel = id; step = 3; } render(); }, (id, task) => {
-    if (task === 'ack') { tab = 'me'; sel = id; step = 1; } else { tab = 'staff'; staffSel = id; }
+    // A staff task opens the owners' and approvers' tab; any other link (an acknowledgement, or a plain
+    // "Open the policy" from the Control card) opens that policy in the reader guide.
+    const p = O.byId(id);
+    if (task && task !== 'ack' && p && O.isStaff(p)) { tab = 'staff'; staffSel = id; } else { tab = 'me'; sel = id; step = 1; }
     render();
   });
   addEventListener('appbar:role', () => { sel = null; step = 1; render(); });
