@@ -130,7 +130,7 @@ details.ren[open] > summary { margin-bottom: 10px; }
     $('cdSub').textContent = W.SYS[sys].name + ' · ' + code;
     $('cdBox').innerHTML = W.drawerCard(sys, code);
     const l = W.forControl(sys, code);
-    $('cdChain').innerHTML = l.length ? W.chainHtml(W.latestOf(sys, code)) + (l.length > W.chainOf(W.latestOf(sys, code)).length ? '<p class="muted-s">Other records on this Control: ' + l.filter((x) => !W.chainOf(W.latestOf(sys, code)).includes(x)).map((x) => W.lk(x.id) + ' ' + W.chip(x)).join(', ') + '</p>' : '') : '<p class="muted-s">No Waiver Approval has been requested for this Control.</p>';
+    $('cdChain').innerHTML = l.length ? W.chainHtml(W.latestOf(sys, code)) + (l.length > W.chainAll(W.latestOf(sys, code)).length ? '<p class="muted-s">Other records on this Control: ' + l.filter((x) => !W.chainAll(W.latestOf(sys, code)).includes(x)).map((x) => W.lk(x.id) + ' ' + W.chip(x)).join(', ') + '</p>' : '') : '<p class="muted-s">No Waiver Approval has been requested for this Control.</p>';
   }
   function renderReport() {
     $('soaSys').innerHTML = Object.keys(W.SYS).map((k) => `<option value="${k}" ${soaSys === k ? 'selected' : ''}>${esc(W.SYS[k].name)}</option>`).join('');

@@ -190,7 +190,7 @@
     const tg = e.target.closest('[data-target]'); if (tg && !tg.disabled) { const [sys, code, prev] = tg.dataset.target.split('|'); target = { sys, code, prev: prev || null }; step = 1; render(); updateEndNote(); return; }
     const g = e.target.closest('[data-guide]'); if (g) { const [sys, code, prev] = g.dataset.guide.split('|'); target = { sys, code, prev: prev || null }; step = 1; tab = 'guide'; render(); updateEndNote(); return; }
     const rg = e.target.closest('[data-reg]'); if (rg) { reg = rg.dataset.reg; render(); return; }
-    const o = e.target.closest('[data-open]'); if (o && !o.closest('#pane-guide')) { e.preventDefault(); open = o.dataset.open; tab = 'mine'; render(); if (o.dataset.renew) { const r = W.byId(open); if (r && W.isOwner(r.sys) && !W.pendingOf(r.sys, r.code)) { target = { sys: r.sys, code: r.code, prev: r.id }; step = 1; tab = 'guide'; render(); updateEndNote(); } } }
+    const o = e.target.closest('[data-open]'); if (o && !o.closest('#pane-guide')) { e.preventDefault(); open = o.dataset.open; if (o.dataset.decide) { reg = open; tab = 'reg'; render(); return; } tab = 'mine'; render(); if (o.dataset.renew) { const r = W.byId(open); if (r && W.isOwner(r.sys) && !W.pendingOf(r.sys, r.code)) { target = { sys: r.sys, code: r.code, prev: r.id }; step = 1; tab = 'guide'; render(); updateEndNote(); } } }
   });
   document.addEventListener('input', (e) => { if (e.target.matches('[data-f="expiry"]')) updateEndNote(); });
   document.addEventListener('change', (e) => { if (e.target.id === 'soaSys') { soaSys = e.target.value; renderWhere(); } });

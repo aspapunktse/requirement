@@ -93,7 +93,6 @@
     const c = W.ctrl(sys, code); $('dSub').textContent = code;
     if (!c) { $('drawer').innerHTML = '<p class="muted-s">Pick a Control.</p>'; return; }
     const r = W.latestOf(sys, code), list = W.forControl(sys, code);
-    const chainIds = r ? W.chainOf(r).map((x) => x.id) : [];
     const ordered = list.slice().sort((a, b) => (b.requested + b.id).localeCompare(a.requested + a.id));
     // the request, renewal and decision sections, each only when the rules allow it
     let act = '';

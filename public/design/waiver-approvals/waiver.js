@@ -61,6 +61,9 @@
     { ...base, id: 'WA-9', sys: 'payroll', code: 'A.8.15', state: 'current', requester: 'Johan Berg', requested: '2026-10-21', reqExpiry: '2027-01-12', decidedBy: 'Default Admin', decidedOn: '2026-10-22', end: '2027-01-12',
       rationale: 'The payroll batch server cannot forward its logs until the agent is certified by the vendor.', exposure: 'Changes made on the batch server are only traceable from local logs for 30 days.', comp: 'Daily export of the local log to the log archive by hand.', risk: 'Untraceable batch changes (Medium)', linked: true,
       events: [ev('2026-10-21', 'Johan Berg', 'Requested, until 12 Jan 2027'), ev('2026-10-22', 'Default Admin', 'Approved, to 12 Jan 2027', 'Johan owns Payroll, so an Admin decides.'), ev('2026-12-13', 'system', 'My tasks reminder to Johan Berg: expires in 30 days')] },
+    { ...base, id: 'WA-10', sys: 'payroll', code: 'A.8.15', state: 'rejected', requester: 'Johan Berg', requested: '2026-11-20', reqExpiry: '2027-04-30', prev: 'WA-9', decidedBy: 'Default Admin', decidedOn: '2026-11-23',
+      rationale: 'The vendor certification is delayed; ask for the longest term.', exposure: 'Unchanged from the current term.', comp: 'Daily manual export.', risk: 'Untraceable batch changes (Medium)', linked: true,
+      events: [ev('2026-11-20', 'Johan Berg', 'Renewal requested, until 30 Apr 2027. The current term still runs to 12 Jan 2027.'), ev('2026-11-23', 'Default Admin', 'Rejected', 'Too long for a manual workaround. Ask for a shorter term with a weekly check.')] },
     { ...base, id: 'WA-13', sys: 'payroll', code: 'A.8.15', state: 'pending', requester: 'Johan Berg', requested: '2026-12-15', reqExpiry: '2027-03-12', prev: 'WA-9',
       rationale: 'The vendor certification slipped to February. The manual export keeps working in the meantime.', exposure: 'Unchanged from the current term.', comp: 'Daily manual export, now checked weekly by the Reviewer.', risk: 'Untraceable batch changes (Medium)', linked: true,
       events: [ev('2026-12-15', 'Johan Berg', 'Renewal requested, until 12 Mar 2027. The current term still ends 12 Jan 2027.')] },
@@ -87,11 +90,19 @@
   const S = (r) => SYS[r.sys];
   const key = () => Appbar.role().key;
   const me = () => WHO[key()];
-  const chainOf = (r) => { // oldest term first
-    let head = r; while (head.prev && byId(head.prev)) head = byId(head.prev);
-    const out = [head]; let next; while ((next = R.find((x) => x.prev === out[out.length - 1].id))) out.push(next);
-    return out;
+  const kids = (id) => R.filter((x) => x.prev === id);
+  const tookEffect = (x) => !['pending', 'rejected', 'withdrawn'].includes(x.state);
+  // The terms that took effect, oldest first: r's ancestry (walk prev up), then forward through the child that took effect.
+  // A pending, rejected or withdrawn request is never a term; it ends the line only when it is the selected record.
+  const chainOf = (r) => {
+    const up = [r]; while (up[0].prev && byId(up[0].prev)) up.unshift(byId(up[0].prev));
+    const line = up.slice();
+    if (tookEffect(r)) { let n; while ((n = kids(line[line.length - 1].id).find(tookEffect))) line.push(n); }
+    return line;
   };
+  // Other requests made against a term of the line (rejected, withdrawn, or still pending), not part of the line itself
+  const attemptsOf = (r) => { const line = chainOf(r); return line.flatMap((n) => kids(n.id).filter((x) => !line.includes(x))); };
+  const chainAll = (r) => chainOf(r).concat(attemptsOf(r));
   const forControl = (sys, code) => R.filter((r) => r.sys === sys && r.code === code);
   const pendingOf = (sys, code) => forControl(sys, code).find((r) => r.state === 'pending');
   const currentOf = (sys, code) => forControl(sys, code).find((r) => r.state === 'current');
@@ -160,9 +171,12 @@
     </dl>`;
   }
   function chainHtml(r) {
-    const c = chainOf(r);
-    if (c.length === 1) return '<p class="muted-s">A first request: no earlier term.</p>';
-    return `<ol class="chain">${c.map((x, i) => `<li${x.id === r.id ? ' aria-current="true"' : ''}><span class="dot">${i + 1}</span><div class="c">${lk(x.id)} ${chip(x)}<small>${x.end ? termText(x) : 'Requested ' + fmt(x.requested) + ' until ' + fmt(x.reqExpiry)}${i ? ', renews ' + x.prev : ', first term'}</small></div></li>`).join('')}</ol>`;
+    const c = chainOf(r), att = attemptsOf(r);
+    if (c.length === 1 && !att.length) return '<p class="muted-s">A first request: no earlier term.</p>';
+    return `<ol class="chain">${c.map((x, i) => {
+      const at = att.filter((y) => y.prev === x.id);
+      return `<li${x.id === r.id ? ' aria-current="true"' : ''}><span class="dot">${i + 1}</span><div class="c">${lk(x.id)} ${chip(x)}<small>${x.end ? termText(x) : 'Requested ' + fmt(x.requested) + ' until ' + fmt(x.reqExpiry)}${x.prev ? ', renews ' + x.prev : ', first term'}</small>${at.map((y) => `<small>Also asked to renew this term: ${lk(y.id)} ${chip(y)}, ${fmt(y.requested)}${y.id === r.id ? ' (selected)' : ''}</small>`).join('')}</div></li>`;
+    }).join('')}</ol>`;
   }
   function timelineHtml(r) {
     const tone = (e) => /Approved|Renewal approved/.test(e.what) ? 't-ok' : /Rejected|Revoked|Expired|Ended/.test(e.what) ? 't-bad' : /Requested|requested/.test(e.what) ? 't-wait' : 't-evt';
@@ -272,7 +286,7 @@
   function tasksHtml(roleKey, openAttr) {
     const t = tasks(roleKey);
     const act = (x) => x.kind === 'decide' ? 'Review' : x.kind === 'remind' ? 'Renew' : 'Renew';
-    return t.length ? `<ul class="rl">${t.map((x) => `<li class="pick" tabindex="0" ${openAttr || 'data-open'}="${x.wa.id}"${x.kind !== 'decide' ? ' data-renew="1"' : ''}><div><div class="t">${esc(x.text)}</div><div class="s">${esc(x.sub)}</div></div><div class="side">${chip(x.wa)}<span class="btn">${act(x)}</span></div></li>`).join('')}</ul>`
+    return t.length ? `<ul class="rl">${t.map((x) => `<li class="pick" tabindex="0" ${openAttr || 'data-open'}="${x.wa.id}"${x.kind !== 'decide' ? ' data-renew="1"' : ' data-decide="1"'}><div><div class="t">${esc(x.text)}</div><div class="s">${esc(x.sub)}</div></div><div class="side">${chip(x.wa)}<span class="btn">${act(x)}</span></div></li>`).join('')}</ul>`
       : '<p class="muted-s" style="padding:12px 18px">Nothing for you. Waiver tasks reach System owners (30 days before expiry, and after an expiry) and Risk Owners and Admins with a request to decide.</p>';
   }
 
@@ -342,7 +356,7 @@
     });
   }
 
-  window.WA = { esc, TODAY, MAX_DAYS, fmt, days, rel, plural, addDays, R, SYS, CONTROLS, FWS, STATE, byId, ctrl, S, me, key, USERS, chainOf, forControl, pendingOf, currentOf, latestOf, left, canRead,
+  window.WA = { esc, TODAY, MAX_DAYS, fmt, days, rel, plural, addDays, R, SYS, CONTROLS, FWS, STATE, byId, ctrl, S, me, key, USERS, chainOf, attemptsOf, chainAll, forControl, pendingOf, currentOf, latestOf, left, canRead,
     isOwner, isOpen, whyNoRequest, whyNoDecide, whyNoRevoke, whyNoWithdraw, deciders, maxEnd, chip, leftChip, noneChip, lk, termText, summary, chainHtml, timelineHtml, stateNote, noChange,
     requestForm, decidePanel, ownerPanel, drawerCard, tasks, tasksHtml, soaTable, frameworkTable, counts, bind };
 })();
