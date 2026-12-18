@@ -4,7 +4,7 @@ import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { getApplicableControls } from "@/lib/control-assessments";
 import { closedRefusalText } from "@/lib/system-closed";
 import { lockSystem } from "@/lib/system-lock";
-import { getVisibleSystem } from "@/lib/system-visibility";
+import { getSystemClassification, getVisibleSystem } from "@/lib/system-visibility";
 import {
   canDecideWaiverApproval,
   canRequestWaiverApproval,
@@ -63,7 +63,8 @@ async function lockedOpenSystem(tx: Prisma.TransactionClient, systemId: string) 
  * Files a request on one applicable Control of `system` for its current owner. Refused (nothing written): not the owner (403); the
  * System is closed (409); the Control doesn't currently apply, or a compensating Control, Risk or Assessment doesn't belong to this
  * System (400); a request is already pending, or a current approval stands (409); the expiry is past or beyond 90 days (400).
- * `system` is the route's visible read of it, whose classification decides applicability.
+ * `system` is the route's visible read of it, used for its id only: applicability is decided on the classification (facets, levels,
+ * effective Framework Scope) re-read under the System's lock, so a classification change that committed meanwhile counts.
  */
 export async function requestWaiverApproval(actor: Actor, system: VisibleSystem, input: RequestWaiverApprovalInput, now = new Date()): Promise<WaiverResult<{ id: string }>> {
   const requestedExpiry = parseCalendarDate(input.requestedExpiry);
@@ -76,7 +77,9 @@ export async function requestWaiverApproval(actor: Actor, system: VisibleSystem,
       const locked = await lockedOpenSystem(tx, system.id);
       if (!canRequestWaiverApproval(actor, locked)) throw new Refusal(403, "Only the System's current owner can request a Waiver Approval");
 
-      const applicable = await getApplicableControls(system, { controlIds: [input.controlId, ...compensatingIds] }, tx);
+      const fresh = await getSystemClassification(tx, system.id);
+      if (!fresh) throw new Refusal(404, "System not found");
+      const applicable = await getApplicableControls(fresh, { controlIds: [input.controlId, ...compensatingIds] }, tx);
       if (!applicable.some((control) => control.id === input.controlId)) throw new Refusal(400, "This Control doesn't currently apply to the System");
       if (compensatingIds.includes(input.controlId)) throw new Refusal(400, "A Control can't compensate for its own waiver");
       if (compensatingIds.some((id) => !applicable.some((control) => control.id === id))) throw new Refusal(400, "Every compensating Control must currently apply to the same System");
@@ -221,8 +224,15 @@ export async function getWaiverApproval(actor: Actor, id: string, now = new Date
 }
 
 /** The Waiver Approvals of one System, newest first, optionally of one Control. The caller has already resolved the System as visible. */
-export async function listWaiverApprovals(actor: Actor, systemId: string, controlId?: string, now = new Date()): Promise<WaiverApprovalDetail[]> {
-  const rows = await prisma.waiverApproval.findMany({
+export async function listWaiverApprovals(
+  actor: Actor,
+  systemId: string,
+  controlId?: string,
+  now = new Date(),
+  // Pass a transaction client to read in the caller's snapshot.
+  db: Pick<Prisma.TransactionClient, "waiverApproval"> = prisma,
+): Promise<WaiverApprovalDetail[]> {
+  const rows = await db.waiverApproval.findMany({
     where: { systemId, ...(controlId && { controlId }) },
     select: DETAIL_SELECT,
     orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
@@ -231,8 +241,13 @@ export async function listWaiverApprovals(actor: Actor, systemId: string, contro
 }
 
 /** What the owner's request form offers for one Control: the other applicable Controls, the System's Risks, and whether its Assessment is Waived. */
-export async function getWaiverRequestOptions(system: VisibleSystem, controlId: string) {
-  return prisma.$transaction(async (tx) => {
+export async function getWaiverRequestOptions(
+  system: VisibleSystem,
+  controlId: string,
+  // Pass a transaction client to read in the caller's snapshot; without one it opens its own RepeatableRead snapshot.
+  tx?: Prisma.TransactionClient,
+) {
+  const run = async (tx: Prisma.TransactionClient) => {
     const applicable = await getApplicableControls(system, {}, tx);
     if (!applicable.some((control) => control.id === controlId)) return null;
     const [risks, assessment, open] = await Promise.all([
@@ -246,5 +261,6 @@ export async function getWaiverRequestOptions(system: VisibleSystem, controlId: 
       waivedAssessmentId: assessment?.status === "WAIVED" ? assessment.id : null,
       hasPending: open !== null,
     };
-  }, READ_SNAPSHOT);
+  };
+  return tx ? run(tx) : prisma.$transaction(run, READ_SNAPSHOT);
 }

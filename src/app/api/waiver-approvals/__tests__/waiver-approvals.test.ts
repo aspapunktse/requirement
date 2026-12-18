@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { requestAs, setupProviderFixtures } from "@/test/provider-fixtures";
 import { createFixtureFramework, mapControlsToFramework } from "@/test/framework-fixtures";
 import { getComplianceForSystems } from "@/lib/compliance";
+import { getVisibleSystem } from "@/lib/system-visibility";
+import { requestWaiverApproval } from "@/lib/waiver-approvals";
 import { getWaiverApprovalTasks } from "@/lib/waiver-approval-tasks";
 import { GET as listApprovals, POST as requestApproval } from "@/app/api/systems/[id]/waiver-approvals/route";
 import { GET as getApproval } from "../[id]/route";
@@ -223,6 +225,23 @@ describe("requesting a Waiver Approval", () => {
   });
 });
 
+describe("requesting against a classification that changes meanwhile", () => {
+  it("decides applicability on the System as re-read under its lock, not on the caller's earlier read", async () => {
+    const systemId = await f.makeSystem();
+    const stale = await getVisibleSystem({ id: f.users.owner, role: "SYSTEM_OWNER" }, systemId);
+    expect(stale).not.toBeNull();
+    // A classification change commits after the caller's read and before the request: the System leaves the Framework Scope.
+    await prisma.system.update({ where: { id: systemId }, data: { frameworkScopes: { set: [] } } });
+    const result = await requestWaiverApproval({ id: f.users.owner, role: "SYSTEM_OWNER" }, stale!, validBody() as never);
+    expect(result).toMatchObject({ ok: false, status: 400 });
+    expect(await rows(systemId)).toHaveLength(0);
+    // And the other way round: a Control that applies now is accepted although the earlier read says it doesn't.
+    await prisma.system.update({ where: { id: systemId }, data: { frameworkScopes: { connect: [{ id: f.frameworkId }] } } });
+    const ok = await requestWaiverApproval({ id: f.users.owner, role: "SYSTEM_OWNER" }, stale!, validBody() as never);
+    expect(ok.ok).toBe(true);
+  });
+});
+
 describe("deciding a Waiver Approval", () => {
   it("approves with a reason: effective at once, expiring on the requested date, decider and time recorded", async () => {
     const systemId = await f.makeSystem();
@@ -407,6 +426,17 @@ describe("reading Waiver Approvals", () => {
     expect((await listApprovals(requestAs(`/api/systems/${draft}/waiver-approvals`, f.users.viewer, "GET"), ctx(draft))).status).toBe(404);
     expect((await getApproval(requestAs(`/api/waiver-approvals/${openId}`, null, "GET"), ctx(openId))).status).toBe(401);
     expect((await getApproval(requestAs(`/api/waiver-approvals/nope`, f.users.admin, "GET"), ctx("nope"))).status).toBe(404);
+  });
+
+  it("reads the list and the request options in one snapshot, so a pending request shows in both or in neither", async () => {
+    const systemId = await f.makeSystem();
+    const url = `/api/systems/${systemId}/waiver-approvals?controlId=${f.controls.perSystem.id}`;
+    const writer = request(systemId);
+    const reads = await Promise.all(Array.from({ length: 8 }, async () => (await listApprovals(requestAs(url, f.users.owner, "GET"), ctx(systemId))).json()));
+    await writer;
+    for (const read of [...reads, await (await listApprovals(requestAs(url, f.users.owner, "GET"), ctx(systemId))).json()]) {
+      expect(read.requestOptions.hasPending).toBe(read.waiverApprovals.length > 0);
+    }
   });
 
   it("offers the request form's options to the owner only, and says whether the Assessment is Waived", async () => {

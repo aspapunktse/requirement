@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticate } from "@/lib/api-authz";
+import { prisma } from "@/lib/prisma";
+import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { refuseIfSystemClosed } from "@/lib/system-closed";
 import { getVisibleSystem } from "@/lib/system-visibility";
 import { getWaiverRequestOptions, listWaiverApprovals, requestWaiverApproval } from "@/lib/waiver-approvals";
@@ -19,13 +21,17 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/systems/
   const auth = await authenticate(request);
   if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
-  const system = await getVisibleSystem(auth.user, id);
-  if (!system) return NextResponse.json({ error: "System not found" }, { status: 404 });
-
-  const controlId = request.nextUrl.searchParams.get("controlId") ?? undefined;
-  const waiverApprovals = await listWaiverApprovals(auth.user, system.id, controlId);
-  const requestOptions = controlId && canRequestWaiverApproval(auth.user, system) && !system.evaluationClosedAt ? await getWaiverRequestOptions(system, controlId) : null;
-  return NextResponse.json({ waiverApprovals, requestOptions });
+  // One RepeatableRead snapshot: visibility, the list and the request options agree (a concurrent request can't leave an empty list beside hasPending).
+  const result = await prisma.$transaction(async (tx) => {
+    const system = await getVisibleSystem(auth.user, id, tx);
+    if (!system) return null;
+    const controlId = request.nextUrl.searchParams.get("controlId") ?? undefined;
+    const waiverApprovals = await listWaiverApprovals(auth.user, system.id, controlId, new Date(), tx);
+    const requestOptions = controlId && canRequestWaiverApproval(auth.user, system) && !system.evaluationClosedAt ? await getWaiverRequestOptions(system, controlId, tx) : null;
+    return { waiverApprovals, requestOptions };
+  }, READ_SNAPSHOT);
+  if (!result) return NextResponse.json({ error: "System not found" }, { status: 404 });
+  return NextResponse.json(result);
 }
 
 export async function POST(request: NextRequest, ctx: RouteContext<"/api/systems/[id]/waiver-approvals">) {

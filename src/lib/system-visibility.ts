@@ -73,11 +73,23 @@ export async function getVisibleSystems(user: { id: string; role: UserRole }) {
   })).map(withEffectiveScope);
 }
 
-/** One System by id, or null if it doesn't exist or the user can't see it. */
-export async function getVisibleSystem(user: { id: string; role: UserRole }, id: string) {
-  const where = await visibleSystemsWhere(user);
-  return withEffectiveScopeOrNull(await prisma.system.findFirst({
+/**
+ * One System by id, or null if it doesn't exist or the user can't see it. Pass a transaction client to read it in the caller's
+ * snapshot (visibility, the System and its effective Framework Scope then agree with the caller's other reads).
+ */
+export async function getVisibleSystem(
+  user: { id: string; role: UserRole },
+  id: string,
+  db: Pick<Prisma.TransactionClient, "reviewGroup" | "user" | "system"> = prisma,
+) {
+  const where = await visibleSystemsWhere(user, db);
+  return withEffectiveScopeOrNull(await db.system.findFirst({
     where: { id, ...where },
     include: SYSTEM_SUMMARY_INCLUDE,
   }));
+}
+
+/** One System by id with its classification as `getVisibleSystem` reads it, without a visibility check: for a write that re-reads it under the System's lock. */
+export async function getSystemClassification(db: Pick<Prisma.TransactionClient, "system">, id: string) {
+  return withEffectiveScopeOrNull(await db.system.findUnique({ where: { id }, include: SYSTEM_SUMMARY_INCLUDE }));
 }
