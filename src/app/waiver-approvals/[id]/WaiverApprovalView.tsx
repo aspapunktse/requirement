@@ -1,0 +1,71 @@
+import Link from "next/link";
+import { StatusChip } from "@/components/ui/StatusChip";
+import { formatDay } from "@/lib/format";
+import type { WaiverApprovalDetail } from "@/lib/waiver-approvals";
+import { WAIVER_STATE_LABEL } from "@/lib/waiver-approval-rules";
+import { WaiverDecisionForm } from "./WaiverDecisionForm";
+
+const STATE_TONE = { PENDING: "accent", APPROVED: "success", EXPIRED: "warn", REJECTED: "danger", SUPERSEDED: "neutral" } as const;
+
+const day = (iso: string) => formatDay(`${iso}T00:00:00.000Z`);
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-rg-muted">{label}</dt>
+      <dd className="whitespace-pre-wrap">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * The read-only record of one Waiver Approval: what was asked, by whom, the decision and its reason, and where it stands. It shows the
+ * approval beside the System's Control and changes nothing about the Control's own Assessment status. The caller has already decided
+ * that the reader may see it (`getWaiverApproval`); the decision form appears only when the server says the reader may decide.
+ */
+export function WaiverApprovalView({ approval }: { approval: WaiverApprovalDetail }) {
+  return (
+    <div className="mx-auto max-w-3xl p-6">
+      <p className="mb-2 text-sm">
+        <Link className="underline" href={`/systems/${approval.system.id}#controls/${encodeURIComponent(approval.control.code)}`}>
+          {approval.system.name}: {approval.control.code}
+        </Link>
+      </p>
+      <h1 className="mb-2 text-2xl">
+        Waiver Approval: {approval.control.code} {approval.control.title}
+      </h1>
+      <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-rg-muted">
+        <StatusChip tone={STATE_TONE[approval.state]}>{WAIVER_STATE_LABEL[approval.state]}</StatusChip>
+        <span>
+          Requested by {approval.requestedBy.name} on {formatDay(approval.requestedAt)}
+        </span>
+        <span>System owner now: {approval.system.ownerName}</span>
+      </div>
+      {approval.system.closed && <p className="mb-4 rounded-[var(--rg-radius-md)] border border-rg-line p-3 text-sm">This System is closed, so the request can&apos;t be decided.</p>}
+
+      {approval.canDecide && <WaiverDecisionForm approvalId={approval.id} controlCode={approval.control.code} />}
+
+      <dl className="flex flex-col gap-4 text-sm">
+        <Field label="Rationale">{approval.rationale}</Field>
+        <Field label="Residual exposure">{approval.residualExposure}</Field>
+        <Field label="Requested expiry">{day(approval.requestedExpiry)} (valid through that UTC day)</Field>
+        <Field label="Compensating Controls">
+          {approval.compensatingControls.length > 0 ? approval.compensatingControls.map((control) => `${control.code} ${control.title}`).join("; ") : "None"}
+          {approval.compensatingExplanation ? `\n${approval.compensatingExplanation}` : ""}
+        </Field>
+        {approval.risk && <Field label="Linked Risk">{approval.risk.title}</Field>}
+        {approval.assessmentStatus && <Field label="Linked Assessment">The Control&apos;s Assessment, currently {approval.assessmentStatus.toLowerCase().replace(/_/g, " ")}</Field>}
+        {approval.decidedBy && approval.decidedAt && (
+          <>
+            <Field label="Decision">
+              {approval.status === "REJECTED" ? "Rejected" : "Approved"} by {approval.decidedBy.name} on {formatDay(approval.decidedAt)}
+            </Field>
+            <Field label="Reason">{approval.decisionReason}</Field>
+          </>
+        )}
+        {approval.expiresOn && <Field label="Expires">Valid through {day(approval.expiresOn)} (UTC)</Field>}
+      </dl>
+      <p className="mt-6 text-sm text-rg-muted">A Waiver Approval is a separate record: it doesn&apos;t change the Control&apos;s Assessment status or any Framework scoring.</p>
+    </div>
+  );
+}

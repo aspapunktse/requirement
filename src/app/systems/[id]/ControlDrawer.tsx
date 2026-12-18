@@ -20,6 +20,7 @@ import { SensitivityChip } from "@/components/SensitivityChip";
 import type { SensitivityLevelInfo } from "@/lib/sensitivity-level";
 import { ControlQueries } from "./ControlQueries";
 import { EvidenceSection } from "./EvidenceSection";
+import { WaiverApprovalSection } from "./WaiverApprovalSection";
 import { EvidenceRenewalCard } from "@/components/EvidenceRenewalCard";
 import { InheritedEvidenceFreshness } from "@/components/InheritedEvidenceFreshness";
 import type { EvidenceItemView } from "@/lib/evidence";
@@ -678,6 +679,9 @@ export function ControlDrawer({
           )}
 
           {canReset && effective && <ResetToInherited control={control} effective={effective} systemId={systemId} onReset={onReset} />}
+
+          {/* Only an applicable Control can be waived (#603); the section loads itself and shows the request form to the System's owner. */}
+          {!stale && <WaiverApprovalSection systemId={systemId} controlId={control.id} canRequest={!readOnly && isSystemOwner} />}
 
           <ControlQueries
             queries={row.queries}
