@@ -61,7 +61,7 @@ A single-organization GRC tool for an enterprise's systems and cloud solutions.
 - Email or other notifications (in-app task lists only).
 - Real authentication. It remains a go-live gate (§11) and isn't part of the model work.
 - Multi-tenancy.
-- Governance and policy management.
+- Governance and policy management. *(Lifted for Organization Policies by the product owner on #552: the policy record, approval, acknowledgements and owner review are in scope from #610; the rest of governance stays out.)*
 - A UI for uploading Framework files (repo files plus a loader only).
 - Automatic import of third-party crosswalks at runtime.
 

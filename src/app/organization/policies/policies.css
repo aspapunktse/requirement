@@ -1,0 +1,21 @@
+/* Organization Policies (#610): a plain list, form and draft form on the Home look (`src/app/home/home.css`). The full design follows #613. */
+
+.pl .muted { color: var(--rg-muted); }
+.pl .pl-body { padding: 0 16px 16px; display: grid; gap: 12px; }
+.pl table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.pl th, .pl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rg-line); vertical-align: top; }
+.pl .pl-tag { display: inline-block; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--rg-line); font-size: 0.76rem; color: var(--rg-muted); }
+.pl .pl-err { color: var(--rg-danger); font-size: 0.88rem; margin: 0; }
+.pl .pl-form { display: grid; gap: 10px; max-width: 560px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.pl .pl-form label, .pl .pl-form fieldset legend { font-size: 0.88rem; }
+.pl .pl-form label { display: grid; gap: 4px; }
+.pl .pl-form fieldset { border: 1px solid var(--rg-line); border-radius: 10px; padding: 8px 12px; display: grid; gap: 6px; min-width: 0; }
+.pl .pl-form fieldset legend { font-weight: 650; padding: 0 4px; }
+.pl .pl-form label.pl-check { display: flex; align-items: center; gap: 8px; }
+.pl .pl-form input:not([type="checkbox"]):not([type="radio"]), .pl .pl-form textarea, .pl .pl-form select { padding: 6px 10px; border: 1px solid var(--rg-line); border-radius: 10px; background: var(--rg-surface); color: var(--rg-ink); font: inherit; }
+.pl .pl-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pl .pl-about { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.pl .pl-about dt { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--rg-muted); margin-bottom: 4px; }
+.pl .pl-about dd { margin: 0; overflow-wrap: anywhere; }
+.pl ul.pl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pl .pl-wide { overflow-wrap: anywhere; }

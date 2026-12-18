@@ -200,7 +200,7 @@ function SatisfiesBody({ row, firstRoundFor }: { row: LibraryRow; firstRoundFor:
   );
 }
 
-function OrganizationBody({ organization, row }: { organization: PageOrganization; row: LibraryRow }) {
+function OrganizationBody({ organization, row, policies }: { organization: PageOrganization; row: LibraryRow; policies: ControlPageView["policies"] }) {
   return (
     <>
       <dl className="cl-kv">
@@ -212,6 +212,19 @@ function OrganizationBody({ organization, row }: { organization: PageOrganizatio
         <dd>{organization.description ? organization.description : <span className="cp-muted">Nobody has described how the Organization implements this Control yet.</span>}</dd>
         <dt>Last updated</dt>
         <dd>{organization.updatedOn ? `${organization.updatedOn}${organization.updatedByName ? ` by ${organization.updatedByName}` : ""}` : <span className="cp-muted">Never</span>}</dd>
+        <dt>Policies</dt>
+        <dd>
+          {policies.length === 0 ? (
+            <span className="cp-muted">None</span>
+          ) : (
+            policies.map((policy, index) => (
+              <span key={policy.id}>
+                {index > 0 && ", "}
+                <Link href={`/organization/policies/${policy.id}`}>{policy.title}</Link>
+              </span>
+            ))
+          )}
+        </dd>
       </dl>
       <p>
         <Link className="cp-more" href="/organization/controls">
@@ -408,7 +421,7 @@ export function ControlPage({ view, initialTab }: { view: ControlPageView; initi
             {tab === "implementation" && organization && (
               <>
                 <h2>Organization implementation</h2>
-                <OrganizationBody organization={organization} row={row} />
+                <OrganizationBody organization={organization} row={row} policies={view.policies} />
               </>
             )}
             {tab === "systems" && systems && (
