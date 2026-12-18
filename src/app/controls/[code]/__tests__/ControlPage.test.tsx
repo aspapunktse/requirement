@@ -40,6 +40,7 @@ function bothView(over: Partial<ControlPageView> = {}): ControlPageView {
       mappings: [mapping("R-1", "FULL"), mapping("R-2", "PARTIAL")],
     }),
     firstRoundFor: [],
+    policies: [],
     revisions: [],
     organization: { status: "FULFILLED", description: "Done centrally.", updatedOn: "5 Nov 2026", updatedByName: "Pat Peer" },
     systems: {
@@ -207,5 +208,14 @@ describe("first round (#319)", () => {
     render(<ControlPage view={bothView({ auditQuestions: [{ text: "Is MFA enforced?", guidance: null }], canCurateAuditQuestions: true })} initialTab={null} />);
     expect(screen.getByLabelText("Audit Question 1 for A.5.3")).toHaveValue("Is MFA enforced?");
     expect(screen.getByRole("button", { name: "Save Audit Questions" })).toBeInTheDocument();
+  });
+
+  it("lists the policies that implement the Control (#610), each linking to its page, or says there are none", () => {
+    const { unmount } = render(<ControlPage view={bothView({ policies: [{ id: "p1", title: "Acceptable use policy" }, { id: "p2", title: "Mobile device policy" }] })} initialTab="implementation" />);
+    expect(screen.getByRole("link", { name: "Acceptable use policy" })).toHaveAttribute("href", "/organization/policies/p1");
+    expect(screen.getByRole("link", { name: "Mobile device policy" })).toHaveAttribute("href", "/organization/policies/p2");
+    unmount();
+    render(<ControlPage view={bothView()} initialTab="implementation" />);
+    expect(screen.getByText("Policies").nextElementSibling).toHaveTextContent("None");
   });
 });

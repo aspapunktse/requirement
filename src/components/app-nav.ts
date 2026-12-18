@@ -51,7 +51,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "information-types", label: "Information Types", icon: "infotype", href: "/information-types", prefixes: ["/information-types"], allows: everyone },
   // The Document Requirement catalogue (#323) sits beside the Information Types one: everyone reads it.
   { key: "document-requirements", label: "Document Requirements", icon: "doc", href: "/document-requirements", prefixes: ["/document-requirements"], allows: everyone },
-  { key: "controls", label: "Controls", icon: "control", href: "/controls", prefixes: ["/controls"], allows: everyone },
+  { key: "controls", label: "Controls", icon: "control", href: "/controls", prefixes: ["/controls", "/organization/policies"], allows: everyone },
   // The Risk register (#322): every role sees the Risks on the Systems it can see. Organization Risks sit behind it for the three roles that read them.
   { key: "risks", label: "Risks", icon: "risk", href: "/risks", prefixes: ["/risks"], allows: everyone },
   { key: "check-ups", label: "Check-ups", icon: "checkup", href: "/check-ups", prefixes: ["/check-ups"], allows: everyone },
@@ -107,6 +107,8 @@ export const GO_TO_GROUP = "Go to";
 
 /** Pages that sit under a main item (named by `parent`): listed in the palette, but with no item of their own in the header. */
 const SUB_PAGES: { parent: NavKey; label: string; href: string; icon: HomeIconKey; allows?: (role: UserRole) => boolean }[] = [
+  // Organization Policies (#610): every role opens the page, which lists only the policies it may read.
+  { parent: "controls", label: "Policies", href: "/organization/policies", icon: "doc" },
   { parent: "systems", label: "Comparisons", href: "/comparisons", icon: "layers" },
   { parent: "systems", label: "Vendors", href: "/vendors", icon: "stack" },
   // An Admin gets it from the Admin menu; a Compliance Manager, who has no Admin item, from here (#562).

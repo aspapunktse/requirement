@@ -116,15 +116,18 @@ model User {
   entraObjectId        String?
 
   // Vendors this User created or retired (#561); deleting the User keeps the Vendor and clears who did it.
-  vendorsCreated                 Vendor[]                @relation("VendorCreatedBy")
-  vendorsRetired                 Vendor[]                @relation("VendorRetiredBy")
+  vendorsCreated                 Vendor[]                    @relation("VendorCreatedBy")
+  vendorsRetired                 Vendor[]                    @relation("VendorRetiredBy")
   // Vendor review programmes and reviews this User owns or reviews (#568). Not deletable while they hold one: reassign first.
-  vendorReviewProgrammesOwned    VendorReviewProgramme[] @relation("VendorReviewProgrammeOwner")
-  vendorReviewProgrammesReviewed VendorReviewProgramme[] @relation("VendorReviewProgrammeReviewer")
-  vendorReviewsOwned             VendorReview[]          @relation("VendorReviewOwner")
-  vendorReviewsReviewed          VendorReview[]          @relation("VendorReviewReviewer")
-  vendorReviewsEscalatedToMe     VendorReview[]          @relation("VendorReviewEscalatedTo")
-  vendorReviewFollowUps          VendorReviewFollowUp[]  @relation("VendorReviewFollowUpOwner")
+  vendorReviewProgrammesOwned    VendorReviewProgramme[]     @relation("VendorReviewProgrammeOwner")
+  vendorReviewProgrammesReviewed VendorReviewProgramme[]     @relation("VendorReviewProgrammeReviewer")
+  vendorReviewsOwned             VendorReview[]              @relation("VendorReviewOwner")
+  vendorReviewsReviewed          VendorReview[]              @relation("VendorReviewReviewer")
+  vendorReviewsEscalatedToMe     VendorReview[]              @relation("VendorReviewEscalatedTo")
+  vendorReviewFollowUps          VendorReviewFollowUp[]      @relation("VendorReviewFollowUpOwner")
+  // Organization Policies this User owns and the policy versions they wrote (#610). Not deletable while they hold one: reassign first.
+  organizationPoliciesOwned      OrganizationPolicy[]        @relation("OrganizationPolicyOwner")
+  organizationPolicyVersions     OrganizationPolicyVersion[] @relation("OrganizationPolicyVersionAuthor")
 
   statSnapshots                      StatSnapshot[]
   appSettingsChanged                 AppSetting[]                        @relation("AppSettingUpdatedBy")
@@ -1035,6 +1038,8 @@ model Control {
   auditQuestions          ControlAuditQuestion[]
   // Check-ups generated for this Control (#154). Restrict: a Control with Check-ups can't be deleted.
   checkUps                CheckUp[]
+  // The Organization Policies that implement this Control (#610). Restrict: a Control linked to a policy can't be deleted.
+  organizationPolicies    OrganizationPolicyControl[]
 
   // Deployment Facets this Control is scoped to. Empty means "applies
   // regardless of facet" (how the Annex A seed ships). Must stay empty for
@@ -2232,18 +2237,18 @@ enum CorrectiveActionDecision {
 // Check-up recipient) and later by slice 2 (#587); both stay empty until someone sets them. `createdById` is the Internal Auditor
 // whose evaluation opened it or who created it afterwards; deleting that User keeps the action.
 model CorrectiveAction {
-  id          String                 @id @default(cuid())
-  checkUpId   String                 @unique
-  checkUp     CheckUp                @relation(fields: [checkUpId], references: [id], onDelete: Restrict)
-  status      CorrectiveActionStatus @default(OPEN)
+  id          String                     @id @default(cuid())
+  checkUpId   String                     @unique
+  checkUp     CheckUp                    @relation(fields: [checkUpId], references: [id], onDelete: Restrict)
+  status      CorrectiveActionStatus     @default(OPEN)
   assigneeId  String?
-  assignee    User?                  @relation("CorrectiveActionAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  assignee    User?                      @relation("CorrectiveActionAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   // The remediation due date, a calendar date; separate from the Risk's deadline and the audit's due date.
-  dueDate     DateTime?              @db.Date
+  dueDate     DateTime?                  @db.Date
   createdById String?
-  createdBy   User?                  @relation("CorrectiveActionCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt   DateTime               @default(now())
-  updatedAt   DateTime               @updatedAt
+  createdBy   User?                      @relation("CorrectiveActionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
   // Every revision the assignee submitted, oldest first (#588); the last one decides the status.
   revisions   CorrectiveActionRevision[]
 
@@ -2256,18 +2261,18 @@ model CorrectiveAction {
 // decision per revision). `submittedById` and `decidedById` keep the action's history readable if the User is later deleted
 // (SetNull). Cascade from the action: the action itself is never deleted (its Check-up key is Restrict), only test fixtures are.
 model CorrectiveActionRevision {
-  id                 String                    @id @default(cuid())
+  id                 String                              @id @default(cuid())
   correctiveActionId String
-  correctiveAction   CorrectiveAction          @relation(fields: [correctiveActionId], references: [id], onDelete: Cascade)
+  correctiveAction   CorrectiveAction                    @relation(fields: [correctiveActionId], references: [id], onDelete: Cascade)
   number             Int
   description        String
   submittedById      String?
-  submittedBy        User?                     @relation("CorrectiveActionRevisionSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
-  submittedAt        DateTime                  @default(now())
+  submittedBy        User?                               @relation("CorrectiveActionRevisionSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  submittedAt        DateTime                            @default(now())
   // All four are null until a decision; reason is required for RETURNED and optional for VERIFIED.
   decision           CorrectiveActionDecision?
   decidedById        String?
-  decidedBy          User?                     @relation("CorrectiveActionRevisionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedBy          User?                               @relation("CorrectiveActionRevisionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
   decidedAt          DateTime?
   decisionReason     String?
   references         CorrectiveActionEvidenceReference[]
@@ -2784,4 +2789,93 @@ model BoundaryComplianceSnapshot {
   @@unique([boundaryId, frameworkId, day])
   @@index([frameworkId])
   @@index([day])
+}
+
+// Who a policy is for (#610): every active User, or the Users of the chosen roles (`OrganizationPolicy.audienceRoles`, never empty then).
+enum PolicyAudience {
+  ALL_USERS
+  ROLES
+}
+
+// A Policy Version's state (#610). Slice 1 only creates DRAFT; SUBMITTED and APPROVED belong to the approval slice (#611).
+enum PolicyVersionState {
+  DRAFT
+  SUBMITTED
+  APPROVED
+}
+
+enum OrganizationPolicyHistoryKind {
+  POLICY_CREATED
+  POLICY_UPDATED
+  DRAFT_CREATED
+  DRAFT_UPDATED
+}
+
+// An Organization Policy (#610, part of #552; CONTEXT.md "Organization Policy"): a governing document the Organization keeps, owned
+// by one User and implemented through one or more Organizational Controls (`controls`, in the join table; at least one is checked in
+// the API). `audience` and `audienceRoles` say who must read it: all active Users, or the Users of the chosen roles (the CHECK
+// constraints, written by hand in migration 20261218120000_organization_policies, keep the two consistent and the cadence positive).
+// `cadenceMonths` is how often the owner reviews it. Never a Control and never a System record: it changes no Change Event,
+// Control status, Organization Control Implementation or score.
+model OrganizationPolicy {
+  id            String                      @id @default(cuid())
+  title         String
+  ownerId       String
+  owner         User                        @relation("OrganizationPolicyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  audience      PolicyAudience
+  audienceRoles UserRole[]
+  cadenceMonths Int                         @default(12)
+  // A soft reference (no foreign key), like the history's actor.
+  createdById   String
+  createdAt     DateTime                    @default(now())
+  updatedAt     DateTime                    @updatedAt
+  controls      OrganizationPolicyControl[]
+  versions      OrganizationPolicyVersion[]
+  history       OrganizationPolicyHistory[]
+
+  @@index([ownerId])
+}
+
+model OrganizationPolicyControl {
+  policyId  String
+  policy    OrganizationPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  controlId String
+  control   Control            @relation(fields: [controlId], references: [id], onDelete: Restrict)
+
+  @@id([policyId, controlId])
+  @@index([controlId])
+}
+
+// A version of a policy (#610). A DRAFT holds the version-specific link to the document system and a summary of what changed; at
+// most one draft per policy (a partial unique index written by hand in the migration). The approval slice (#611) adds the retained
+// copy, approver, major/minor, number and dates, and an approved version never changes.
+model OrganizationPolicyVersion {
+  id          String             @id @default(cuid())
+  policyId    String
+  policy      OrganizationPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  state       PolicyVersionState @default(DRAFT)
+  documentUrl String
+  summary     String?
+  authorId    String
+  author      User               @relation("OrganizationPolicyVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([policyId, state])
+  @@index([authorId])
+}
+
+// The policy's own history (#610): who created or changed the policy or a draft, when and what. Append-only, written in the same
+// transaction as the change (ADR 0019), and never a Change Event. `actorId` and `versionId` are soft references (no foreign key).
+model OrganizationPolicyHistory {
+  id        String                        @id @default(cuid())
+  policyId  String
+  policy    OrganizationPolicy            @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  versionId String?
+  kind      OrganizationPolicyHistoryKind
+  detail    String
+  actorId   String
+  createdAt DateTime                      @default(now())
+
+  @@index([policyId, createdAt])
 }

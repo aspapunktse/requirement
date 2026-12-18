@@ -18,6 +18,7 @@ import { canSeeDraftFrameworks, controlIncludeFor, redactDraftOrigin } from "@/l
 import { visibleSystemsWhere } from "@/lib/system-visibility";
 import { classifiedForApplicability, libraryRowOf } from "../library-data";
 import type { ControlPageView, PageOrganization, PageSystem, PageSystems } from "./control-page-types";
+import { listPoliciesLinkedToControl } from "@/lib/organization-policies";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { EFFECTIVE_SCOPE_SELECT, withEffectiveScope } from "@/lib/effective-framework-scope";
 
@@ -167,6 +168,8 @@ export async function loadControlPageView(user: { id: string; name: string; role
         })
       ).map(toRevisionView);
 
+      const policies = await listPoliciesLinkedToControl(tx, user, control.id);
+
       return {
         userId: user.id,
         userName: user.name,
@@ -182,6 +185,7 @@ export async function loadControlPageView(user: { id: string; name: string; role
         firstRoundFor,
         organization,
         systems,
+        policies,
         revisions,
       };
     },
