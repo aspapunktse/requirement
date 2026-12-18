@@ -9,6 +9,8 @@ import type { ReviewPageView } from "@/lib/vendor-review-submission";
 
 type Draft = { text: string; choice: Choice | ""; comment: string };
 
+type ScopeChange = { action: "add" | "remove"; systemId: string };
+
 type FollowUpDraft = { title: string; ownerId: string; dueDate: string; riskId: string };
 const BLANK_FOLLOW_UP: FollowUpDraft = { title: "", ownerId: "", dueDate: "", riskId: "" };
 
@@ -69,7 +71,7 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
   const [specific, setSpecific] = useState(false);
   const [coverIds, setCoverIds] = useState<string[]>([]);
 
-  const [scopeChange, setScopeChange] = useState<{ action: "add" | "remove"; systemId: string } | null>(null);
+  const [scopeChange, setScopeChange] = useState<ScopeChange | null>(null);
   const [reason, setReason] = useState("");
   const [returning, setReturning] = useState(false);
   const [comment, setComment] = useState("");
@@ -80,7 +82,6 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
   const [escalateToId, setEscalateToId] = useState("");
 
   const base = `/api/vendors/${review.vendorId}/reviews/${review.id}`;
-  const options = view.decideOptions;
   const hasGap = view.gaps.length > 0 || view.hiddenGapCount > 0;
   const followUpsComplete = followUps.length > 0 && followUps.every((item) => item.title.trim() !== "" && item.ownerId !== "" && item.dueDate !== "");
   const decisionReady =
@@ -222,8 +223,6 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
     setDrafts((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
     setDirty(true);
   };
-  const answerOf = (questionId: string) => view.answers.find((answer) => answer.questionId === questionId);
-  const scopeName = (id: string) => view.scope.find((system) => system.id === id)?.name ?? view.addable.find((system) => system.id === id)?.name ?? "this System";
 
   return (
     <>
@@ -288,6 +287,99 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
         </div>
       </section>
 
+      <ReviewDecisions
+        view={view}
+        busy={busy}
+        decision={decision}
+        rationale={rationale}
+        followUps={followUps}
+        escalateToId={escalateToId}
+        hasGap={hasGap}
+        decisionReady={decisionReady}
+        setDecision={setDecision}
+        setRationale={setRationale}
+        setFollowUp={setFollowUp}
+        removeFollowUp={(index) => setFollowUps((current) => current.filter((_, i) => i !== index))}
+        addFollowUp={() => setFollowUps((current) => [...current, { ...BLANK_FOLLOW_UP }])}
+        setEscalateToId={setEscalateToId}
+        decide={decide}
+        acknowledge={acknowledge}
+        followUpLine={followUpLine}
+      />
+
+      <ReviewQuestionnaireAndEvidence
+        view={view}
+        busy={busy}
+        drafts={drafts}
+        dirty={dirty}
+        evidenceDraft={{ title, url, reference, specific, coverIds }}
+        setDraft={setDraft}
+        saveAnswers={saveAnswers}
+        submit={submit}
+        addEvidence={addEvidence}
+        removeEvidence={removeEvidence}
+        setTitle={setTitle}
+        setUrl={setUrl}
+        setReference={setReference}
+        setSpecific={setSpecific}
+        setCoverIds={setCoverIds}
+      />
+
+      <ReviewScopeAndCoverage
+        view={view}
+        busy={busy}
+        scopeChange={scopeChange}
+        reason={reason}
+        setScopeChange={setScopeChange}
+        setReason={setReason}
+        changeScope={changeScope}
+      />
+
+      <ReviewRevisionsAndHistory view={view} />
+    </>
+  );
+}
+
+function ReviewDecisions({
+  view,
+  busy,
+  decision,
+  rationale,
+  followUps,
+  escalateToId,
+  hasGap,
+  decisionReady,
+  setDecision,
+  setRationale,
+  setFollowUp,
+  removeFollowUp,
+  addFollowUp,
+  setEscalateToId,
+  decide,
+  acknowledge,
+  followUpLine,
+}: {
+  view: ReviewPageView;
+  busy: boolean;
+  decision: Decision | "";
+  rationale: string;
+  followUps: FollowUpDraft[];
+  escalateToId: string;
+  hasGap: boolean;
+  decisionReady: boolean;
+  setDecision: (value: Decision) => void;
+  setRationale: (value: string) => void;
+  setFollowUp: (index: number, patch: Partial<FollowUpDraft>) => void;
+  removeFollowUp: (index: number) => void;
+  addFollowUp: () => void;
+  setEscalateToId: (value: string) => void;
+  decide: (event: React.FormEvent) => Promise<void>;
+  acknowledge: () => Promise<void>;
+  followUpLine: (item: ReviewPageView["followUps"][number]) => React.ReactNode;
+}) {
+  const { can, decideOptions: options } = view;
+  return (
+    <>
       {view.decision && (
         <section className="hc-card" aria-labelledby="vr-d-h">
           <div className="hc-card-h">
@@ -382,7 +474,7 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
                       </label>
                       {followUps.length > 1 && (
                         <div className="vd-btns">
-                          <button type="button" className="hc-btn" disabled={busy} onClick={() => setFollowUps((current) => current.filter((_, i) => i !== index))}>
+                          <button type="button" className="hc-btn" disabled={busy} onClick={() => removeFollowUp(index)}>
                             Remove follow-up {index + 1}
                           </button>
                         </div>
@@ -390,7 +482,7 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
                     </fieldset>
                   ))}
                   <div className="vd-btns">
-                    <button type="button" className="hc-btn" disabled={busy} onClick={() => setFollowUps((current) => [...current, { ...BLANK_FOLLOW_UP }])}>
+                    <button type="button" className="hc-btn" disabled={busy} onClick={addFollowUp}>
                       Add another follow-up
                     </button>
                   </div>
@@ -441,7 +533,48 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
           </div>
         </section>
       )}
+    </>
+  );
+}
 
+function ReviewQuestionnaireAndEvidence({
+  view,
+  busy,
+  drafts,
+  dirty,
+  evidenceDraft,
+  setDraft,
+  saveAnswers,
+  submit,
+  addEvidence,
+  removeEvidence,
+  setTitle,
+  setUrl,
+  setReference,
+  setSpecific,
+  setCoverIds,
+}: {
+  view: ReviewPageView;
+  busy: boolean;
+  drafts: Record<string, Draft>;
+  dirty: boolean;
+  evidenceDraft: { title: string; url: string; reference: string; specific: boolean; coverIds: string[] };
+  setDraft: (id: string, patch: Partial<Draft>) => void;
+  saveAnswers: () => Promise<boolean>;
+  submit: () => Promise<void>;
+  addEvidence: (event: React.FormEvent) => Promise<void>;
+  removeEvidence: (id: string) => Promise<void>;
+  setTitle: (value: string) => void;
+  setUrl: (value: string) => void;
+  setReference: (value: string) => void;
+  setSpecific: (value: boolean) => void;
+  setCoverIds: React.Dispatch<React.SetStateAction<string[]>>;
+}) {
+  const { can } = view;
+  const { title, url, reference, specific, coverIds } = evidenceDraft;
+  const answerOf = (questionId: string) => view.answers.find((answer) => answer.questionId === questionId);
+  return (
+    <>
       <section className="hc-card" aria-labelledby="vr-q-h">
         <div className="hc-card-h">
           <h2 id="vr-q-h">Questions</h2>
@@ -565,7 +698,31 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
           )}
         </div>
       </section>
+    </>
+  );
+}
 
+function ReviewScopeAndCoverage({
+  view,
+  busy,
+  scopeChange,
+  reason,
+  setScopeChange,
+  setReason,
+  changeScope,
+}: {
+  view: ReviewPageView;
+  busy: boolean;
+  scopeChange: ScopeChange | null;
+  reason: string;
+  setScopeChange: (value: ScopeChange | null) => void;
+  setReason: (value: string) => void;
+  changeScope: (event: React.FormEvent) => Promise<void>;
+}) {
+  const { can } = view;
+  const scopeName = (id: string) => view.scope.find((system) => system.id === id)?.name ?? view.addable.find((system) => system.id === id)?.name ?? "this System";
+  return (
+    <>
       <section className="hc-card" aria-labelledby="vr-s-h">
         <div className="hc-card-h">
           <h2 id="vr-s-h">Scope</h2>
@@ -640,7 +797,13 @@ export function VendorReviewPage({ view }: { view: ReviewPageView }) {
           )}
         </div>
       </section>
+    </>
+  );
+}
 
+function ReviewRevisionsAndHistory({ view }: { view: ReviewPageView }) {
+  return (
+    <>
       <section className="hc-card" aria-labelledby="vr-r-h">
         <div className="hc-card-h">
           <h2 id="vr-r-h">Revisions</h2>
