@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { FUTURE_SLACK_MS } from "@/lib/organization-evidence";
-import { formatDay } from "@/app/systems/[id]/system-page-logic";
+import { formatDay } from "@/lib/format";
 import { completeEvidenceRenewalRequest, lockTargetOf, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
 import { outcomeOf } from "@/lib/evidence-renewal-revisions";
 import { reconcileEvidenceRenewalEligibility, renewalIneligibleReason } from "@/lib/evidence-renewal-eligibility";

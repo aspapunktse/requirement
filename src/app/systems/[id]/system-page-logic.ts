@@ -1,5 +1,6 @@
 import type { ControlAssessmentStatus, OnboardingStatus, RiskSeverity, RiskStatus } from "@prisma/client";
 import type { EffectiveSource } from "@/lib/effective-status";
+import { formatDay } from "@/lib/format";
 import {
   RISK_LEVELS,
   TAB_KEYS,
@@ -9,6 +10,8 @@ import {
   type SourceKey,
   type TabKey,
 } from "./system-page-types";
+
+export { formatDay };
 
 /**
  * The rules behind the System page (design proposal A "Cockpit", issue #243), pure so the server loader
@@ -139,14 +142,6 @@ export function lifecycleStages(status: OnboardingStatus): LifecycleStage[] {
     const state = status === "ONBOARDED" ? "past" : index < at ? "past" : index === at ? "now" : "todo";
     return { key, label: labels[key], state };
   });
-}
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "26 Oct 2026" in UTC, so the server and the browser print the same day. */
-export function formatDay(iso: string): string {
-  const date = new Date(iso);
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
 /** The line under the stepper: who submitted it and when, and what it is waiting for. */

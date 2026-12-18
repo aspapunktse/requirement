@@ -1,6 +1,6 @@
 import { Prisma, type UserRole, type VendorReviewHistoryKind } from "@prisma/client";
 import { SYSTEM_ACTOR } from "@/lib/change-events";
-import { formatDay } from "@/app/systems/[id]/system-page-logic";
+import { formatDay } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { visibleSystemsWhere } from "@/lib/system-visibility";

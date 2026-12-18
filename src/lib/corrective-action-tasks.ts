@@ -1,8 +1,8 @@
 import type { CorrectiveActionStatus, Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
-import type { TaskRow } from "@/components/ui/TaskTable";
-import { formatDay } from "@/app/systems/[id]/system-page-logic";
+import type { TaskRow } from "@/lib/task-row";
+import { formatDay } from "@/lib/format";
 import { utcToday } from "@/lib/vendor-review-rules";
 import { auditTeamReason, canAssignCorrectiveActions, CORRECTIVE_ACTION_STATUS_LABEL, correctiveActionIsOverdue, roleAndStateEligible } from "@/lib/corrective-action-rules";
 import { ineligibleAssignedActionIds, targetOwnerIdOf } from "@/lib/corrective-actions";

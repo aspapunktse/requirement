@@ -1,9 +1,9 @@
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import { DEACTIVATED_MARK } from "@/lib/active-user";
-import { formatDay } from "@/app/systems/[id]/system-page-logic";
+import { formatDay } from "@/lib/format";
 import { canManageVendorReviews, isEscalationRecipient, isOverdue, utcToday } from "@/lib/vendor-review-rules";
 
 /**
