@@ -79,6 +79,13 @@ type Db = PrismaClient;
 
 const TRANSACTION_OPTIONS = { timeout: 300_000, maxWait: 30_000 };
 
+const existingFrameworkInclude = {
+  requirements: { include: { mappings: { include: { control: { select: { id: true, code: true } } } } } },
+} satisfies Prisma.FrameworkInclude;
+
+type ExistingFramework = Prisma.FrameworkGetPayload<{ include: typeof existingFrameworkInclude }>;
+type ExistingRequirement = ExistingFramework["requirements"][number];
+
 type ControlRow = Prisma.ControlGetPayload<{
   include: { deploymentFacets: { select: { name: true } }; originFramework: { select: { name: true; version: true } } };
 }>;
@@ -163,25 +170,23 @@ function addSummaries(a: RecomputeSummary | null, b: RecomputeSummary | null): R
   };
 }
 
-export async function loadFramework(db: Db, data: FrameworkImport, options: LoadOptions = {}): Promise<LoadResult> {
+type ValidatedImport = {
+  status: "valid";
+  supersedesId: string | null | undefined;
+  controlRows: ControlRow[];
+  controlByCode: Map<string, ControlRow>;
+  facetIdByName: Map<string, string>;
+  controlWrites: ControlWrite[];
+};
+
+/** Gather every database validation problem before any writes. */
+async function validateImport(
+  db: Db,
+  data: FrameworkImport,
+  existing: ExistingFramework | null,
+  label: string,
+): Promise<ValidatedImport | Extract<LoadResult, { status: "invalid" }>> {
   const { framework: file } = data;
-  const label = frameworkLabel(file);
-
-  const existing = await db.framework.findUnique({
-    where: { name_version: { name: file.name, version: file.version } },
-    include: {
-      requirements: { include: { mappings: { include: { control: { select: { id: true, code: true } } } } } },
-    },
-  });
-
-  if (existing?.status === "PUBLISHED" && !options.allowPublished) {
-    return {
-      status: "refused",
-      reason: `Framework ${label} is Published. Nothing was changed; pass --allow-published to update a Published Framework.`,
-    };
-  }
-
-  // --- Validate against the database: nothing is written until this passes. ---
   const problems: string[] = [];
 
   const wantsBase = file.isBase ?? false;
@@ -253,22 +258,13 @@ export async function loadFramework(db: Db, data: FrameworkImport, options: Load
   });
 
   if (problems.length > 0) return { status: "invalid", problems };
+  return { status: "valid", supersedesId, controlRows, controlByCode, facetIdByName, controlWrites };
+}
 
-  // --- Plan the writes. ---
-  const isPublished = existing?.status === "PUBLISHED";
-  const existingRequirements = new Map((existing?.requirements ?? []).map((requirement) => [requirement.code, requirement]));
-  const fileRequirementCodes = new Set(data.requirements.map((requirement) => requirement.code));
-
-  const frameworkData = {
-    ...(file.description !== undefined && (!existing || file.description !== existing.description) && { description: file.description }),
-    ...(file.licensing !== undefined && (!existing || file.licensing !== existing.licensing) && { licensing: file.licensing }),
-    ...(file.strictComplianceRequired !== undefined &&
-      (!existing || file.strictComplianceRequired !== existing.strictComplianceRequired) && {
-        strictComplianceRequired: file.strictComplianceRequired,
-      }),
-    ...(supersedesId !== undefined && (!existing || supersedesId !== existing.supersedesId) && { supersedesId }),
-  };
-
+function diffRequirementsAndMappings(
+  requirements: FrameworkImport["requirements"],
+  existingRequirements: Map<string, ExistingRequirement>,
+) {
   const requirementCreates: ImportRequirement[] = [];
   const requirementUpdates: { id: string; code: string; data: { section?: string; title?: string; text?: string } }[] = [];
   const mappingCreates: MappingCreate[] = [];
@@ -277,7 +273,7 @@ export async function loadFramework(db: Db, data: FrameworkImport, options: Load
   let requirementsUnchanged = 0;
   let mappingsUnchanged = 0;
 
-  for (const requirement of data.requirements) {
+  for (const requirement of requirements) {
     const row = existingRequirements.get(requirement.code);
     if (!row) {
       requirementCreates.push(requirement);
@@ -341,6 +337,43 @@ export async function loadFramework(db: Db, data: FrameworkImport, options: Load
     }
   }
 
+  return {
+    requirementCreates,
+    requirementUpdates,
+    mappingCreates,
+    mappingUpdates,
+    mappingRemovals,
+    requirementsUnchanged,
+    mappingsUnchanged,
+  };
+}
+
+function planImport(data: FrameworkImport, existing: ExistingFramework | null, validation: ValidatedImport) {
+  const { framework: file } = data;
+  const { supersedesId, controlWrites } = validation;
+  const existingRequirements = new Map((existing?.requirements ?? []).map((requirement) => [requirement.code, requirement]));
+  const fileRequirementCodes = new Set(data.requirements.map((requirement) => requirement.code));
+
+  const frameworkData = {
+    ...(file.description !== undefined && (!existing || file.description !== existing.description) && { description: file.description }),
+    ...(file.licensing !== undefined && (!existing || file.licensing !== existing.licensing) && { licensing: file.licensing }),
+    ...(file.strictComplianceRequired !== undefined &&
+      (!existing || file.strictComplianceRequired !== existing.strictComplianceRequired) && {
+        strictComplianceRequired: file.strictComplianceRequired,
+      }),
+    ...(supersedesId !== undefined && (!existing || supersedesId !== existing.supersedesId) && { supersedesId }),
+  };
+
+  const {
+    requirementCreates,
+    requirementUpdates,
+    mappingCreates,
+    mappingUpdates,
+    mappingRemovals,
+    requirementsUnchanged,
+    mappingsUnchanged,
+  } = diffRequirementsAndMappings(data.requirements, existingRequirements);
+
   const notInFile = [...existingRequirements.keys()].filter((code) => !fileRequirementCodes.has(code));
   const writableControls = controlWrites.filter((write) => !write.existing || hasWrites(write));
   const frameworkAction: LoadSummary["framework"] = !existing
@@ -379,6 +412,199 @@ export async function loadFramework(db: Db, data: FrameworkImport, options: Load
     mappingCreates.length + mappingUpdates.length + mappingRemovals.length > 0 ||
     writableControls.length > 0;
 
+  return {
+    existingRequirements,
+    frameworkData,
+    frameworkAction,
+    writableControls,
+    requirementCreates,
+    requirementUpdates,
+    mappingCreates,
+    mappingUpdates,
+    mappingRemovals,
+    summary,
+  };
+}
+
+type ImportPlan = ReturnType<typeof planImport>;
+
+async function writeFrameworkAndControls(
+  tx: Prisma.TransactionClient,
+  file: FrameworkImport["framework"],
+  existing: ExistingFramework | null,
+  plan: ImportPlan,
+  validation: ValidatedImport,
+) {
+  const { frameworkAction, frameworkData, writableControls } = plan;
+  const { controlRows, facetIdByName } = validation;
+  let createdFramework: { id: string } | null = null;
+  if (!existing) {
+    createdFramework = await tx.framework.create({
+      data: { name: file.name, version: file.version, ...frameworkData },
+      select: { id: true },
+    });
+  } else if (frameworkAction === "updated") {
+    await tx.framework.update({ where: { id: existing.id }, data: frameworkData });
+  }
+  const frameworkId = (existing?.id ?? createdFramework?.id)!;
+
+  const controlIdByCode = new Map<string, string>(controlRows.map((control) => [control.code, control.id]));
+  for (const write of writableControls) {
+    const facets = (write.facetNames ?? write.file.deploymentFacets ?? []).map((name) => ({ id: facetIdByName.get(name)! }));
+    if (!write.existing) {
+      const c = write.file;
+      const created = await tx.control.create({
+        data: {
+          code: c.code,
+          title: c.title,
+          description: c.description,
+          category: c.category,
+          mandatory: c.mandatory ?? true,
+          applicability: c.applicability,
+          question: c.question ?? null,
+          intent: c.intent ?? null,
+          examples: c.examples ?? [],
+          minSensitivityLevel: c.minSensitivityLevel ?? null,
+          minIntegrityImpactLevel: c.minIntegrityImpactLevel ?? null,
+          minAvailabilityImpactLevel: c.minAvailabilityImpactLevel ?? null,
+          originFrameworkId: frameworkId,
+          deploymentFacets: { connect: facets },
+        },
+      });
+      await createOrganizationImplementationFor(tx, created);
+      controlIdByCode.set(created.code, created.id);
+    } else {
+      await tx.control.update({
+        where: { id: write.existing.id },
+        data: { ...write.data, ...(write.facetNames !== undefined && { deploymentFacets: { set: facets } }) },
+      });
+    }
+  }
+
+  return { frameworkId, controlIdByCode };
+}
+
+async function applyImport(
+  tx: Prisma.TransactionClient,
+  file: FrameworkImport["framework"],
+  existing: ExistingFramework | null,
+  plan: ImportPlan,
+  validation: ValidatedImport,
+  note: string | undefined,
+) {
+  const { frameworkId, controlIdByCode } = await writeFrameworkAndControls(tx, file, existing, plan, validation);
+  const { existingRequirements, requirementCreates, requirementUpdates, mappingCreates, mappingUpdates, mappingRemovals } = plan;
+  const isPublished = existing?.status === "PUBLISHED";
+
+  // Requirements: new ones in one statement, changed ones one by one.
+  const requirementIdByCode = new Map(existingRequirements.size ? [...existingRequirements].map(([code, row]) => [code, row.id]) : []);
+  if (requirementCreates.length > 0) {
+    await tx.requirement.createMany({
+      data: requirementCreates.map((r) => ({ frameworkId, code: r.code, section: r.section, title: r.title, text: r.text })),
+    });
+    const created = await tx.requirement.findMany({
+      where: { frameworkId, code: { in: requirementCreates.map((r) => r.code) } },
+      select: { id: true, code: true },
+    });
+    for (const row of created) requirementIdByCode.set(row.code, row.id);
+  }
+  for (const update of requirementUpdates) {
+    await tx.requirement.update({ where: { id: update.id }, data: update.data });
+  }
+
+  const frameworkRef = { name: file.name, version: file.version };
+  if (mappingRemovals.length > 0) {
+    await tx.controlMapping.deleteMany({ where: { id: { in: mappingRemovals.map((m) => m.id) } } });
+  }
+  if (mappingCreates.length > 0) {
+    await tx.controlMapping.createMany({
+      data: mappingCreates.map((m) => ({
+        requirementId: requirementIdByCode.get(m.requirementCode)!,
+        controlId: controlIdByCode.get(m.controlCode)!,
+        coverage: m.coverage,
+        rationale: m.rationale,
+      })),
+    });
+  }
+  for (const update of mappingUpdates) {
+    await tx.controlMapping.update({
+      where: { id: update.id },
+      data: { coverage: update.to, ...(update.rationale !== undefined && { rationale: update.rationale }) },
+    });
+  }
+
+  // A Control whose last mapping to this Framework just went is no longer first round for it (#319); checked
+  // after the creates, so a Control that is mapped again in the same file keeps its marking.
+  if (mappingRemovals.length > 0) {
+    await dropOrphanedFirstRoundMarkings(tx, frameworkId, [...new Set(mappingRemovals.map((m) => m.controlId))]);
+  }
+
+  // A Full mapping makes a Requirement covered, so a gap acceptance on an existing Requirement no longer applies.
+  const fullOnExisting = new Set<string>();
+  for (const creation of mappingCreates) {
+    if (creation.coverage === "FULL" && existingRequirements.has(creation.requirementCode)) {
+      fullOnExisting.add(existingRequirements.get(creation.requirementCode)!.id);
+    }
+  }
+  for (const update of mappingUpdates) if (update.to === "FULL") fullOnExisting.add(update.requirementId);
+  for (const requirementId of fullOnExisting) await clearGapAcceptance(tx, requirementId);
+
+  // Published: the same Change Events as a UI edit (a rationale-only edit is not logged, like the UI).
+  let events = 0;
+  if (isPublished) {
+    for (const removal of mappingRemovals) {
+      await logMappingChange(
+        { change: "removed", framework: frameworkRef, requirementCode: removal.requirementCode, controlCode: removal.controlCode, from: removal.coverage, to: null, note },
+        SYSTEM_ACTOR,
+        tx,
+      );
+      events += 1;
+    }
+    for (const creation of mappingCreates) {
+      await logMappingChange(
+        { change: "added", framework: frameworkRef, requirementCode: creation.requirementCode, controlCode: creation.controlCode, from: null, to: creation.coverage, note },
+        SYSTEM_ACTOR,
+        tx,
+      );
+      events += 1;
+    }
+    for (const update of mappingUpdates) {
+      if (update.from === update.to) continue;
+      await logMappingChange(
+        { change: "changed", framework: frameworkRef, requirementCode: update.requirementCode, controlCode: update.controlCode, from: update.from, to: update.to, note },
+        SYSTEM_ACTOR,
+        tx,
+      );
+      events += 1;
+    }
+  }
+  return { events, controlIdByCode };
+}
+
+export async function loadFramework(db: Db, data: FrameworkImport, options: LoadOptions = {}): Promise<LoadResult> {
+  const { framework: file } = data;
+  const label = frameworkLabel(file);
+
+  const existing = await db.framework.findUnique({
+    where: { name_version: { name: file.name, version: file.version } },
+    include: existingFrameworkInclude,
+  });
+
+  if (existing?.status === "PUBLISHED" && !options.allowPublished) {
+    return {
+      status: "refused",
+      reason: `Framework ${label} is Published. Nothing was changed; pass --allow-published to update a Published Framework.`,
+    };
+  }
+
+  const validation = await validateImport(db, data, existing, label);
+  if (validation.status === "invalid") return validation;
+
+  const plan = planImport(data, existing, validation);
+  const { summary, mappingCreates, mappingRemovals } = plan;
+  const { controlByCode, controlWrites } = validation;
+  const isPublished = existing?.status === "PUBLISHED";
+
   const done = (status: "DRAFT" | "PUBLISHED"): LoadResult => ({
     status: "loaded",
     framework: { name: file.name, version: file.version, status },
@@ -414,135 +640,10 @@ export async function loadFramework(db: Db, data: FrameworkImport, options: Load
   }
 
   // --- Write everything for this file in one transaction. ---
-  const written = await db.$transaction(async (tx) => {
-    let createdFramework: { id: string } | null = null;
-    if (!existing) {
-      createdFramework = await tx.framework.create({
-        data: { name: file.name, version: file.version, ...frameworkData },
-        select: { id: true },
-      });
-    } else if (frameworkAction === "updated") {
-      await tx.framework.update({ where: { id: existing.id }, data: frameworkData });
-    }
-    const frameworkId = (existing?.id ?? createdFramework?.id)!;
-
-    const controlIdByCode = new Map<string, string>(controlRows.map((control) => [control.code, control.id]));
-    for (const write of writableControls) {
-      const facets = (write.facetNames ?? write.file.deploymentFacets ?? []).map((name) => ({ id: facetIdByName.get(name)! }));
-      if (!write.existing) {
-        const c = write.file;
-        const created = await tx.control.create({
-          data: {
-            code: c.code,
-            title: c.title,
-            description: c.description,
-            category: c.category,
-            mandatory: c.mandatory ?? true,
-            applicability: c.applicability,
-            question: c.question ?? null,
-            intent: c.intent ?? null,
-            examples: c.examples ?? [],
-            minSensitivityLevel: c.minSensitivityLevel ?? null,
-            minIntegrityImpactLevel: c.minIntegrityImpactLevel ?? null,
-            minAvailabilityImpactLevel: c.minAvailabilityImpactLevel ?? null,
-            originFrameworkId: frameworkId,
-            deploymentFacets: { connect: facets },
-          },
-        });
-        await createOrganizationImplementationFor(tx, created);
-        controlIdByCode.set(created.code, created.id);
-      } else {
-        await tx.control.update({
-          where: { id: write.existing.id },
-          data: { ...write.data, ...(write.facetNames !== undefined && { deploymentFacets: { set: facets } }) },
-        });
-      }
-    }
-
-    // Requirements: new ones in one statement, changed ones one by one.
-    const requirementIdByCode = new Map(existingRequirements.size ? [...existingRequirements].map(([code, row]) => [code, row.id]) : []);
-    if (requirementCreates.length > 0) {
-      await tx.requirement.createMany({
-        data: requirementCreates.map((r) => ({ frameworkId, code: r.code, section: r.section, title: r.title, text: r.text })),
-      });
-      const created = await tx.requirement.findMany({
-        where: { frameworkId, code: { in: requirementCreates.map((r) => r.code) } },
-        select: { id: true, code: true },
-      });
-      for (const row of created) requirementIdByCode.set(row.code, row.id);
-    }
-    for (const update of requirementUpdates) {
-      await tx.requirement.update({ where: { id: update.id }, data: update.data });
-    }
-
-    const frameworkRef = { name: file.name, version: file.version };
-    if (mappingRemovals.length > 0) {
-      await tx.controlMapping.deleteMany({ where: { id: { in: mappingRemovals.map((m) => m.id) } } });
-    }
-    if (mappingCreates.length > 0) {
-      await tx.controlMapping.createMany({
-        data: mappingCreates.map((m) => ({
-          requirementId: requirementIdByCode.get(m.requirementCode)!,
-          controlId: controlIdByCode.get(m.controlCode)!,
-          coverage: m.coverage,
-          rationale: m.rationale,
-        })),
-      });
-    }
-    for (const update of mappingUpdates) {
-      await tx.controlMapping.update({
-        where: { id: update.id },
-        data: { coverage: update.to, ...(update.rationale !== undefined && { rationale: update.rationale }) },
-      });
-    }
-
-    // A Control whose last mapping to this Framework just went is no longer first round for it (#319); checked
-    // after the creates, so a Control that is mapped again in the same file keeps its marking.
-    if (mappingRemovals.length > 0) {
-      await dropOrphanedFirstRoundMarkings(tx, frameworkId, [...new Set(mappingRemovals.map((m) => m.controlId))]);
-    }
-
-    // A Full mapping makes a Requirement covered, so a gap acceptance on an existing Requirement no longer applies.
-    const fullOnExisting = new Set<string>();
-    for (const creation of mappingCreates) {
-      if (creation.coverage === "FULL" && existingRequirements.has(creation.requirementCode)) {
-        fullOnExisting.add(existingRequirements.get(creation.requirementCode)!.id);
-      }
-    }
-    for (const update of mappingUpdates) if (update.to === "FULL") fullOnExisting.add(update.requirementId);
-    for (const requirementId of fullOnExisting) await clearGapAcceptance(tx, requirementId);
-
-    // Published: the same Change Events as a UI edit (a rationale-only edit is not logged, like the UI).
-    let events = 0;
-    if (isPublished) {
-      for (const removal of mappingRemovals) {
-        await logMappingChange(
-          { change: "removed", framework: frameworkRef, requirementCode: removal.requirementCode, controlCode: removal.controlCode, from: removal.coverage, to: null, note },
-          SYSTEM_ACTOR,
-          tx,
-        );
-        events += 1;
-      }
-      for (const creation of mappingCreates) {
-        await logMappingChange(
-          { change: "added", framework: frameworkRef, requirementCode: creation.requirementCode, controlCode: creation.controlCode, from: null, to: creation.coverage, note },
-          SYSTEM_ACTOR,
-          tx,
-        );
-        events += 1;
-      }
-      for (const update of mappingUpdates) {
-        if (update.from === update.to) continue;
-        await logMappingChange(
-          { change: "changed", framework: frameworkRef, requirementCode: update.requirementCode, controlCode: update.controlCode, from: update.from, to: update.to, note },
-          SYSTEM_ACTOR,
-          tx,
-        );
-        events += 1;
-      }
-    }
-    return { events, controlIdByCode };
-  }, TRANSACTION_OPTIONS);
+  const written = await db.$transaction(
+    (tx) => applyImport(tx, file, existing, plan, validation, note),
+    TRANSACTION_OPTIONS,
+  );
 
   summary.changeEvents = written.events;
 
