@@ -336,6 +336,254 @@ export const AD_HOC_RISKS: { title: string; description: string }[] = [
 type Step = { id: string; title: string };
 void ({} as Step);
 
+type Random = () => number;
+type PickRandom = <T>(items: readonly T[]) => T;
+type Facet = CatalogInput["facets"][number];
+
+function planClassification(
+  status: OnboardingStatus,
+  informationTypes: CatalogInput["informationTypes"],
+  levelsAvailable: number[],
+  rnd: Random,
+  pick: PickRandom,
+) {
+  // Information Types and the Sensitivity Level they set the floor for (ADR 0012).
+  const typeRoll = rnd();
+  const typeCount = informationTypes.length === 0 ? 0 : typeRoll < 0.35 ? 0 : typeRoll < 0.8 ? 1 : typeRoll < 0.95 ? 2 : 3;
+  const typeIds: string[] = [];
+  while (typeIds.length < Math.min(typeCount, informationTypes.length)) {
+    const type = pick(informationTypes);
+    if (!typeIds.includes(type.id)) typeIds.push(type.id);
+  }
+  const types = typeIds.map((typeId) => informationTypes.find((type) => type.id === typeId)!);
+  const floor = types.length === 0 ? null : Math.max(...types.map((type) => type.sensitivityLevel));
+  const levelRoll = rnd();
+  const pickedLevel = levelsAvailable.length === 0 ? null : levelsAvailable[Math.min(levelsAvailable.length - 1, Math.floor(levelRoll * levelRoll * levelsAvailable.length * 1.4))];
+  const unclassifiedDraft = status === "DRAFT" && types.length === 0 && rnd() < 0.3;
+  let sensitivityLevel: number | null = unclassifiedDraft || levelsAvailable.length === 0 ? null : pickedLevel === null ? null : Math.max(pickedLevel, floor ?? 0);
+  if (sensitivityLevel !== null && !levelsAvailable.includes(sensitivityLevel)) sensitivityLevel = levelsAvailable.find((level) => level >= sensitivityLevel!) ?? levelsAvailable[levelsAvailable.length - 1];
+  if (floor !== null && (sensitivityLevel === null || sensitivityLevel < floor)) sensitivityLevel = floor;
+
+  const levelOf = (): ImpactLevel | null => (status === "DRAFT" && rnd() < 0.25 ? null : LEVELS[Math.floor(rnd() * 4)]);
+  const integrityImpactLevel = levelOf();
+  const availabilityImpactLevel = levelOf();
+
+  return { typeIds, types, sensitivityLevel, integrityImpactLevel, availabilityImpactLevel };
+}
+
+function planLifecycle(status: OnboardingStatus, rnd: Random) {
+  // State that fits the status.
+  const doneShare =
+    status === "ONBOARDED" ? 0.85 + rnd() * 0.15
+    : status === "APPROVED" ? 0.7 + rnd() * 0.25
+    : status === "IN_REVIEW" ? 0.35 + rnd() * 0.45
+    : status === "DRAFT" ? (rnd() < 0.3 ? 0 : rnd() * 0.3)
+    : 0.2 + rnd() * 0.4;
+  const questions = status === "IN_REVIEW" || status === "DRAFT" ? (rnd() < 0.45 ? 1 + Math.floor(rnd() * 5) : 0) : rnd() < 0.08 ? 1 : 0;
+  const riskCount = Math.floor(rnd() * rnd() * 6);
+  const returnedToDraft = status === "DRAFT" && rnd() < 0.2;
+
+  // Dates: how long ago the last change was, then the steps before it.
+  const updatedDaysAgo = status === "DRAFT" ? Math.floor(rnd() * 200) : Math.floor(rnd() * rnd() * 220);
+  const gap = (min: number, spread: number) => min + Math.floor(rnd() * spread);
+  let submittedDaysAgo: number | null = null;
+  let decidedDaysAgo: number | null = null;
+  let onboardedDaysAgo: number | null = null;
+  if (status === "ONBOARDED") {
+    onboardedDaysAgo = updatedDaysAgo;
+    decidedDaysAgo = onboardedDaysAgo + gap(1, 10);
+    submittedDaysAgo = decidedDaysAgo + gap(2, 20);
+  } else if (status === "APPROVED") {
+    decidedDaysAgo = updatedDaysAgo;
+    submittedDaysAgo = decidedDaysAgo + gap(2, 20);
+  } else if (status === "IN_REVIEW") {
+    submittedDaysAgo = updatedDaysAgo;
+  } else if (returnedToDraft) {
+    decidedDaysAgo = updatedDaysAgo + gap(0, 4);
+    submittedDaysAgo = decidedDaysAgo + gap(1, 10);
+  }
+  const lastStep = submittedDaysAgo ?? updatedDaysAgo;
+  const createdDaysAgo = Math.min(lastStep + gap(8, 60), Math.max(lastStep + 8, 300));
+
+  return {
+    doneShare,
+    questions,
+    riskCount,
+    returnedToDraft,
+    timeline: { createdDaysAgo, updatedDaysAgo, submittedDaysAgo, decidedDaysAgo, onboardedDaysAgo },
+  };
+}
+
+function planVendorDetails(
+  name: string,
+  vendor: string | null,
+  needsVendorDetails: boolean,
+  rnd: Random,
+  pick: PickRandom,
+): PlannedDetails | null {
+  // Vendor details (#357): required by a facet like SaaS, otherwise there for most vendor Systems.
+  let details: PlannedDetails | null = null;
+  if (vendor && (needsVendorDetails || rnd() < 0.6)) {
+    const hasContract = rnd() < 0.8;
+    details = {
+      vendorWebsiteUrl: `https://www.${slug(vendor)}.example`,
+      serviceUrl: `https://${slug(name)}.example.com`,
+      productPlan: pick(PRODUCT_PLANS),
+      dataLocation: pick(DATA_LOCATIONS),
+      dataProcessingAgreement: pick(DPA_STATUSES),
+      contractReference: hasContract ? `C-${2024 + Math.floor(rnd() * 3)}-${String(100 + Math.floor(rnd() * 900))}` : null,
+      contractRenewsInMonths: hasContract ? 2 + Math.floor(rnd() * 34) : null,
+      noticePeriodMonths: hasContract ? 1 + Math.floor(rnd() * 6) : null,
+    };
+  } else if (needsVendorDetails) {
+    details = null;
+  }
+
+  return details;
+}
+
+function planSystems({
+  chosen,
+  pool,
+  owners,
+  facets,
+  vendorFacet,
+  cloudFacet,
+  onPremFacet,
+  businessUnits,
+  informationTypes,
+  levelsAvailable,
+  publishedNonBase,
+  suggestable,
+  rnd,
+  pick,
+}: {
+  chosen: typeof NAMES;
+  pool: OnboardingStatus[];
+  owners: PlannedUser[];
+  facets: CatalogInput["facets"];
+  vendorFacet: Facet;
+  cloudFacet: Facet;
+  onPremFacet: Facet;
+  businessUnits: CatalogInput["businessUnits"];
+  informationTypes: CatalogInput["informationTypes"];
+  levelsAvailable: number[];
+  publishedNonBase: CatalogInput["frameworks"];
+  suggestable: Set<string>;
+  rnd: Random;
+  pick: PickRandom;
+}): PlannedSystem[] {
+  const systems: PlannedSystem[] = [];
+  let poolIndex = 0;
+  chosen.forEach(([name, vendor], index) => {
+    const id = `${MARKER}sys-${String(index + 1).padStart(3, "0")}`;
+    const providerKind = providerKindOf(name);
+    const status: OnboardingStatus = providerKind ? "ONBOARDED" : pool[poolIndex++];
+    const owner = pick(owners);
+
+    // Deployment Facets, as `data.js` does: a vendor System is mostly SaaS, otherwise cloud and/or on-premises.
+    let facetIds: string[];
+    if (providerKind === "identity") facetIds = [vendor ? vendorFacet.id : cloudFacet.id];
+    else if (providerKind === "cloud") facetIds = [cloudFacet.id];
+    else if (providerKind === "backup") facetIds = [onPremFacet.id, cloudFacet.id];
+    else if (providerKind === "cdn") facetIds = [vendorFacet.id];
+    else if (vendor && rnd() < 0.7) facetIds = [vendorFacet.id];
+    else facetIds = rnd() < 0.5 ? [cloudFacet.id] : rnd() < 0.6 ? [onPremFacet.id] : [cloudFacet.id, onPremFacet.id];
+    facetIds = [...new Set(facetIds)];
+    const needsVendorDetails = facetIds.some((facetId) => facets.find((facet) => facet.id === facetId)?.requiresVendorDetails);
+
+    // Business Units: one, sometimes two.
+    const unit = pick(businessUnits);
+    const unitIds = [unit.id];
+    if (businessUnits.length > 1 && rnd() < 0.3) unitIds.push(pick(businessUnits.filter((other) => other.id !== unit.id)).id);
+
+    const { typeIds, types, sensitivityLevel, integrityImpactLevel, availabilityImpactLevel } = planClassification(
+      status, informationTypes, levelsAvailable, rnd, pick,
+    );
+
+    // Framework Scope: a suggested Framework is added or left out (never left open); sometimes one nobody suggested.
+    const scopeFrameworkIds: string[] = [];
+    const declinedSuggestions: PlannedSystem["declinedSuggestions"] = [];
+    const suggested = [...new Set(types.flatMap((type) => informationTypes.find((entry) => entry.id === type.id)!.suggestedFrameworkIds))].filter((frameworkId) => suggestable.has(frameworkId));
+    for (const frameworkId of suggested) {
+      if (rnd() < 0.65) scopeFrameworkIds.push(frameworkId);
+      else
+        for (const type of types) {
+          if (informationTypes.find((entry) => entry.id === type.id)!.suggestedFrameworkIds.includes(frameworkId)) declinedSuggestions.push({ informationTypeId: type.id, frameworkId });
+        }
+    }
+    if (publishedNonBase.length > 0 && rnd() < 0.15) {
+      const extra = pick(publishedNonBase);
+      if (!scopeFrameworkIds.includes(extra.id) && !declinedSuggestions.some((decline) => decline.frameworkId === extra.id)) scopeFrameworkIds.push(extra.id);
+    }
+
+    const { doneShare, questions, riskCount, returnedToDraft, timeline } = planLifecycle(status, rnd);
+    const details = planVendorDetails(name, vendor, needsVendorDetails, rnd, pick);
+
+    const unitNames = unitIds.map((unitId) => businessUnits.find((entry) => entry.id === unitId)!.name).join(" and ");
+    const description = vendor
+      ? `${name} from ${vendor}, used by ${unitNames}.`
+      : `In-house ${name}, built and run by ${owner.name}'s team for ${unitNames}.`;
+
+    systems.push({
+      index,
+      id,
+      name,
+      vendor,
+      description,
+      status,
+      ownerId: owner.id,
+      facetIds,
+      businessUnitIds: unitIds,
+      sensitivityLevel,
+      integrityImpactLevel,
+      availabilityImpactLevel,
+      informationTypeIds: typeIds,
+      scopeFrameworkIds,
+      declinedSuggestions,
+      isProvider: providerKind !== null,
+      providerKind,
+      dependsOnIds: [],
+      doneShare,
+      openQuestions: questions,
+      riskCount,
+      returnedToDraft,
+      staged: false,
+      businessSystemOwnerId: null,
+      details,
+      timeline,
+    });
+  });
+
+  return systems;
+}
+
+/** Other Systems depend on these Providers so inherited Control status shows. */
+function assignProviderDependencies(
+  systems: PlannedSystem[],
+  cloudFacet: Facet,
+  onPremFacet: Facet,
+  rnd: Random,
+): void {
+  const providersOf = (kind: ProviderKind) => systems.filter((system) => system.providerKind === kind);
+  for (const system of systems) {
+    if (system.isProvider || system.status === "REJECTED") continue;
+    const depends = new Set<string>();
+    const identity = providersOf("identity");
+    const cloud = providersOf("cloud");
+    const backup = providersOf("backup");
+    const cdn = providersOf("cdn");
+    const rolls = [rnd(), rnd(), rnd(), rnd()];
+    const picks = [rnd(), rnd(), rnd(), rnd()];
+    const choose = (list: PlannedSystem[], pickRoll: number) => list[Math.floor(pickRoll * list.length)];
+    if (identity.length > 0 && rolls[0] < 0.45) depends.add(choose(identity, picks[0]).id);
+    if (cloud.length > 0 && system.facetIds.includes(cloudFacet.id) && rolls[1] < 0.6) depends.add(choose(cloud, picks[1]).id);
+    if (backup.length > 0 && system.facetIds.includes(onPremFacet.id) && rolls[2] < 0.6) depends.add(choose(backup, picks[2]).id);
+    if (cdn.length > 0 && rolls[3] < 0.2) depends.add(choose(cdn, picks[3]).id);
+    system.dependsOnIds = [...depends];
+  }
+}
+
 /** Builds the whole estate plan. Pure: the same input always gives the same plan. */
 export function buildEstatePlan(input: CatalogInput): EstatePlan {
   const rnd = makeRng(SEED);
@@ -409,171 +657,23 @@ export function buildEstatePlan(input: CatalogInput): EstatePlan {
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
 
-  const systems: PlannedSystem[] = [];
-  let poolIndex = 0;
-  chosen.forEach(([name, vendor], index) => {
-    const id = `${MARKER}sys-${String(index + 1).padStart(3, "0")}`;
-    const providerKind = providerKindOf(name);
-    const status: OnboardingStatus = providerKind ? "ONBOARDED" : pool[poolIndex++];
-    const owner = pick(owners);
-
-    // Deployment Facets, as `data.js` does: a vendor System is mostly SaaS, otherwise cloud and/or on-premises.
-    let facetIds: string[];
-    if (providerKind === "identity") facetIds = [vendor ? vendorFacet.id : cloudFacet.id];
-    else if (providerKind === "cloud") facetIds = [cloudFacet.id];
-    else if (providerKind === "backup") facetIds = [onPremFacet.id, cloudFacet.id];
-    else if (providerKind === "cdn") facetIds = [vendorFacet.id];
-    else if (vendor && rnd() < 0.7) facetIds = [vendorFacet.id];
-    else facetIds = rnd() < 0.5 ? [cloudFacet.id] : rnd() < 0.6 ? [onPremFacet.id] : [cloudFacet.id, onPremFacet.id];
-    facetIds = [...new Set(facetIds)];
-    const needsVendorDetails = facetIds.some((facetId) => facets.find((facet) => facet.id === facetId)?.requiresVendorDetails);
-
-    // Business Units: one, sometimes two.
-    const unit = pick(businessUnits);
-    const unitIds = [unit.id];
-    if (businessUnits.length > 1 && rnd() < 0.3) unitIds.push(pick(businessUnits.filter((other) => other.id !== unit.id)).id);
-
-    // Information Types and the Sensitivity Level they set the floor for (ADR 0012).
-    const typeRoll = rnd();
-    const typeCount = informationTypes.length === 0 ? 0 : typeRoll < 0.35 ? 0 : typeRoll < 0.8 ? 1 : typeRoll < 0.95 ? 2 : 3;
-    const typeIds: string[] = [];
-    while (typeIds.length < Math.min(typeCount, informationTypes.length)) {
-      const type = pick(informationTypes);
-      if (!typeIds.includes(type.id)) typeIds.push(type.id);
-    }
-    const types = typeIds.map((typeId) => informationTypes.find((type) => type.id === typeId)!);
-    const floor = types.length === 0 ? null : Math.max(...types.map((type) => type.sensitivityLevel));
-    const levelRoll = rnd();
-    const pickedLevel = levelsAvailable.length === 0 ? null : levelsAvailable[Math.min(levelsAvailable.length - 1, Math.floor(levelRoll * levelRoll * levelsAvailable.length * 1.4))];
-    const unclassifiedDraft = status === "DRAFT" && types.length === 0 && rnd() < 0.3;
-    let sensitivityLevel: number | null = unclassifiedDraft || levelsAvailable.length === 0 ? null : pickedLevel === null ? null : Math.max(pickedLevel, floor ?? 0);
-    if (sensitivityLevel !== null && !levelsAvailable.includes(sensitivityLevel)) sensitivityLevel = levelsAvailable.find((level) => level >= sensitivityLevel!) ?? levelsAvailable[levelsAvailable.length - 1];
-    if (floor !== null && (sensitivityLevel === null || sensitivityLevel < floor)) sensitivityLevel = floor;
-
-    const levelOf = (): ImpactLevel | null => (status === "DRAFT" && rnd() < 0.25 ? null : LEVELS[Math.floor(rnd() * 4)]);
-    const integrityImpactLevel = levelOf();
-    const availabilityImpactLevel = levelOf();
-
-    // Framework Scope: a suggested Framework is added or left out (never left open); sometimes one nobody suggested.
-    const scopeFrameworkIds: string[] = [];
-    const declinedSuggestions: PlannedSystem["declinedSuggestions"] = [];
-    const suggested = [...new Set(types.flatMap((type) => informationTypes.find((entry) => entry.id === type.id)!.suggestedFrameworkIds))].filter((frameworkId) => suggestable.has(frameworkId));
-    for (const frameworkId of suggested) {
-      if (rnd() < 0.65) scopeFrameworkIds.push(frameworkId);
-      else
-        for (const type of types) {
-          if (informationTypes.find((entry) => entry.id === type.id)!.suggestedFrameworkIds.includes(frameworkId)) declinedSuggestions.push({ informationTypeId: type.id, frameworkId });
-        }
-    }
-    if (publishedNonBase.length > 0 && rnd() < 0.15) {
-      const extra = pick(publishedNonBase);
-      if (!scopeFrameworkIds.includes(extra.id) && !declinedSuggestions.some((decline) => decline.frameworkId === extra.id)) scopeFrameworkIds.push(extra.id);
-    }
-
-    // State that fits the status.
-    const doneShare =
-      status === "ONBOARDED" ? 0.85 + rnd() * 0.15
-      : status === "APPROVED" ? 0.7 + rnd() * 0.25
-      : status === "IN_REVIEW" ? 0.35 + rnd() * 0.45
-      : status === "DRAFT" ? (rnd() < 0.3 ? 0 : rnd() * 0.3)
-      : 0.2 + rnd() * 0.4;
-    const questions = status === "IN_REVIEW" || status === "DRAFT" ? (rnd() < 0.45 ? 1 + Math.floor(rnd() * 5) : 0) : rnd() < 0.08 ? 1 : 0;
-    const riskCount = Math.floor(rnd() * rnd() * 6);
-    const returnedToDraft = status === "DRAFT" && rnd() < 0.2;
-
-    // Dates: how long ago the last change was, then the steps before it.
-    const updatedDaysAgo = status === "DRAFT" ? Math.floor(rnd() * 200) : Math.floor(rnd() * rnd() * 220);
-    const gap = (min: number, spread: number) => min + Math.floor(rnd() * spread);
-    let submittedDaysAgo: number | null = null;
-    let decidedDaysAgo: number | null = null;
-    let onboardedDaysAgo: number | null = null;
-    if (status === "ONBOARDED") {
-      onboardedDaysAgo = updatedDaysAgo;
-      decidedDaysAgo = onboardedDaysAgo + gap(1, 10);
-      submittedDaysAgo = decidedDaysAgo + gap(2, 20);
-    } else if (status === "APPROVED") {
-      decidedDaysAgo = updatedDaysAgo;
-      submittedDaysAgo = decidedDaysAgo + gap(2, 20);
-    } else if (status === "IN_REVIEW") {
-      submittedDaysAgo = updatedDaysAgo;
-    } else if (returnedToDraft) {
-      decidedDaysAgo = updatedDaysAgo + gap(0, 4);
-      submittedDaysAgo = decidedDaysAgo + gap(1, 10);
-    }
-    const lastStep = submittedDaysAgo ?? updatedDaysAgo;
-    const createdDaysAgo = Math.min(lastStep + gap(8, 60), Math.max(lastStep + 8, 300));
-
-    // Vendor details (#357): required by a facet like SaaS, otherwise there for most vendor Systems.
-    let details: PlannedDetails | null = null;
-    if (vendor && (needsVendorDetails || rnd() < 0.6)) {
-      const hasContract = rnd() < 0.8;
-      details = {
-        vendorWebsiteUrl: `https://www.${slug(vendor)}.example`,
-        serviceUrl: `https://${slug(name)}.example.com`,
-        productPlan: pick(PRODUCT_PLANS),
-        dataLocation: pick(DATA_LOCATIONS),
-        dataProcessingAgreement: pick(DPA_STATUSES),
-        contractReference: hasContract ? `C-${2024 + Math.floor(rnd() * 3)}-${String(100 + Math.floor(rnd() * 900))}` : null,
-        contractRenewsInMonths: hasContract ? 2 + Math.floor(rnd() * 34) : null,
-        noticePeriodMonths: hasContract ? 1 + Math.floor(rnd() * 6) : null,
-      };
-    } else if (needsVendorDetails) {
-      details = null;
-    }
-
-    const unitNames = unitIds.map((unitId) => businessUnits.find((entry) => entry.id === unitId)!.name).join(" and ");
-    const description = vendor
-      ? `${name} from ${vendor}, used by ${unitNames}.`
-      : `In-house ${name}, built and run by ${owner.name}'s team for ${unitNames}.`;
-
-    systems.push({
-      index,
-      id,
-      name,
-      vendor,
-      description,
-      status,
-      ownerId: owner.id,
-      facetIds,
-      businessUnitIds: unitIds,
-      sensitivityLevel,
-      integrityImpactLevel,
-      availabilityImpactLevel,
-      informationTypeIds: typeIds,
-      scopeFrameworkIds,
-      declinedSuggestions,
-      isProvider: providerKind !== null,
-      providerKind,
-      dependsOnIds: [],
-      doneShare,
-      openQuestions: questions,
-      riskCount,
-      returnedToDraft,
-      staged: false,
-      businessSystemOwnerId: null,
-      details,
-      timeline: { createdDaysAgo, updatedDaysAgo, submittedDaysAgo, decidedDaysAgo, onboardedDaysAgo },
-    });
+  const systems = planSystems({
+    chosen,
+    pool,
+    owners,
+    facets,
+    vendorFacet,
+    cloudFacet,
+    onPremFacet,
+    businessUnits,
+    informationTypes,
+    levelsAvailable,
+    publishedNonBase,
+    suggestable,
+    rnd,
+    pick,
   });
-
-  // --- Providers: other Systems depend on them, so inherited Control status shows ---------------------------------
-  const providersOf = (kind: ProviderKind) => systems.filter((system) => system.providerKind === kind);
-  for (const system of systems) {
-    if (system.isProvider || system.status === "REJECTED") continue;
-    const depends = new Set<string>();
-    const identity = providersOf("identity");
-    const cloud = providersOf("cloud");
-    const backup = providersOf("backup");
-    const cdn = providersOf("cdn");
-    const rolls = [rnd(), rnd(), rnd(), rnd()];
-    const picks = [rnd(), rnd(), rnd(), rnd()];
-    const choose = (list: PlannedSystem[], pickRoll: number) => list[Math.floor(pickRoll * list.length)];
-    if (identity.length > 0 && rolls[0] < 0.45) depends.add(choose(identity, picks[0]).id);
-    if (cloud.length > 0 && system.facetIds.includes(cloudFacet.id) && rolls[1] < 0.6) depends.add(choose(cloud, picks[1]).id);
-    if (backup.length > 0 && system.facetIds.includes(onPremFacet.id) && rolls[2] < 0.6) depends.add(choose(backup, picks[2]).id);
-    if (cdn.length > 0 && rolls[3] < 0.2) depends.add(choose(cdn, picks[3]).id);
-    system.dependsOnIds = [...depends];
-  }
+  assignProviderDependencies(systems, cloudFacet, onPremFacet, rnd);
 
   // --- Rejected: closed for good at the last gate by a Business System Owner -------------------------------------
   for (const system of systems) {
