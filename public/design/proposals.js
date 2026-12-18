@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "waiver-approvals",
+    name: "Waiver Approvals",
+    added: "2026-12-18",
+    question: "How does a System's owner request and renew a time-limited waiver for one Control, and how does a Risk Owner or Admin decide, shorten or revoke it?",
+    proposals: [
+      {
+        id: "waiver-approvals-a",
+        label: "A",
+        title: "Approver's queue",
+        href: "/design/waiver-approvals/proposal-a.html",
+        summary: "One queue in lanes (Waiting for a decision, Expiring in 30 days, Expired, Current, Waived with no approval, Closed) with the selected Waiver Approval open beside it to decide, shorten, revoke, renew or withdraw, plus tabs for the Control drawer, reporting and My tasks.",
+      },
+      {
+        id: "waiver-approvals-b",
+        label: "B",
+        title: "Inside the Control drawer",
+        href: "/design/waiver-approvals/proposal-b.html",
+        summary: "No page of its own: the System's Controls tab gets a Waiver Approval column and the drawer holds the request, the decision, the renewal and a timeline of every term, with the Statement of Applicability and Framework counts as extra tabs.",
+      },
+      {
+        id: "waiver-approvals-c",
+        label: "C",
+        title: "Guided request and renewal",
+        href: "/design/waiver-approvals/proposal-c.html",
+        summary: "Written for the System's owner: each waiver in a plain sentence, a four-step guide (Control, why, safeguards and date, check and send) that says what happens next, and a compact register where approvers decide.",
+      },
+    ],
+  },
+  {
     id: "corrective-actions",
     name: "Corrective actions",
     added: "2026-12-16",

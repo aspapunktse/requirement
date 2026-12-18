@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Waiver Approvals: the approver's queue</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="waiver.css">
+<style>
+/* Proposal A: written for the approver. One queue of every Waiver Approval in lanes (waiting, expiring, expired, current, no approval,
+   closed), stat cards that filter it, and the selected one open beside it with the decision on top. The owner reads the same queue,
+   narrowed to their Systems, and requests or renews from the same panel. */
+details.ren { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+details.ren > summary { cursor: pointer; font-weight: 650; font-size: .88rem; }
+details.ren[open] > summary { margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Systems &middot; Waiver Approvals</p>
+      <h1 id="pageH">Waiver Approval queue</h1>
+      <p class="lede">A waived Control gets an end date. Requests wait for a Risk Owner or an Admin who is neither the requester nor the System's owner; approved ones run for at most 90 days and are reminded 30 days before they end. Open one to decide, shorten or revoke it, or (as the System's owner) to renew or withdraw.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+    <div class="move" id="move"></div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-queue" role="tabpanel">
+      <div class="stats" id="stats" role="group" aria-label="Filter the queue"></div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card" aria-labelledby="qH"><div class="card-h"><h2 id="qH">Queue</h2><p id="qSub"></p></div><div id="lanes" style="margin-top:12px"></div></section>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Waiver Approval</h2><p id="dSub"></p></div><div class="card-b" id="detail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-control" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>In the Control drawer</h2><p id="cdSub"></p></div><div class="card-b stack"><div class="row" id="cdPick"></div><div id="cdBox"></div></div></section>
+        <section class="card"><div class="card-h"><h2>Terms of this Control</h2><p>Renewal chain, oldest first</p></div><div class="card-b stack" id="cdChain"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-report" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Statement of Applicability</h2><p><select class="sel" id="soaSys" aria-label="System"></select></p></div><div class="card-b stack" id="soaBox"></div></section>
+        <section class="card"><div class="card-h"><h2>Framework compliance</h2><p>Waiver Approvals per Framework</p></div><div class="card-b stack" id="fwBox"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div id="tasks" style="margin-top:8px"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="waiver.js"></script>
+<script>
+(function () {
+  const W = WA, $ = (id) => document.getElementById(id), esc = W.esc;
+  const noApproval = () => W.CONTROLS.filter((c) => c.status === 'Waived' && c.app !== false && !W.forControl(c.sys, c.code).length && !W.SYS[c.sys].closed);
+  const LANES = [
+    ['wait', 'Waiting for a decision', 'var(--accent)', 'Pending requests and renewals', (r) => r.state === 'pending'],
+    ['soon', 'Expiring in 30 days', 'var(--gold)', 'Current, last valid day within 30 days', (r) => r.state === 'current' && W.left(r) <= 30],
+    ['exp', 'Expired, still Waived', 'var(--bad)', 'Expired with nothing newer', (r) => r.state === 'expired' && W.latestOf(r.sys, r.code) === r],
+    ['cur', 'Current', 'var(--ok)', 'In force, more than 30 days left', (r) => r.state === 'current' && W.left(r) > 30],
+    ['none', 'Waived, no approval', 'var(--gold)', 'Waived before approvals existed', null],
+    ['hist', 'Closed records', 'var(--muted)', 'Rejected, withdrawn, revoked, ended, replaced, older terms', (r) => ['rejected', 'withdrawn', 'revoked', 'ended', 'replaced'].includes(r.state) || (r.state === 'expired' && W.latestOf(r.sys, r.code) !== r)],
+  ];
+  let tab = 'queue', filter = null, sel = 'WA-12', renewOpen = false, cd = 'portal|A.8.24', soaSys = 'portal';
+  const rows = (k) => { const l = LANES.find((x) => x[0] === k); return k === 'none' ? noApproval().filter((c) => W.canRead({ sys: c.sys })) : W.R.filter((r) => W.canRead(r) && l[4](r)); };
+
+  function renderHead() {
+    const all = W.R.filter((r) => W.canRead(r));
+    const cur = rows('cur').length + rows('soon').length;
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('move').innerHTML = Kit.ring([[cur / (cur + rows('wait').length + rows('exp').length || 1), 'var(--ok)'], [rows('wait').length / (cur + rows('wait').length + rows('exp').length || 1), 'var(--accent)'], [rows('exp').length / (cur + rows('wait').length + rows('exp').length || 1), 'var(--bad)']], 92, 11, String(cur), 'in force') +
+      '<ul>' + LANES.slice(0, 4).map(([k, l, c]) => `<li><button type="button" data-lane="${k}" aria-pressed="${filter === k}"><i style="background:${c}"></i><b>${rows(k).length}</b>${l}</button></li>`).join('') + '</ul>';
+    $('tabs').innerHTML = [['queue', 'Queue', all.length], ['control', 'At the Control', ''], ['report', 'Reporting', ''], ['tasks', 'My tasks', W.tasks(Appbar.role().key).length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['queue', 'control', 'report', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function detailHtml() {
+    if (sel.startsWith('ctrl:')) {
+      const [sys, code] = sel.slice(5).split('|');
+      return `<div class="stack">${W.drawerCard(sys, code, { compact: true, noChange: false })}<details class="ren" open><summary>Request a Waiver Approval</summary>${W.requestForm(sys, code)}</details></div>`;
+    }
+    const r = W.byId(sel);
+    if (!r || !W.canRead(r)) return '<p class="muted-s">Pick one from the queue.</p>';
+    const owner = W.isOwner(r.sys);
+    let own = '';
+    if (!W.pendingOf(r.sys, r.code) && ['current', 'expired'].includes(r.state) && W.latestOf(r.sys, r.code) === r) {
+      own = `<details class="ren" ${renewOpen ? 'open' : ''}><summary>Renew ${r.id}</summary>${W.requestForm(r.sys, r.code, r.id)}</details>`;
+    } else if (['rejected', 'withdrawn', 'revoked', 'ended'].includes(r.state) && W.latestOf(r.sys, r.code) === r && owner) {
+      own = `<details class="ren"><summary>Request again</summary>${W.requestForm(r.sys, r.code)}</details>`;
+    }
+    return `<div class="stack">${W.summary(r)}${W.stateNote(r)}${W.decidePanel(r)}${W.ownerPanel(r)}${own}
+      <div><h3 style="margin:0 0 8px;font-size:.88rem">Renewal chain</h3>${W.chainHtml(r)}</div>
+      <div><h3 style="margin:0 0 8px;font-size:.88rem">Record</h3>${W.timelineHtml(r)}</div>${W.noChange}</div>`;
+  }
+  function renderQueue() {
+    $('stats').innerHTML = LANES.slice(0, 4).map(([k, l, c, d]) => {
+      const tone = k === 'exp' ? 'danger' : k === 'soon' ? 'warn' : '';
+      return `<button type="button" class="card stat spot ${tone}" data-lane="${k}" aria-pressed="${filter === k}"><span class="k">${l}<em>${filter === k ? 'Showing' : 'Show'}</em></span><span class="v">${rows(k).length}</span><span class="muted-s" style="grid-column:1/-1">${d}</span></button>`;
+    }).join('');
+    $('qSub').textContent = (filter ? 'Filtered: ' + LANES.find((l) => l[0] === filter)[1] : 'All Systems you can open, waiting first') + ' · ' + W.fmt(W.TODAY);
+    $('lanes').innerHTML = LANES.filter(([k]) => !filter || filter === k).map(([k, l, c]) => {
+      const rs = rows(k);
+      const body = k === 'none' ? rs.map((x) => `<li class="pick" tabindex="0" data-pick="ctrl:${x.sys}|${x.code}" aria-current="${sel === 'ctrl:' + x.sys + '|' + x.code}"><div><div class="t">${esc(x.code)} ${esc(x.name)}</div><div class="s">${esc(W.SYS[x.sys].name)} · owner ${esc(W.SYS[x.sys].owner)}</div></div><div class="side">${W.noneChip}</div></li>`).join('')
+        : rs.map((r) => `<li class="pick" tabindex="0" data-pick="${r.id}" aria-current="${sel === r.id}"><div><div class="t">${esc(r.code)} on ${esc(W.S(r).name)}</div><div class="s">${r.id} · ${r.prev ? 'renewal · ' : ''}${esc(r.requester)}${r.end ? ' · to ' + W.fmt(r.end) : ' · until ' + W.fmt(r.reqExpiry)}</div></div><div class="side">${W.chip(r)}${W.leftChip(r)}</div></li>`).join('');
+      return `<div class="lane-h"><i style="background:${c}"></i>${l}<small>${rs.length}</small></div>` + (rs.length ? `<ul class="rl">${body}</ul>` : '<p class="muted-s" style="padding:12px 18px">Nothing here.</p>');
+    }).join('');
+    $('dSub').textContent = sel.startsWith('ctrl:') ? 'No approval recorded' : sel;
+    $('detail').innerHTML = detailHtml();
+  }
+  function renderControl() {
+    const [sys, code] = cd.split('|');
+    $('cdPick').innerHTML = `<label class="muted-s">Control <select class="sel" id="cdSel">${W.CONTROLS.map((c) => `<option value="${c.sys}|${c.code}" ${cd === c.sys + '|' + c.code ? 'selected' : ''}>${esc(W.SYS[c.sys].name)} · ${esc(c.code)} ${esc(c.name)}</option>`).join('')}</select></label>`;
+    $('cdSub').textContent = W.SYS[sys].name + ' · ' + code;
+    $('cdBox').innerHTML = W.drawerCard(sys, code);
+    const l = W.forControl(sys, code);
+    $('cdChain').innerHTML = l.length ? W.chainHtml(W.latestOf(sys, code)) + (l.length > W.chainAll(W.latestOf(sys, code)).length ? '<p class="muted-s">Other records on this Control: ' + l.filter((x) => !W.chainAll(W.latestOf(sys, code)).includes(x)).map((x) => W.lk(x.id) + ' ' + W.chip(x)).join(', ') + '</p>' : '') : '<p class="muted-s">No Waiver Approval has been requested for this Control.</p>';
+  }
+  function renderReport() {
+    $('soaSys').innerHTML = Object.keys(W.SYS).map((k) => `<option value="${k}" ${soaSys === k ? 'selected' : ''}>${esc(W.SYS[k].name)}</option>`).join('');
+    $('soaBox').innerHTML = W.soaTable(soaSys) + '<p class="muted-s">The Statement of Applicability keeps its columns; the Waiver Approval state sits beside each Control\'s status and changes neither.</p>';
+    $('fwBox').innerHTML = W.frameworkTable() + '<div class="note">Counts come from the Waiver Approvals on Controls mapped to each Framework. They are shown beside the compliance figure and never change it.</div>';
+  }
+  function renderTasks() {
+    $('tasksSub').textContent = Appbar.role().person + ' · ' + Appbar.role().label;
+    $('tasks').innerHTML = W.tasksHtml(Appbar.role().key);
+  }
+  function render() { renderHead(); renderQueue(); renderControl(); renderReport(); renderTasks(); Kit.countUp(); }
+  document.addEventListener('click', (e) => {
+    const l = e.target.closest('[data-lane]'); if (l) { filter = filter === l.dataset.lane ? null : l.dataset.lane; tab = 'queue'; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { sel = p.dataset.pick; renewOpen = false; render(); return; }
+    const o = e.target.closest('[data-open]'); if (o) { e.preventDefault(); sel = o.dataset.open; renewOpen = !!o.dataset.renew; tab = 'queue'; filter = null; render(); }
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'cdSel') { cd = e.target.value; renderControl(); }
+    if (e.target.id === 'soaSys') { soaSys = e.target.value; renderReport(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick],[data-open]'); if (r) r.click(); } });
+  W.bind(document, (r) => { sel = r.id; renewOpen = false; tab = 'queue'; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Waiver Approvals', label: 'Open the Waiver Approval queue', icon: 'control', run: () => { tab = 'queue'; render(); } },
+      { group: 'Waiver Approvals', label: 'Waiver Approval beside the Control', icon: 'control', run: () => { tab = 'control'; render(); } },
+      { group: 'Waiver Approvals', label: 'Reporting: SoA and Framework counts', icon: 'soa', run: () => { tab = 'report'; render(); } },
+      { group: 'Waiver Approvals', label: 'My tasks', icon: 'control', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

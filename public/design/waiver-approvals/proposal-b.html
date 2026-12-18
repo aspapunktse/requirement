@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Waiver Approvals: inside the Control drawer</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="waiver.css">
+<style>
+/* Proposal B: no page of its own. The System's Controls tab gets one Waiver Approval column; opening a Control opens the drawer,
+   and everything (request, decision, shorten, revoke, renew, withdraw, the timeline of terms) happens there. */
+.tb tr.pick[aria-current="true"] td { background: var(--accent-soft); }
+.terms { display: grid; gap: 8px; }
+.terms details { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: var(--surface); }
+.terms summary { cursor: pointer; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 650; font-size: .86rem; }
+.terms details[open] summary { margin-bottom: 10px; }
+.sysbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow" id="crumb">Systems</p>
+      <h1 id="pageH">Controls</h1>
+      <p class="lede">The Controls tab of a System, with one new column: the Waiver Approval beside the Control Assessment status. Open a Control and its drawer holds the whole story: the status, the Requirement result, the approval and every earlier term. There is no separate waiver page.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+    <div class="move" id="move"></div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-controls" role="tabpanel">
+      <div class="sysbar"><label class="muted-s">System <select class="sel" id="sysSel"></select></label><span class="muted-s" id="sysInfo"></span></div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card" aria-labelledby="cH"><div class="card-h"><h2 id="cH">Controls</h2><p id="cSub"></p></div><div class="card-b" id="ctable"></div></section>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Control drawer</h2><p id="dSub"></p></div><div class="card-b" id="drawer"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-soa" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>Statement of Applicability</h2><p id="soaSub"></p></div><div class="card-b stack" id="soaBox"></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-fw" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>Framework compliance</h2><p>Waiver Approvals per Framework</p></div><div class="card-b stack" id="fwBox"></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div id="tasks" style="margin-top:8px"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="waiver.js"></script>
+<script>
+(function () {
+  const W = WA, $ = (id) => document.getElementById(id), esc = W.esc;
+  let tab = 'controls', sys = 'portal', code = 'A.8.24', renew = false;
+  const sysList = () => Object.keys(W.SYS).filter((k) => W.canRead({ sys: k }));
+  const ctrls = () => W.CONTROLS.filter((c) => c.sys === sys);
+  const count = (f) => ctrls().filter((c) => f(W.latestOf(sys, c.code), c)).length;
+
+  function renderHead() {
+    const s = W.SYS[sys];
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('crumb').textContent = 'Systems \u00b7 ' + s.name + ' \u00b7 Controls';
+    const a = count((r) => r && r.state === 'pending'), b = count((r) => r && r.state === 'current'), c = count((r) => r && r.state === 'expired'), d = count((r, k) => !r && k.status === 'Waived');
+    $('move').innerHTML = '<ul>' + [['var(--accent)', a, 'Pending'], ['var(--ok)', b, 'Approved, current'], ['var(--bad)', c, 'Expired'], ['var(--gold)', d, 'Waived, no approval']].map(([col, n, l]) => `<li><i style="background:${col}"></i><b>${n}</b>${l}</li>`).join('') + '</ul>';
+    $('tabs').innerHTML = [['controls', 'Controls', ctrls().length], ['soa', 'Statement of Applicability', ''], ['fw', 'Frameworks', ''], ['tasks', 'My tasks', W.tasks(Appbar.role().key).length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['controls', 'soa', 'fw', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+    $('sysSel').innerHTML = sysList().map((k) => `<option value="${k}" ${k === sys ? 'selected' : ''}>${esc(W.SYS[k].name)}${W.SYS[k].closed ? ' (closed)' : ''}</option>`).join('');
+    $('sysInfo').textContent = 'Owner ' + s.owner + (s.closed ? ' \u00b7 closed ' + W.fmt(s.closed) + ', read-only' : '');
+  }
+  function renderControls() {
+    $('cSub').textContent = W.SYS[sys].name;
+    $('ctable').innerHTML = `<div class="tbw"><table class="tb"><thead><tr><th>Control</th><th>Assessment</th><th>Waiver Approval</th></tr></thead><tbody>${ctrls().map((c) => {
+      const r = W.latestOf(sys, c.code);
+      return `<tr class="pick" tabindex="0" data-pick="${esc(c.code)}" aria-current="${c.code === code}"><td><b>${esc(c.code)}</b> ${esc(c.name)}${c.app === false ? '<br><span class="muted-s">No longer applicable</span>' : ''}</td><td>${esc(c.status)}</td><td>${r ? W.chip(r) + ' ' + W.leftChip(r) : c.status === 'Waived' ? W.noneChip : '<span class="muted-s">None</span>'}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+  function drawer() {
+    const c = W.ctrl(sys, code); $('dSub').textContent = code;
+    if (!c) { $('drawer').innerHTML = '<p class="muted-s">Pick a Control.</p>'; return; }
+    const r = W.latestOf(sys, code), list = W.forControl(sys, code);
+    const ordered = list.slice().sort((a, b) => (b.requested + b.id).localeCompare(a.requested + a.id));
+    // the request, renewal and decision sections, each only when the rules allow it
+    let act = '';
+    const pend = W.pendingOf(sys, code), cur = W.currentOf(sys, code);
+    if (pend) act += `<section class="card card-b"><h3 style="margin:0 0 8px;font-size:.88rem">Decision on ${pend.id}</h3>${W.decidePanel(pend)}${W.ownerPanel(pend)}</section>`;
+    if (cur) act += `<section class="card card-b"><h3 style="margin:0 0 8px;font-size:.88rem">The approved term ${cur.id}</h3>${W.decidePanel(cur)}</section>`;
+    if (!pend) {
+      const why = W.whyNoRequest(sys, code);
+      const label = cur || (r && r.state === 'expired') ? 'Renew' : r ? 'Request again' : 'Request a Waiver Approval';
+      act += `<section class="card card-b"><h3 style="margin:0 0 8px;font-size:.88rem">${label}</h3>${why ? `<div class="note"><b>Owner only.</b> ${esc(why)}</div>` : `<details class="ren" ${renew || !r ? 'open' : ''}><summary>${label}</summary>${W.requestForm(sys, code, cur ? cur.id : (r && r.state === 'expired' ? r.id : null))}</details>`}</section>`;
+    }
+    $('drawer').innerHTML = `<div class="stack">${W.drawerCard(sys, code, { compact: true })}${act}
+      ${list.length ? `<div><h3 style="margin:0 0 8px;font-size:.88rem">Terms of this Control</h3><div class="terms">${ordered.map((x, i) => `<details ${i === 0 ? 'open' : ''}><summary>${W.lk(x.id)} ${W.chip(x)} <span class="muted-s">${x.end ? W.termText(x) : 'requested ' + W.fmt(x.requested)}${x.prev ? ' \u00b7 renews ' + x.prev : ''}</span></summary>${i === 0 ? W.summary(x) : ''}${W.timelineHtml(x)}</details>`).join('')}</div></div>` : ''}</div>`;
+  }
+  function renderOthers() {
+    $('soaSub').textContent = W.SYS[sys].name;
+    $('soaBox').innerHTML = W.soaTable(sys) + '<p class="muted-s">One more column on the System\'s Statement of Applicability: the Waiver Approval state beside each Control\'s status. Statuses and Requirement results are exactly what they were.</p>';
+    $('fwBox').innerHTML = W.frameworkTable() + '<div class="note">Three counts next to each Framework\'s compliance figure. The figure itself does not change when a waiver is approved, expires or is revoked.</div>';
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label;
+    $('tasks').innerHTML = W.tasksHtml(Appbar.role().key);
+  }
+  function render() { renderHead(); renderControls(); drawer(); renderOthers(); }
+  function open(id, wantRenew) { const r = W.byId(id); if (!r) return; sys = r.sys; code = r.code; renew = !!wantRenew; tab = 'controls'; render(); }
+  document.addEventListener('click', (e) => {
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { code = p.dataset.pick; renew = false; render(); return; }
+    const o = e.target.closest('[data-open]'); if (o) { e.preventDefault(); open(o.dataset.open, o.dataset.renew); }
+  });
+  document.addEventListener('change', (e) => { if (e.target.id === 'sysSel') { sys = e.target.value; code = (ctrls()[0] || {}).code; render(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick],[data-open]'); if (r) r.click(); } });
+  W.bind(document, (r) => { sys = r.sys; code = r.code; renew = false; render(); });
+  addEventListener('appbar:role', () => { if (!sysList().includes(sys)) { sys = sysList()[0]; code = (ctrls()[0] || {}).code; } render(); });
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Waiver Approvals', label: 'Controls tab with the Waiver Approval column', icon: 'control', run: () => { tab = 'controls'; render(); } },
+      { group: 'Waiver Approvals', label: 'Statement of Applicability column', icon: 'soa', run: () => { tab = 'soa'; render(); } },
+      { group: 'Waiver Approvals', label: 'Framework counts', icon: 'framework', run: () => { tab = 'fw'; render(); } },
+      { group: 'Waiver Approvals', label: 'My tasks', icon: 'control', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
