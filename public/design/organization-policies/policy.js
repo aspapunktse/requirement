@@ -12,7 +12,7 @@
   const addMonths = (iso, m) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString().slice(0, 10); };
   const days = (iso) => Math.round((Date.parse(iso) - Date.parse(TODAY)) / 864e5);
   const fmt = (iso) => iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
-  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  const plural = (n, w, many) => n + ' ' + (n === 1 ? w : many || w + 's');
   const rel = (n) => n === 0 ? 'today' : n > 0 ? 'in ' + plural(n, 'day') : plural(-n, 'day') + ' ago';
   const REVIEW_LEAD = 30;
 
