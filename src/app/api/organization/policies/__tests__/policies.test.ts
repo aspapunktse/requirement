@@ -22,6 +22,7 @@ const ROLES: Record<string, UserRole> = {
 const users: Record<string, string> = {};
 const controls: Record<string, string> = {};
 let deactivatedId: string;
+let facetId: string;
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const json = (response: Response) => response.json();
 const policyIds: string[] = [];
@@ -59,8 +60,21 @@ beforeAll(async () => {
   }
   deactivatedId = (await prisma.user.create({ data: { email: `test-610-gone-${suffix}@example.com`, name: "Test 610 gone", role: "VIEWER", deactivatedAt: new Date() } })).id;
   users.gone = deactivatedId;
+  // Controls assessed per System are scoped to a private Deployment Facet so they don't leak into other test files.
+  facetId = (await prisma.deploymentFacet.create({ data: { name: `Test 610 Facet ${suffix}` } })).id;
   const make = async (key: string, applicability: "ORGANIZATIONAL" | "PER_SYSTEM" | "BOTH") =>
-    (controls[key] = (await prisma.control.create({ data: { code: `TEST610-${key}-${suffix}`, title: `Test 610 ${key}`, description: "x", category: "Security", applicability } })).id);
+    (controls[key] = (
+      await prisma.control.create({
+        data: {
+          code: `TEST610-${key}-${suffix}`,
+          title: `Test 610 ${key}`,
+          description: "x",
+          category: "Security",
+          applicability,
+          deploymentFacets: applicability === "ORGANIZATIONAL" ? undefined : { connect: [{ id: facetId }] },
+        },
+      })
+    ).id);
   await make("a", "ORGANIZATIONAL");
   await make("b", "ORGANIZATIONAL");
   await make("perSystem", "PER_SYSTEM");
@@ -71,6 +85,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await prisma.organizationPolicy.deleteMany({ where: { id: { in: policyIds } } });
   await prisma.control.deleteMany({ where: { id: { in: Object.values(controls) } } });
+  await prisma.deploymentFacet.deleteMany({ where: { id: facetId } });
   await prisma.user.deleteMany({ where: { id: { in: Object.values(users) } } });
 });
 
