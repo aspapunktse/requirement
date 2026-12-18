@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Organization policies: one policy as a version timeline</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="policy.css">
+<style>
+/* Proposal B: written for the policy's owner, who lives in one policy at a time. The page is that policy as a timeline of its
+   versions and reviews, newest first, so the draft in progress, the frozen versions and the owner's reviews read as one story.
+   The right column holds the next step for the acting user, who has acknowledged, and the policy's settings. */
+.vt { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.vt > li { position: relative; padding: 0 0 18px 28px; }
+.vt > li::before { content: ""; position: absolute; left: 6px; top: 18px; bottom: 0; width: 2px; background: var(--line); }
+.vt > li:last-child::before { display: none; }
+.vt > li::after { content: ""; position: absolute; left: 0; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 3px solid var(--line); box-sizing: border-box; }
+.vt > li.n-major::after { border-color: var(--done); background: var(--done); }
+.vt > li.n-minor::after { border-color: var(--ok); }
+.vt > li.n-open::after { border-color: var(--accent); border-style: dashed; }
+.vt > li.n-review::after { border-color: var(--gold); border-radius: 3px; }
+.vt .when { color: var(--muted); font-size: .76rem; margin-bottom: 4px; }
+.vt .gap { font-size: .8rem; color: var(--muted); margin-top: 6px; }
+.pickbar[hidden] { display: none; }
+.pickbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--line-soft); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Organization Policies</p>
+      <h1 id="pageH">A policy and its versions</h1>
+      <p class="lede">Open one policy and read it as a timeline: the draft in progress, each approved version frozen with its approval, publication and next review dates, and the owner's reviews in between. A minor version keeps the acknowledgements already given; a major one asks every reader again.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="pickbar" id="pickbar"></div>
+
+    <div class="tabpane card-b" id="pane-policy" role="tabpanel">
+      <div class="cols2">
+        <section class="card" aria-labelledby="tlH"><div class="card-h"><h2 id="tlH">Versions and reviews</h2><p id="tlSub"></p></div><div class="card-b" id="timeline"></div></section>
+        <div class="stack panel-sticky">
+          <section class="card"><div class="card-h"><h2>Your next step</h2><p id="nsSub"></p></div><div class="card-b stack" id="next"></div></section>
+          <section class="card"><div class="card-h"><h2>Who has acknowledged</h2><p id="akSub"></p></div><div class="card-b stack" id="acks"></div></section>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-settings" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>The policy</h2><p>Owner, Controls, readers, cadence</p></div><div class="card-b" id="settings"></div></section>
+        <section class="card"><div class="card-h"><h2>History</h2><p>Append-only, every actor and date</p></div><div class="card-b" id="history"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-control" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>In the Organizational Control</h2><p id="cdSub"></p></div><div class="card-b stack" id="cdBox"></div></section>
+        <section class="card"><div class="card-h"><h2>This policy</h2><p>Its linked Controls</p></div><div class="card-b stack" id="cdThis"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div class="card-b" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="policy.js"></script>
+<script>
+(function () {
+  const O = OP, $ = (id) => document.getElementById(id), esc = O.esc;
+  let tab = 'policy', sel = 'POL-1', cdCode = null;
+  const visible = () => O.P.filter((p) => O.canRead(p));
+  const cur = () => { const v = visible(); return v.find((p) => p.id === sel) || v[0] || null; };
+
+  function renderHead() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('tabs').innerHTML = [['policy', 'Timeline', ''], ['settings', 'Policy and history', ''], ['control', 'From the Control', ''], ['tasks', 'My tasks', O.tasks(Appbar.role().key).length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['policy', 'settings', 'control', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+    const p = cur();
+    $('pickbar').hidden = tab === 'tasks';
+    $('pickbar').innerHTML = p ? `<label class="muted-s">Policy <select class="sel" id="polSel">${visible().map((x) => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>${O.chip(p)}${O.reviewChip(p)}<span class="muted-s">Owner ${esc(p.owner)} &middot; implements ${O.ctlList(p)}</span>` : '<span class="muted-s">No policy you can read yet.</span>';
+  }
+  function nodes(p) {
+    const n = [];
+    p.versions.forEach((x) => n.push({ on: x.approved || x.submitted || x.drafted, type: 'v', x }));
+    p.reviews.forEach((r) => n.push({ on: r.on, type: 'r', r }));
+    return n.sort((a, b) => (a.on < b.on ? 1 : -1));
+  }
+  function renderTimeline() {
+    const p = cur(); if (!p) { $('timeline').innerHTML = '<p class="muted-s">Nothing to show.</p>'; return; }
+    const c = O.currentOf(p);
+    $('tlSub').textContent = p.id + ' \u00b7 ' + p.versions.length + ' versions, ' + p.reviews.length + ' recorded reviews';
+    $('timeline').innerHTML = `<ol class="vt">${nodes(p).map((nd) => {
+      if (nd.type === 'r') return `<li class="n-review"><div class="when">${esc(O.fmt(nd.on))}</div><div><b>Review by ${esc(nd.r.by)}:</b> ${nd.r.outcome === 'draft' ? 'a new draft was started' : 'no change'}${nd.r.note ? '<div class="q">' + esc(nd.r.note) + '</div>' : ''}</div></li>`;
+      const x = nd.x, isCur = x === c;
+      const gap = x.st !== 'approved' ? `<div class="gap">When approved it becomes ${nextNum(p, 'minor')} (minor, existing acknowledgements stay) or ${nextNum(p, 'major')} (major, readers asked again).</div>`
+        : isCur ? `<div class="gap">${O.ackCount(p)} of ${O.readersOf(p).length} readers acknowledged. Next review ${esc(O.fmt(O.nextReview(p)))}.</div>`
+        : `<div class="gap">${x.kind === 'major' ? 'A major version: readers were asked to acknowledge it.' : 'A minor version: acknowledgements already given were kept.'}</div>`;
+      return `<li class="n-${x.st === 'approved' ? x.kind : 'open'}"><div class="when">${esc(O.fmt(nd.on))}${x.st === 'approved' ? ' \u00b7 published' : ''}</div>${O.versionBox(p, x)}${gap}</li>`;
+    }).join('')}<li class="n-minor"><div class="when">${esc(O.fmt(p.created))}</div><div><b>${esc(p.createdBy)}</b> created the policy</div></li></ol>`;
+  }
+  const nextNum = (p, k) => { const c = O.currentOf(p); if (!c) return '1.0'; const [a, b] = c.n.split('.').map(Number); return k === 'major' ? (a + 1) + '.0' : a + '.' + (b + 1); };
+  function renderSide() {
+    const p = cur(); if (!p) return;
+    const parts = [];
+    const d = O.draftPanel(p); if (d) parts.push(d);
+    if (O.currentOf(p) && O.readersOf(p).includes(O.me())) parts.push('<div><h3 style="margin:0 0 8px;font-size:.88rem">Acknowledge</h3>' + O.ackStep(p) + '</div>');
+    if (O.isStaff(p) || p.owner === O.me()) parts.push('<div><h3 style="margin:0 0 8px;font-size:.88rem">Owner review</h3>' + O.reviewPanel(p) + '</div>');
+    $('nsSub').textContent = O.me();
+    $('next').innerHTML = parts.length ? parts.join('') : '<p class="muted-s">Nothing waits for you on this policy.</p>';
+    $('akSub').textContent = O.currentOf(p) ? 'v' + O.currentOf(p).n : 'no approved version';
+    $('acks').innerHTML = O.isStaff(p) ? O.ackList(p) : O.ackList(p, { compact: true }) + '<p class="hint">Only the owner, Compliance Managers and Admins see who has not acknowledged.</p>';
+  }
+  function renderOther() {
+    const p = cur(); if (!p) return;
+    $('settings').innerHTML = O.settingsForm(p);
+    $('history').innerHTML = O.historyHtml(p);
+    const code = cdCode && p.controls.includes(cdCode) ? cdCode : p.controls[0];
+    $('cdSub').textContent = code;
+    $('cdBox').innerHTML = O.controlCard(code);
+    $('cdThis').innerHTML = `<div class="row">${p.controls.map((c) => `<button class="btn ${c === code ? 'primary' : ''}" type="button" data-ctl="${c}">${esc(c)} ${esc(O.ctlName(c))}</button>`).join('')}</div><p class="muted-s">Pick a linked Control to see the policy as its drawer shows it.</p>`;
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label;
+    $('tasks').innerHTML = O.tasksHtml(Appbar.role().key);
+  }
+  function render() { renderHead(); renderTimeline(); renderSide(); renderOther(); }
+  document.addEventListener('click', (e) => {
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const c = e.target.closest('[data-ctl]'); if (c) { cdCode = c.dataset.ctl; render(); }
+  });
+  document.addEventListener('change', (e) => { if (e.target.id === 'polSel') { sel = e.target.value; cdCode = null; render(); } });
+  O.bind(document, (id) => { sel = id; render(); }, (id) => { sel = id; tab = 'policy'; cdCode = null; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'controls',
+    proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Organization Policies', label: 'Version timeline', icon: 'control', run: () => { tab = 'policy'; render(); } },
+      { group: 'Organization Policies', label: 'Policy settings and history', icon: 'control', run: () => { tab = 'settings'; render(); } },
+      { group: 'Organization Policies', label: 'Policy seen from the Organizational Control', icon: 'control', run: () => { tab = 'control'; render(); } },
+      { group: 'Organization Policies', label: 'My tasks', icon: 'control', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
