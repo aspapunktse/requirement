@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { recordStatSnapshots, type StatSnapshotRun } from "@/lib/stat-snapshots";
+import { recordStatSnapshots, type StatSnapshotRun } from "./stat-snapshots";
 import { recordComplianceSnapshots } from "@/lib/compliance-snapshots";
 import { createDueRecurringRuns, type RecurringRunSummary } from "@/lib/recurring-audits";
 import { openDueVendorReviews, type OpenReviewsSummary } from "@/lib/vendor-reviews";

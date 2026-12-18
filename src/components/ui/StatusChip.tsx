@@ -1,4 +1,4 @@
-export type ChipTone = "success" | "warn" | "danger" | "neutral" | "accent";
+import type { ChipTone } from "@/lib/status-tones";
 
 const TONE_CLASSES: Record<ChipTone, string> = {
   success: "bg-rg-success-soft text-rg-success",

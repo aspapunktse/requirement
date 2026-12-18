@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { closedRefusalText } from "@/lib/system-closed";
 import { ensureAssessment } from "@/lib/status-history";
-import { formatDay } from "@/app/systems/[id]/system-page-logic";
+import { formatDay } from "@/lib/format";
 import { formatDate, utcToday } from "@/lib/vendor-review-rules";
 import { cannotScheduleNext, endOpenRenewalRequest, NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
 import { fullyInheritedFrom, renewalIneligibleReason } from "@/lib/evidence-renewal-eligibility";

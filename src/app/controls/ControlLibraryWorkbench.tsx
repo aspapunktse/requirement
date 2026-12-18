@@ -3,8 +3,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Icon, Ring } from "@/app/home/HomeGraphics";
-import { useSearchHotkey, type PaletteItem } from "@/app/home/JumpPalette";
+import { Icon, Ring } from "@/components/HomeGraphics";
+import { useSearchHotkey, type PaletteItem } from "@/components/JumpPalette";
 import { usePagePalette } from "@/components/PaletteProvider";
 import { STATUS_LABEL, STATUS_ORDER } from "@/app/organization/controls/controls-logic";
 import { CONTROL_BULK_OWNER_MAX, controlBulkLimitMessage } from "@/lib/control-bulk-rules";

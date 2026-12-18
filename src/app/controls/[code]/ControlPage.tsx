@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import { STATUS_LABEL } from "@/app/organization/controls/controls-logic";
 import { DefinitionHistory } from "@/components/DefinitionHistory";
 import { SensitivityChip } from "@/components/SensitivityChip";

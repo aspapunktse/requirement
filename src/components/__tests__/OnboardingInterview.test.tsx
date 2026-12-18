@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OnboardingInterview } from "../OnboardingInterview";
+import { OnboardingInterview } from "@/app/systems/new/OnboardingInterview";
 import type { OnboardingCatalog, OnboardingControl } from "@/lib/onboarding-interview";
 
 const push = vi.fn();

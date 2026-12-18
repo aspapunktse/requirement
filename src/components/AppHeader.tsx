@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Icon } from "@/app/home/HomeGraphics";
-import { JumpPalette, usePaletteToggle, type PaletteItem } from "@/app/home/JumpPalette";
+import { Icon } from "@/components/HomeGraphics";
+import { JumpPalette, usePaletteToggle, type PaletteItem } from "@/components/JumpPalette";
 import type { PublicUser } from "@/lib/acting-user";
 import { ADMIN_PAGES, GO_TO_GROUP, currentNavKey, goToPaletteItems, navItemsFor, type NavItem } from "@/components/app-nav";
 import { usePageRegistration, type PageRegistration } from "@/components/PaletteProvider";

@@ -1,6 +1,6 @@
 import type { RiskSeverity, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import { UNTOUCHED_ASSESSMENT_WHERE } from "@/lib/control-assessments";
 import { applicableControlsOf, loadControlsForApplicability } from "@/lib/control-applicability-data";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
@@ -10,7 +10,7 @@ import { frameworkLabel } from "@/lib/framework-label";
 import { visibleFrameworksWhere } from "@/lib/frameworks";
 import { scopedSystemsWhere, type AssignedScope } from "@/lib/business-risk-owner";
 import { roleLabel } from "./role-label";
-import type { HomePicture } from "./home-types";
+import type { HomePicture } from "@/components/home-types";
 import { EFFECTIVE_SCOPE_SELECT, withEffectiveScope } from "@/lib/effective-framework-scope";
 
 /**

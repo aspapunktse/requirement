@@ -109,6 +109,7 @@ For a production-sized demo estate (about 100 more Systems with assessments, Ris
 | `npm run build` | Production build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript project check |
+| `npm run check:cycles` | Check production JavaScript and TypeScript in `src` for file import cycles and top-level directory cycles. Directory checks include type-only imports. |
 | `npm test` | Run Vitest suite |
 | `npm run prisma:migrate` | Create/apply a local migration |
 | `npm run prisma:studio` | Browse the database |
@@ -134,7 +135,7 @@ Make sure `prisma migrate deploy` has already been run against that same databas
 ## CI/CD
 
 - **Node version:** CI, the CD deploy job and the Docker image all run Node 24, the same as production. The workflows read it from `engines.node` in `package.json`; the `Dockerfile` can't, so it carries a matching `node:24-alpine`.
-- **`.github/workflows/ci.yml`** runs on every pull request and push to `main`: lint, typecheck, unit tests against a real Postgres service container, production build, and a Docker build check. `react-hooks/set-state-in-effect` is currently downgraded to `warn` in `eslint.config.mjs` (8 existing components fetch in effects) so lint can pass — tracked in #63. Nothing in GitHub *enforces* CI on merge (see below), so the CD gate is what actually protects production.
+- **`.github/workflows/ci.yml`** runs on every pull request and push to `main`: lint, typecheck, dependency cycle check, unit tests against a real Postgres service container, production build, and a Docker build check. `react-hooks/set-state-in-effect` is currently downgraded to `warn` in `eslint.config.mjs` (8 existing components fetch in effects) so lint can pass — tracked in #63. Nothing in GitHub *enforces* CI on merge (see below), so the CD gate is what actually protects production.
 - **`.github/workflows/cd.yml`** runs after CI succeeds on `main`: builds and pushes the production image to GitHub Container Registry (`ghcr.io/<owner>/<repo>`), then a `deploy` job (gated by the `production` GitHub Environment) deploys that commit to Vercel with the Vercel CLI (`vercel deploy --prod`; Vercel builds remotely, so its project env vars like `DATABASE_URL` stay in Vercel). Vercel's own Git auto-deploy is disabled for `main` in `vercel.json` so production only ships from a green commit; other branches still get Vercel preview deployments. **Migrations run only in production:** the Vercel project's build command is `if [ "$VERCEL_ENV" = "production" ]; then npx prisma migrate deploy; fi && npm run build`, and `DATABASE_URL` is set for the Production environment only. So a preview builds without touching any database, and its pages have no database at runtime. (The workflow doc has the history of why.) The Neon Vercel integration still creates a `preview/<git-branch>` Neon branch per preview. Neon's free plan caps a project at 10 branches and doesn't delete merged ones, so clear old `preview/*` branches in the Neon console from time to time. When the cap is hit, new previews fail with "Resource provisioning failed". Requires a `VERCEL_TOKEN` secret (the org/project IDs are in the workflow file).
 
 ### Repo settings

@@ -2,7 +2,7 @@ import Link from "next/link";
 import "@/app/home/home.css";
 import "../audits-list.css";
 import "./audit-detail.css";
-import { Ring } from "@/app/home/HomeGraphics";
+import { Ring } from "@/components/HomeGraphics";
 import { DeleteInternalAuditButton } from "@/components/DeleteInternalAuditButton";
 import { DraftQuestionsEditor } from "@/components/DraftQuestionsEditor";
 import { internalAuditNotes } from "@/lib/internal-audit-rules";

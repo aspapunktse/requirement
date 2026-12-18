@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from "react";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { HOME_LANES, type HomeLane, type HomeStat, type HomeTask, type HomeView } from "./home-types";
+import { HOME_LANES, type HomeLane, type HomeStat, type HomeTask, type HomeView } from "@/components/home-types";
 import { SHOW_ACTIVITY, SHOW_JUMP_PALETTE, SHOW_STAT_TRENDS } from "./home-config";
-import { Icon, kindOf, Ring, Spark } from "./HomeGraphics";
+import { Icon, kindOf, Ring, Spark } from "@/components/HomeGraphics";
 import { ago, initialsOf } from "./home-format";
 import { HomePictureView } from "./HomePictures";
 import { usePagePalette } from "@/components/PaletteProvider";
-import { paletteItems, useSearchHotkey } from "./JumpPalette";
+import { paletteItems, useSearchHotkey } from "@/components/JumpPalette";
 import "./home.css";
 
 const LANE_COLOR: Record<HomeLane, string> = { you: "var(--rg-accent)", waiting: "var(--rg-muted)", soon: "var(--rg-gold)" };

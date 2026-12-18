@@ -3,8 +3,8 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Icon, Ring } from "@/app/home/HomeGraphics";
-import { useSearchHotkey, type PaletteItem } from "@/app/home/JumpPalette";
+import { Icon, Ring } from "@/components/HomeGraphics";
+import { useSearchHotkey, type PaletteItem } from "@/components/JumpPalette";
 import { usePagePalette } from "@/components/PaletteProvider";
 import { useRemote } from "@/app/systems/[id]/use-remote";
 import "@/app/home/home.css";

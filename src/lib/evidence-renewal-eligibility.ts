@@ -5,7 +5,7 @@ import { controlAppliesToSystem } from "@/lib/control-applicability";
 import { toOwnAssessment, loadEffectiveStatus } from "@/lib/effective-status-data";
 import { isInheritanceSource, isSharedSource } from "@/lib/effective-status";
 import { EFFECTIVE_SCOPE_SELECT, withEffectiveScope } from "@/lib/effective-framework-scope";
-import { formatDay } from "@/app/systems/[id]/system-page-logic";
+import { formatDay } from "@/lib/format";
 import { lockTargetOf } from "@/lib/evidence-renewal-lock";
 
 /**

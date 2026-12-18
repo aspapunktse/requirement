@@ -1,4 +1,4 @@
-import type { ChipTone } from "@/components/ui/StatusChip";
+export type ChipTone = "success" | "warn" | "danger" | "neutral" | "accent";
 
 export function onboardingStatusTone(status: string): ChipTone {
   switch (status) {

@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
-import { StatusChip, type ChipTone } from "@/components/ui/StatusChip";
+import { StatusChip } from "@/components/ui/StatusChip";
+import type { ChipTone } from "@/lib/status-tones";
 import { onboardingStatusTone } from "@/lib/status-tones";
 
 type Decision = "APPROVED" | "REJECTED";

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
-import type { PaletteItem } from "@/app/home/JumpPalette";
+import type { PaletteItem } from "@/components/JumpPalette";
 
 /**
  * What a page puts in the Ctrl+K palette (#256). The app header owns the one palette and the one hotkey;

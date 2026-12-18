@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OnboardingInterview } from "../OnboardingInterview";
+import { OnboardingInterview } from "@/app/systems/new/OnboardingInterview";
 import type { OnboardingCatalog } from "@/lib/onboarding-interview";
 
 /** Information Types suggest Frameworks in the interview (#300, ADR 0013): the suggestion replaces the Framework's own question. */

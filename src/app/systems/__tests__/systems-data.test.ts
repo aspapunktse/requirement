@@ -3,7 +3,7 @@ import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getComplianceForSystems } from "@/lib/compliance";
 import { cleanupFixtureRequirements, mapControlsToBase } from "@/test/framework-fixtures";
-import { utcDay } from "@/app/home/home-snapshots";
+import { utcDay } from "@/lib/utc-day";
 import { weekEnds } from "@/app/home/home-trends";
 import type { Prisma } from "@prisma/client";
 import { DEFAULT_SYSTEMS_THRESHOLDS } from "@/lib/app-settings";

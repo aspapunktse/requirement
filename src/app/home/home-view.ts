@@ -3,7 +3,7 @@ import type { NavTile } from "@/components/ui/TileNav";
 import { ORGANIZATION_RISKS_HREF } from "@/lib/risks";
 import { roleView } from "./role-view";
 import { roleLabel } from "./role-label";
-import type { HomeIconKey, HomeTile, HomeView } from "./home-types";
+import type { HomeIconKey, HomeTile, HomeView } from "@/components/home-types";
 
 /** Every role can read the Framework Coverage view (#74), so it is a shortcut for all of them. */
 const FRAMEWORK_COVERAGE_TILE: NavTile = {

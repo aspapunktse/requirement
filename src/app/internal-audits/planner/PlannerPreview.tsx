@@ -1,6 +1,6 @@
 "use client";
 
-import { Icon, Ring } from "@/app/home/HomeGraphics";
+import { Icon, Ring } from "@/components/HomeGraphics";
 import { initialsOf } from "@/app/home/home-format";
 import type { PlannerControl } from "@/lib/audit-planner";
 import type { PlanPreview } from "./planner-types";

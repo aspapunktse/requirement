@@ -1,11 +1,11 @@
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import { DEACTIVATED_MARK } from "@/lib/active-user";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
 import { NON_FINAL_REQUEST } from "@/lib/evidence-renewal-schedule";
-import { formatDay } from "@/app/systems/[id]/system-page-logic";
+import { formatDay } from "@/lib/format";
 import { utcToday } from "@/lib/vendor-review-rules";
 import { canManageEvidenceRenewal, renewalIsOverdue, renewalProblems, type RenewalProblem } from "@/lib/evidence-renewal-rules";
 

@@ -1,6 +1,6 @@
 import { Prisma, type EvidenceRenewalHistoryKind, type EvidenceRenewalRequestState } from "@prisma/client";
 import { SYSTEM_ACTOR } from "@/lib/change-events";
-import { formatDay } from "@/app/systems/[id]/system-page-logic";
+import { formatDay } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { expiryDueFromAccepted, nextCadenceDateAfter, nextRenewalDueDate, renewalHasOpened, type FinalRequest } from "@/lib/evidence-renewal-rules";
 import type { EvidenceDates } from "@/lib/evidence";

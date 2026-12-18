@@ -1,4 +1,4 @@
-import { Spark } from "@/app/home/HomeGraphics";
+import { Spark } from "@/components/HomeGraphics";
 import { formatCompliancePercentage } from "@/lib/requirement-status-rules";
 import type { ComplianceTrendPoint } from "@/lib/compliance-snapshots";
 

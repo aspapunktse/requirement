@@ -5,7 +5,7 @@ import { CHANGE_EVENT_ACTION_LABEL, CHANGE_EVENT_ACTION_TONE } from "@/lib/chang
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
 import { ACTIVITY_DAYS, ACTIVITY_MAX, SHOW_ACTIVITY } from "./home-config";
-import type { HomeActivity } from "./home-types";
+import type { HomeActivity } from "@/components/home-types";
 
 /**
  * The roles that also see the System-less Change Events (requirement-database changes, the

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import type { HelpLink } from "./help-content";
 
 export function HelpGuideList({ title, guides }: { title: string; guides: HelpLink[] }) {

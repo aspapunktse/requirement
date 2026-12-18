@@ -1,6 +1,6 @@
 import type { EvaluationStage, EvaluationTrack, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import { OPEN_RISK_STATUS } from "@/lib/risk-analysis";
 import { effectiveRiskAnalysisLead, RISK_ANALYSIS_TASK_FALLS_BACK_TO_ALL, ROLES_ELIGIBLE_AS_RISK_ANALYSIS_LEAD } from "@/lib/risk-analysis-lead";
 import { STRICTLY_READ_ONLY_ROLES } from "@/lib/system-permissions";

@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { utcDay } from "@/app/home/home-snapshots";
+import { utcDay } from "@/lib/utc-day";
 import { COMPLIANCE_SYSTEM_SELECT } from "@/lib/compliance";
 import { withEffectiveScope } from "@/lib/effective-framework-scope";
 import { COUNTED_STATUSES } from "@/lib/compliance-boundary";

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { Ring } from "./HomeGraphics";
-import type { HomePicture } from "./home-types";
+import { Ring } from "@/components/HomeGraphics";
+import type { HomePicture } from "@/components/home-types";
 
 const STAGE_TONE = ["var(--hc-stage-0)", "var(--hc-stage-1)", "var(--hc-stage-2)", "var(--hc-stage-3)", "var(--rg-waived)"];
 

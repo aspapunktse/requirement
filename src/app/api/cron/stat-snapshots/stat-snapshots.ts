@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { roleView } from "@/app/home/role-view";
-import { statNumber, utcDay } from "@/app/home/home-snapshots";
+import { statNumber } from "@/app/home/home-snapshots";
+import { utcDay } from "@/lib/utc-day";
 import { loadSystemRowsForCounts } from "@/app/systems/systems-data";
 import { systemsSnapshotRows } from "@/app/systems/systems-trends";
 

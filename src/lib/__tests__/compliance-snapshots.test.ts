@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { utcDay } from "@/app/home/home-snapshots";
+import { utcDay } from "@/lib/utc-day";
 import { getSystemFrameworkRequirements } from "@/lib/requirement-status";
 import { getBoundaryCompliance } from "@/lib/compliance-boundary-data";
 import { COMPLIANCE_SNAPSHOT_DAILY_DAYS, readBoundaryComplianceTrends, readSystemComplianceTrends, recordComplianceSnapshots, thinComplianceSnapshots } from "@/lib/compliance-snapshots";

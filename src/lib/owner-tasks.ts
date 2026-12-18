@@ -1,6 +1,6 @@
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { TaskRow } from "@/components/ui/TaskTable";
+import type { TaskRow } from "@/lib/task-row";
 import { getSystemsNeedingAttention } from "@/lib/dashboard";
 import { getActionableQueries } from "@/lib/assessment-queries";
 import { attentionReasonTone } from "@/lib/status-tones";

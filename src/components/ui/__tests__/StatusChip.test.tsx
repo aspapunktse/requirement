@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { StatusChip, type ChipTone } from "../StatusChip";
+import { StatusChip } from "../StatusChip";
+import type { ChipTone } from "@/lib/status-tones";
 
 describe("StatusChip", () => {
   it("shows the label as written, in sentence case, with a dot", () => {

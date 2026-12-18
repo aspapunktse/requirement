@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import { SensitivityChip } from "@/components/SensitivityChip";
 import { declaresBelow, whereGroupOf, type WhereGroup } from "@/lib/information-type-where";
 import "@/app/home/home.css";

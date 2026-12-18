@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Icon } from "@/app/home/HomeGraphics";
-import type { HomeIconKey } from "@/app/home/home-types";
+import { Icon } from "@/components/HomeGraphics";
+import type { HomeIconKey } from "@/components/home-types";
 import { getActingUser } from "@/lib/acting-user";
 import { loadHelpCatalog } from "./help-content";
 import { HelpGuideList } from "./HelpGuideList";

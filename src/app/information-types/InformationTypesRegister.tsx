@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { usePagePalette } from "@/components/PaletteProvider";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import { SensitivityChip } from "@/components/SensitivityChip";
 import type { InformationTypeRow, SuggestedFrameworkRef } from "@/lib/information-type";
 import type { SensitivityLevelInfo } from "@/lib/sensitivity-level";

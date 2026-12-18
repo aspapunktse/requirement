@@ -10,10 +10,10 @@ import { compliancePercentage, formatCompliancePercentage } from "@/lib/requirem
 import { joinNames } from "@/lib/framework-suggestions";
 import { onboardingStatusTone } from "@/lib/status-tones";
 import { ago, initialsOf } from "@/app/home/home-format";
-import { Ring } from "@/app/home/HomeGraphics";
-import type { PaletteItem } from "@/app/home/JumpPalette";
+import { Ring } from "@/components/HomeGraphics";
+import type { PaletteItem } from "@/components/JumpPalette";
 import { usePagePalette } from "@/components/PaletteProvider";
-import type { HomeIconKey } from "@/app/home/home-types";
+import type { HomeIconKey } from "@/components/home-types";
 import { roleLabel } from "@/app/home/role-label";
 import "@/app/home/home.css";
 import "@/app/systems/systems.css";

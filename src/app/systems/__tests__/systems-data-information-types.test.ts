@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { recordStatSnapshots } from "@/lib/stat-snapshots";
+import { recordStatSnapshots } from "@/app/api/cron/stat-snapshots/stat-snapshots";
 import { loadSystemsView } from "../systems-data";
 import { systemsSnapshotRows, systemsStatKey } from "../systems-trends";
 import { viewCounts } from "../systems-logic";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Icon } from "@/app/home/HomeGraphics";
+import { Icon } from "@/components/HomeGraphics";
 import { frameworkLabel } from "@/lib/framework-label";
 import { isEmptyFilter, ONBOARDING_STATUS_LABEL, ONBOARDING_STATUSES, type SystemFilter } from "@/lib/internal-audit-system-filter";
 import type { SystemFilterMatch, SystemFilterOptions } from "@/lib/internal-audits";
