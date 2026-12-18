@@ -1,4 +1,4 @@
-import type { ChipTone } from "@/components/ui/StatusChip";
+import type { ChipTone } from "@/lib/status-tones";
 import type { CorrectiveActionLane } from "@/lib/corrective-action-rules";
 import type { CorrectiveActionQueueItem } from "@/lib/corrective-action-queue";
 import { CORRECTIVE_ACTION_STATUS_LABEL } from "@/lib/corrective-action-rules";
