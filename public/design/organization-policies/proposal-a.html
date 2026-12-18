@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Organization policies: the policy register</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="policy.css">
+<style>
+/* Proposal A: written for the Compliance Manager. One register of every Organization Policy in lanes (waiting for approval,
+   review overdue, review soon, acknowledgements outstanding), stat cards that filter it, and the selected policy open beside it
+   with its next step on top. Readers see the same register narrowed to the policies they read, with their own step in the panel. */
+details.sec { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+details.sec > summary { cursor: pointer; font-weight: 650; font-size: .88rem; }
+details.sec[open] > summary { margin-bottom: 10px; }
+details.sec > summary small { color: var(--muted); font-weight: 500; margin-left: 6px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Organization Policies</p>
+      <h1 id="pageH">Policy register</h1>
+      <p class="lede">Each policy has one owner, the Organizational Controls it implements, its readers and a review cadence. A new version is approved by an Admin who did not write it, who marks it major or minor; only a major version asks readers to acknowledge again. Open a policy to act on its next step.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-register" role="tabpanel">
+      <div class="stats" id="stats" role="group" aria-label="Filter the register"></div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card" aria-labelledby="qH"><div class="card-h"><h2 id="qH">Register</h2><p id="qSub"></p></div><div id="lanes" style="margin-top:12px"></div></section>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Policy</h2><p id="dSub"></p></div><div class="card-b" id="detail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-control" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>In the Organizational Control</h2><p id="cdSub"></p></div><div class="card-b stack"><div class="row" id="cdPick"></div><div id="cdBox"></div></div></section>
+        <section class="card"><div class="card-h"><h2>Where policies sit</h2><p>One Control can have several policies</p></div><div class="card-b stack" id="cdMap"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div class="card-b" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="policy.js"></script>
+<script>
+(function () {
+  const O = OP, $ = (id) => document.getElementById(id), esc = O.esc;
+  const LANES = [
+    ['wait', 'Waiting for approval', 'var(--accent)', 'Submitted, frozen until an Admin decides', (p) => O.openOf(p) && O.openOf(p).st === 'submitted'],
+    ['over', 'Review overdue', 'var(--bad)', 'Past the review date', (p) => O.reviewState(p) === 'overdue'],
+    ['soon', 'Review in 30 days', 'var(--gold)', 'The owner has a My tasks item', (p) => O.reviewState(p) === 'soon'],
+    ['ack', 'Acknowledgements outstanding', 'var(--gold)', 'Readers who have not acknowledged the current version', (p) => O.outstanding(p).length > 0],
+  ];
+  let tab = 'register', filter = null, sel = 'POL-1', cd = 'A.5.10';
+  const visible = () => O.P.filter((p) => O.canRead(p));
+  // A policy sits in the first lane it matches, so it is listed once.
+  const laneOf = (p) => (LANES.find((l) => l[4](p)) || ['rest'])[0];
+  const inLane = (k) => visible().filter((p) => laneOf(p) === k);
+  const matches = (k) => visible().filter((p) => LANES.find((l) => l[0] === k)[4](p));
+
+  function renderHead() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('tabs').innerHTML = [['register', 'Register', visible().length], ['control', 'From the Control', ''], ['tasks', 'My tasks', O.tasks(Appbar.role().key).length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['register', 'control', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function detailHtml() {
+    const p = O.byId(sel);
+    if (!p || !O.canRead(p)) return '<p class="muted-s">Pick a policy from the register.</p>';
+    const c = O.currentOf(p), open = O.openOf(p);
+    const next = draftPart(p);
+    return `<div class="stack">
+      <div class="row"><b style="font-size:1.05rem">${esc(p.title)}</b>${O.chip(p)}${O.reviewChip(p)}</div>
+      ${O.summary(p)}
+      ${next}
+      ${c && O.readersOf(p).includes(O.me()) ? `<div><h3 style="margin:0 0 8px;font-size:.88rem">Your acknowledgement</h3>${O.ackStep(p)}</div>` : ''}
+      <details class="sec" open><summary>Versions<small>${p.versions.length}, newest first</small></summary><div class="stack">${p.versions.slice().reverse().map((x) => O.versionBox(p, x)).join('')}</div></details>
+      ${c ? `<details class="sec" ${O.isStaff(p) ? 'open' : ''}><summary>Acknowledgements<small>${O.ackCount(p)} of ${O.readersOf(p).length}</small></summary><div class="stack">${O.ackList(p)}</div></details>` : ''}
+      <details class="sec"><summary>Owner review<small>${p.reviewedOn ? 'next ' + esc(O.fmt(O.nextReview(p))) : 'not started'}</small></summary>${O.reviewPanel(p)}</details>
+      <details class="sec"><summary>History<small>append-only</small></summary>${O.historyHtml(p)}</details>
+      ${O.isStaff(p) ? `<details class="sec"><summary>Edit the policy</summary>${O.settingsForm(p)}</details>` : ''}</div>`;
+  }
+  function draftPart(p) {
+    const html = O.draftPanel(p);
+    return html ? `<div><h3 style="margin:0 0 8px;font-size:.88rem">Next step</h3>${html}</div>` : '';
+  }
+  function renderRegister() {
+    $('stats').innerHTML = LANES.map(([k, l, c, d]) => {
+      const tone = k === 'over' ? 'danger' : k === 'soon' || k === 'ack' ? 'warn' : '';
+      return `<button type="button" class="card stat spot ${tone}" data-lane="${k}" aria-pressed="${filter === k}"><span class="k">${l}<em>${filter === k ? 'Showing' : 'Show'}</em></span><span class="v">${matches(k).length}</span><span class="muted-s" style="grid-column:1/-1">${d}</span></button>`;
+    }).join('');
+    $('qSub').textContent = (filter ? 'Filtered: ' + LANES.find((l) => l[0] === filter)[1] : O.isStaff({ owner: '' }) ? 'Every policy' : 'Policies you read') + ' \u00b7 ' + O.fmt(O.TODAY);
+    const lanes = LANES.map((l) => [l[0], l[1], l[2]]).concat([['rest', 'Approved, nothing waiting', 'var(--ok)']]);
+    $('lanes').innerHTML = lanes.filter(([k]) => !filter || filter === k).map(([k, l, c]) => {
+      const rs = filter ? matches(k) : inLane(k);
+      const body = rs.map((p) => {
+        const cur = O.currentOf(p), out = O.outstanding(p).length;
+        return `<li class="pick" tabindex="0" data-pick="${p.id}" aria-current="${sel === p.id}"><div><div class="t">${esc(p.title)}</div><div class="s">${p.id} \u00b7 ${esc(p.owner)} \u00b7 ${O.ctlList(p).replace(/<[^>]+>/g, '')}${cur ? ' \u00b7 v' + esc(cur.n) : ''}</div></div>
+          <div class="side">${O.chip(p)}<span class="left ${O.reviewState(p) === 'overdue' ? 'gone' : O.reviewState(p) === 'soon' ? 'soon' : ''}">${cur ? (out ? out + ' of ' + O.readersOf(p).length + ' to acknowledge' : 'all acknowledged') : 'no readers yet'}</span></div></li>`;
+      }).join('');
+      return `<div class="lane-h"><i style="background:${c}"></i>${l}<small>${rs.length}</small></div>` + (rs.length ? `<ul class="rl">${body}</ul>` : '<p class="muted-s" style="padding:12px 18px">Nothing here.</p>');
+    }).join('');
+    $('dSub').textContent = sel;
+    $('detail').innerHTML = detailHtml();
+  }
+  function renderControl() {
+    $('cdPick').innerHTML = `<label class="muted-s">Organizational Control <select class="sel" id="cdSel">${O.ORG_CONTROLS.map((c) => `<option value="${c[0]}" ${cd === c[0] ? 'selected' : ''}>${esc(c[0])} ${esc(c[1])}</option>`).join('')}</select></label>`;
+    $('cdSub').textContent = cd;
+    $('cdBox').innerHTML = O.controlCard(cd);
+    $('cdMap').innerHTML = `<table class="tb"><thead><tr><th>Control</th><th>Policies</th></tr></thead><tbody>${O.ORG_CONTROLS.map((c) => {
+      const ps = O.P.filter((p) => p.controls.includes(c[0]) && O.canRead(p));
+      return `<tr class="pick" data-ctl="${c[0]}"><td>${esc(c[0])} <span class="muted-s">${esc(c[1])}</span></td><td>${ps.length ? ps.map((p) => esc(p.title)).join(', ') : '<span class="nolink">none</span>'}</td></tr>`;
+    }).join('')}</tbody></table>`;
+  }
+  function renderTasks() {
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label;
+    $('tasks').innerHTML = O.tasksHtml(Appbar.role().key);
+  }
+  function render() { renderHead(); renderRegister(); renderControl(); renderTasks(); Kit.countUp(); }
+  document.addEventListener('click', (e) => {
+    const l = e.target.closest('[data-lane]'); if (l) { filter = filter === l.dataset.lane ? null : l.dataset.lane; tab = 'register'; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { sel = p.dataset.pick; render(); return; }
+    const c = e.target.closest('[data-ctl]'); if (c) { cd = c.dataset.ctl; render(); }
+  });
+  document.addEventListener('change', (e) => { if (e.target.id === 'cdSel') { cd = e.target.value; renderControl(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick]'); if (r) r.click(); } });
+  O.bind(document, (id) => { sel = id; tab = 'register'; render(); }, (id) => { sel = id; tab = 'register'; filter = null; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'controls',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Organization Policies', label: 'Open the policy register', icon: 'control', run: () => { tab = 'register'; render(); } },
+      { group: 'Organization Policies', label: 'Policies seen from the Organizational Control', icon: 'control', run: () => { tab = 'control'; render(); } },
+      { group: 'Organization Policies', label: 'My tasks', icon: 'control', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

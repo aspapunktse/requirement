@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Organization policies: what do I need to acknowledge</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="policy.css">
+<style>
+/* Proposal C: written for the reader, who is most people and opens this page a few times a year. It starts from "what do I need to
+   acknowledge" in plain words and walks through three steps (what this is, read it, acknowledge). Owners, approvers and Compliance
+   Managers get a compact table on its own tab, because they work across many policies and need the figures at a glance. */
+.excerpt { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--raised); font-size: .88rem; display: grid; gap: 6px; }
+.excerpt ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.plain-h { font-size: 1.05rem; margin: 0 0 6px; }
+.nav { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; margin-top: 4px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Organization Policies</p>
+      <h1 id="pageH">What do I need to acknowledge?</h1>
+      <p class="lede" id="lede"></p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-me" role="tabpanel">
+      <div class="guide">
+        <section class="card" aria-labelledby="wH"><div class="card-h"><h2 id="wH">Waiting for you</h2><p id="wSub"></p></div><div class="card-b" id="waiting"></div></section>
+        <section class="card" aria-labelledby="gH"><div class="card-h"><h2 id="gH">Acknowledge a policy</h2><p id="gSub"></p></div><div class="card-b stack" id="guide"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-read" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>Policies I read</h2><p id="readSub"></p></div><div class="tbw" id="readTable" style="margin-top:12px"></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-staff" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>Policies, owners and approvals</h2><p id="stSub"></p></div><div class="tbw" id="staffTable" style="margin-top:12px"></div></section>
+      <div class="cols2" style="margin-top:16px" id="staffDetail"></div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-control" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>In the Organizational Control</h2><p id="cdSub"></p></div><div class="card-b stack"><div class="row" id="cdPick"></div><div id="cdBox"></div></div></section>
+        <section class="card"><div class="card-h"><h2>What the Control asks</h2><p>In plain words</p></div><div class="card-b stack" id="cdAsk"></div></section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="policy.js"></script>
+<script>
+(function () {
+  const O = OP, $ = (id) => document.getElementById(id), esc = O.esc;
+  // Prototype text standing in for the retained copy of the pilot policy (the real copy is the uploaded file).
+  const EXCERPT = { 'POL-1': ['Company equipment and accounts are for company work. Limited private use is allowed if it breaks no other rule.', 'Generative AI tools may be used only with data classified Public or Internal. Never paste Confidential data.', 'Do not share your password or let anyone else use your account.', 'Report a lost device or a suspected incident to the service desk the same day.'] };
+  let tab = 'me', sel = null, step = 1, staffSel = 'POL-1', cd = 'A.5.10';
+  const visible = () => O.P.filter((p) => O.canRead(p));
+  const mine = () => O.tasks(Appbar.role().key);
+  const ackTasks = () => mine().filter((t) => t.k === 'ack');
+
+  function renderHead() {
+    const n = ackTasks().length, rest = mine().length - n;
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('lede').textContent = n ? `You have ${O.plural(n, 'policy')} to read and acknowledge${rest ? ' and ' + O.plural(rest, 'other task') : ''}. Acknowledging records your name and the exact version, and you are asked again only after a major version.` : 'Nothing waits for you to acknowledge. A policy asks again only after a major version.' + (rest ? ' You have ' + O.plural(rest, 'other task') + '.' : '');
+    const staff = O.P.some((p) => O.isStaff(p));
+    if (tab === 'staff' && !staff) tab = 'me';
+    $('tabs').innerHTML = [['me', 'For me', mine().length], ['read', 'Policies I read', ''], ...(staff ? [['staff', 'Owners and approvers', '']] : []), ['control', 'From the Control', '']].map(([k, l, c]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${c !== '' ? `<span class="n">${c}</span>` : ''}</button>`).join('');
+    ['me', 'read', 'staff', 'control'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function renderMe() {
+    const ts = mine(), acks = ackTasks();
+    if (!sel || !O.byId(sel) || !O.canRead(O.byId(sel))) sel = acks.length ? acks[0].pol : null;
+    $('wSub').textContent = O.plural(ts.length, 'item');
+    $('waiting').innerHTML = ts.length ? '<div class="tasks">' + ts.map((t) => `<div class="task" ${t.pol === sel && t.k === 'ack' ? 'style="border-color:var(--accent)"' : ''}><div><div class="t">${esc(t.t)}</div><div class="s">${esc(t.s)}</div></div><button class="btn ${t.k === 'ack' ? 'primary' : ''}" type="button" data-open-pol="${t.pol}" data-task="${t.k}">${esc(t.go)}</button></div>`).join('') + '</div>' : '<div class="note ok"><b>All caught up.</b> Everything you need to acknowledge is acknowledged.</div>';
+    const p = sel && O.byId(sel);
+    if (!p) { $('gSub').textContent = ''; $('guide').innerHTML = '<p class="muted-s">Pick a policy from the list, or from Policies I read, to read it and acknowledge it.</p>'; return; }
+    const c = O.currentOf(p);
+    $('gSub').textContent = p.title + (c ? ' v' + c.n : '');
+    const names = ['What this is', 'Read it', 'Acknowledge'];
+    const seg = `<div class="seg" role="group" aria-label="Steps">${names.map((n, i) => `<button type="button" data-step="${i + 1}" aria-pressed="${step === i + 1}">${i + 1}. ${n}</button>`).join('')}</div>`;
+    let body = '';
+    if (!c) body = '<p class="muted-s">This policy has no approved version yet.</p>';
+    else if (step === 1) body = `<h3 class="plain-h">${esc(p.title)}</h3><p style="margin:0">${esc(c.summary)}</p>
+      <dl class="kv"><dt>Why you</dt><dd>${esc(O.readersText(p))}</dd><dt>Version</dt><dd>v${esc(c.n)} ${O.kindChip(c.kind)} <span class="muted-s">published ${esc(O.fmt(c.published))}</span></dd><dt>Owner</dt><dd>${esc(p.owner)}</dd><dt>It implements</dt><dd>${p.controls.map((x) => esc(x) + ' ' + esc(O.ctlName(x))).join('<br>')}</dd></dl>
+      <div class="note">${c.kind === 'major' ? 'This is a <b>major</b> version, so everyone who reads this policy is asked to acknowledge it again.' : 'This is a <b>minor</b> version. If you had already acknowledged an earlier version, that still counts and nothing is asked again.'}</div>`;
+    else if (step === 2) body = `<h3 class="plain-h">Read the approved text</h3><p class="muted-s" style="margin:0">The approved text is kept in this app as it was approved, so what you read is exactly what you acknowledge.</p>
+      ${O.versionBox(p, c)}${EXCERPT[p.id] ? `<div class="excerpt"><b>The main rules</b> <span class="muted-s">(an excerpt; the full text is in the copy above)</span><ol>${EXCERPT[p.id].map((l) => '<li>' + esc(l) + '</li>').join('')}</ol></div>` : ''}`;
+    else body = `<h3 class="plain-h">Acknowledge v${esc(c.n)}</h3>${O.ackStep(p)}`;
+    $('guide').innerHTML = `${seg}${body}<div class="nav"><button class="btn" type="button" data-nav="-1" ${step === 1 ? 'disabled' : ''}>Back</button><button class="btn ${step < 3 ? 'primary' : ''}" type="button" data-nav="1" ${step === 3 ? 'disabled' : ''}>Next</button></div>`;
+  }
+  function renderRead() {
+    const vs = visible();
+    $('readSub').textContent = O.plural(vs.length, 'policy') + ' you may open';
+    $('readTable').innerHTML = `<table class="tb"><thead><tr><th>Policy</th><th>Current version</th><th>Your step</th><th>Review</th><th></th></tr></thead><tbody>${vs.map((p) => {
+      const c = O.currentOf(p), a = O.ackOf(p, O.me()), isR = O.readersOf(p).includes(O.me());
+      const my = !c ? '<span class="chip draft">Not published</span>' : !isR ? '<span class="muted-s">Not a reader</span>' : a ? `<span class="chip success plain">Acknowledged v${esc(a.ver)}</span>` : `<span class="chip warn plain">${O.lapsedOf(p, O.me()) ? 'Asked again' : 'To acknowledge'}</span>`;
+      return `<tr><td><b>${esc(p.title)}</b><div class="muted-s">${esc(O.readersText(p))}</div></td><td>${c ? 'v' + esc(c.n) + ' ' + O.kindChip(c.kind) + '<div class="muted-s">' + esc(O.fmt(c.published)) + '</div>' : O.chip(p)}</td><td>${my}</td><td>${O.reviewChip(p)}</td><td>${c ? `<button class="btn" type="button" data-open-pol="${p.id}" data-task="ack">${isR && !a ? 'Read' : 'Open'}</button>` : ''}</td></tr>`;
+    }).join('')}</tbody></table>`;
+  }
+  function renderStaff() {
+    const ps = O.P.filter((p) => O.isStaff(p));
+    $('stSub').textContent = O.plural(ps.length, 'policy') + ' you own or manage';
+    $('staffTable').innerHTML = `<table class="tb"><thead><tr><th>Policy</th><th>Owner</th><th>State</th><th>Acknowledged</th><th>Review</th></tr></thead><tbody>${ps.map((p) => `<tr class="pick" tabindex="0" data-staff="${p.id}" ${staffSel === p.id ? 'style="background:var(--accent-soft)"' : ''}><td><b>${esc(p.title)}</b><div class="muted-s">${p.controls.map(esc).join(', ')}</div></td><td>${esc(p.owner)}</td><td>${O.chip(p)}</td><td>${O.currentOf(p) ? O.ackCount(p) + ' of ' + O.readersOf(p).length : '<span class="muted-s">none yet</span>'}</td><td>${O.reviewChip(p)}</td></tr>`).join('')}</tbody></table>`;
+    const p = O.byId(staffSel);
+    if (!p || !O.isStaff(p)) { $('staffDetail').innerHTML = ''; return; }
+    $('staffDetail').innerHTML = `<section class="card"><div class="card-h"><h2>${esc(p.title)}</h2><p>${p.id}</p></div><div class="card-b stack">${O.summary(p)}${O.draftPanel(p)}${O.versionBox(p, O.openOf(p) || O.currentOf(p))}
+        <details class="ren"><summary>Edit the policy</summary>${O.settingsForm(p)}</details></div></section>
+      <section class="card"><div class="card-h"><h2>Acknowledgements and review</h2><p>Current version</p></div><div class="card-b stack">${O.ackList(p)}<h3 style="margin:0;font-size:.88rem">Owner review</h3>${O.reviewPanel(p)}<details class="ren"><summary>History</summary>${O.historyHtml(p)}</details></div></section>`;
+  }
+  function renderControl() {
+    $('cdPick').innerHTML = `<label class="muted-s">Organizational Control <select class="sel" id="cdSel">${O.ORG_CONTROLS.map((c) => `<option value="${c[0]}" ${cd === c[0] ? 'selected' : ''}>${esc(c[0])} ${esc(c[1])}</option>`).join('')}</select></label>`;
+    $('cdSub').textContent = cd;
+    $('cdBox').innerHTML = O.controlCard(cd);
+    const ps = O.P.filter((p) => p.controls.includes(cd) && O.canRead(p) && O.currentOf(p));
+    $('cdAsk').innerHTML = ps.length ? ps.map((p) => `<div class="cu"><b>${esc(p.title)}</b><span class="muted-s">${esc(O.currentOf(p).summary)}</span><span>${O.readersOf(p).includes(O.me()) ? 'You are one of its readers.' : 'It does not ask anything of you.'}</span></div>`).join('') : '<p class="muted-s">No published policy implements this Control yet.</p>';
+  }
+  function render() { renderHead(); renderMe(); renderRead(); renderStaff(); renderControl(); }
+  document.addEventListener('click', (e) => {
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const st = e.target.closest('[data-step]'); if (st) { step = +st.dataset.step; render(); return; }
+    const nv = e.target.closest('[data-nav]'); if (nv) { step = Math.min(3, Math.max(1, step + +nv.dataset.nav)); render(); return; }
+    const sf = e.target.closest('[data-staff]'); if (sf) { staffSel = sf.dataset.staff; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-staff]'); if (r) r.click(); } });
+  document.addEventListener('change', (e) => { if (e.target.id === 'cdSel') { cd = e.target.value; renderControl(); } });
+  O.bind(document, (id, act) => { if (act === 'ack') { tab = 'me'; sel = id; step = 3; } render(); }, (id, task) => {
+    if (task === 'ack') { tab = 'me'; sel = id; step = 1; } else { tab = 'staff'; staffSel = id; }
+    render();
+  });
+  addEventListener('appbar:role', () => { sel = null; step = 1; render(); });
+  Appbar.mount({
+    current: 'controls',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => [
+      { group: 'Organization Policies', label: 'What do I need to acknowledge', icon: 'control', run: () => { tab = 'me'; render(); } },
+      { group: 'Organization Policies', label: 'Policies I read', icon: 'control', run: () => { tab = 'read'; render(); } },
+      { group: 'Organization Policies', label: 'Owners and approvers', icon: 'control', run: () => { tab = 'staff'; render(); } },
+      { group: 'Organization Policies', label: 'Policy seen from the Organizational Control', icon: 'control', run: () => { tab = 'control'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

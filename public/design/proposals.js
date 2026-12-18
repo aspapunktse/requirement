@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "organization-policies",
+    name: "Organization policies",
+    added: "2026-12-18",
+    question: "How does the Organization keep a policy's owner, versions, approvals, acknowledgements and reviews in one place, and how does each person see what the policy asks of them?",
+    proposals: [
+      {
+        id: "organization-policies-a",
+        label: "A",
+        title: "Policy register",
+        href: "/design/organization-policies/proposal-a.html",
+        summary: "One register of every Organization Policy in lanes (Waiting for approval, Review overdue, Review in 30 days, Acknowledgements outstanding), stat cards that filter it, and the selected policy open beside it with its next step, versions, acknowledgements, owner review and history, plus tabs for the Organizational Control and My tasks.",
+      },
+      {
+        id: "organization-policies-b",
+        label: "B",
+        title: "One policy as a timeline",
+        href: "/design/organization-policies/proposal-b.html",
+        summary: "Written for the owner: open one policy and read its draft, frozen versions (each with approval, publication and next review dates) and reviews as a single timeline, with the next step and who has acknowledged beside it, and the policy settings and history on another tab.",
+      },
+      {
+        id: "organization-policies-c",
+        label: "C",
+        title: "What do I need to acknowledge",
+        href: "/design/organization-policies/proposal-c.html",
+        summary: "Written for the reader: starts from the policies waiting for you and walks through three steps (what this is, read it, acknowledge), with a plain list of the policies you read; owners and approvers get a compact table on their own tab.",
+      },
+    ],
+  },
+  {
     id: "waiver-approvals",
     name: "Waiver Approvals",
     added: "2026-12-18",
