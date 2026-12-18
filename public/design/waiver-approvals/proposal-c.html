@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Waiver Approvals: guided request and renewal</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="waiver.css">
+<style>
+/* Proposal C: written for the System's owner, who does this now and then. A four-step guide with plain words on what happens next,
+   "My waivers" in sentences, and a compact register for the approvers. */
+.pickc { display: grid; gap: 6px; }
+.pickc button { all: unset; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.pickc button:hover { border-color: var(--accent); }
+.pickc button:focus-visible { outline: 2px solid var(--accent); }
+.pickc button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.pickc button[disabled] { opacity: .55; cursor: not-allowed; }
+.plain-sentence { font-size: .9rem; margin: 4px 0 0; }
+.next { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .86rem; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Systems &middot; Waiver Approvals</p>
+      <h1 id="pageH">Waivers for the Systems you own</h1>
+      <p class="lede">When a Control cannot be met for a while, you can ask for a time-limited approval to keep it waived. This page walks you through asking (and asking again before it runs out), tells you in plain words where each one stands, and shows what happens next. Approvers have a compact register on the third tab.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+    <div class="move" id="move"></div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-mine" role="tabpanel">
+      <div class="stack">
+        <section class="card"><div class="card-h"><h2>Waiting for you</h2><p>My tasks about waivers</p></div><div id="tasks" style="margin-top:8px"></div></section>
+        <section class="card"><div class="card-h"><h2>My waivers</h2><p id="mineSub"></p></div><div id="mine" style="margin-top:8px"></div></section>
+        <div id="mineOpen"></div>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-guide" role="tabpanel" hidden>
+      <div class="guide">
+        <nav class="card" aria-label="Steps"><ol class="steps" id="steps"></ol></nav>
+        <section class="card"><div class="card-h"><h2 id="gH"></h2><p id="gSub"></p></div><div class="card-b" id="gBody"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-reg" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Register</h2><p id="regSub"></p></div><div class="card-b"><div class="tbw" id="reg"></div></div></section>
+        <section class="card panel-sticky"><div class="card-h"><h2 id="rH">Decide</h2><p id="rSub"></p></div><div class="card-b" id="regDetail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-where" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Beside the Control</h2><p>The drawer of a Control</p></div><div class="card-b stack" id="wDrawers"></div></section>
+        <div class="stack">
+          <section class="card"><div class="card-h"><h2>Statement of Applicability</h2><p><select class="sel" id="soaSys" aria-label="System"></select></p></div><div class="card-b stack" id="soaBox"></div></section>
+          <section class="card"><div class="card-h"><h2>Framework compliance pages</h2><p>Counts only</p></div><div class="card-b stack" id="fwBox"></div></section>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="waiver.js"></script>
+<script>
+(function () {
+  const W = WA, $ = (id) => document.getElementById(id), esc = W.esc;
+  const STEPS = [['Pick the Control', 'Which Control, on which System'], ['Say why', 'Rationale and what stays exposed'], ['Safeguards and date', 'Compensating Controls and the end date'], ['Check and send', 'What happens next']];
+  let tab = 'mine', step = 0, target = null /* { sys, code, prev } */, reg = 'WA-12', open = null, soaSys = 'portal', renewOpen = false;
+  const mySystems = () => Object.keys(W.SYS).filter((k) => W.SYS[k].owner === W.me());
+  const readable = () => W.R.filter((r) => W.canRead(r));
+
+  // The state in a sentence, for someone who does this now and then
+  function plain(r) {
+    const n = W.left(r);
+    return { pending: 'Waiting for a Risk Owner or an Admin to decide. You asked on ' + W.fmt(r.requested) + ' for a waiver until ' + W.fmt(r.reqExpiry) + (r.prev ? '. Your current waiver keeps running meanwhile.' : '. Until they approve it, there is no waiver.'),
+      current: 'Approved by ' + r.decidedBy + '. It is valid up to and including ' + W.fmt(r.end) + ' (' + W.plural(n, 'day') + ' left).' + (n <= 30 ? ' Ask again now if you still need it.' : ''),
+      rejected: r.decidedBy + ' said no on ' + W.fmt(r.decidedOn) + '. Read the reason, fix what is missing and ask again.',
+      expired: 'It ran out on ' + W.fmt(r.end) + '. The Control still shows Waived, but without an approval. Ask again, or change the Control Assessment.',
+      withdrawn: 'You withdrew this request on ' + W.fmt(r.withdrawnOn) + '. Nothing was ever in force.',
+      revoked: r.revokedBy + ' ended it early on ' + W.fmt(r.revokedOn) + '. The Control Assessment was not changed; you decide what to do with it.',
+      ended: r.endReason === 'scope' ? 'It ended on ' + W.fmt(r.endedOn) + ' because the Control no longer applies to the System. If it applies again, you need a new request.' : 'It ended on ' + W.fmt(r.endedOn) + ' because the System was closed. If it is reopened, you need a new request.',
+      replaced: 'Taken over by your approved renewal.' }[r.state];
+  }
+  function renderHead() {
+    const mine = W.R.filter((r) => W.S(r).owner === W.me()), t = W.tasks(Appbar.role().key);
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('move').innerHTML = '<ul>' + [['var(--accent)', mine.filter((r) => r.state === 'pending').length, 'Waiting for a decision'], ['var(--ok)', mine.filter((r) => r.state === 'current').length, 'Approved, current'], ['var(--bad)', mine.filter((r) => r.state === 'expired' && W.latestOf(r.sys, r.code) === r).length, 'Expired']].map(([c, n, l]) => `<li><i style="background:${c}"></i><b>${n}</b>${l}</li>`).join('') + '</ul>';
+    $('tabs').innerHTML = [['mine', 'My waivers', t.length], ['guide', 'Request or renew', ''], ['reg', 'Approver register', readable().filter((r) => r.state === 'pending').length], ['where', 'Where it shows', '']].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['mine', 'guide', 'reg', 'where'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function renderMine() {
+    $('tasks').innerHTML = W.tasksHtml(Appbar.role().key);
+    const rs = W.R.filter((r) => W.S(r).owner === W.me()).sort((a, b) => (b.requested + b.id).localeCompare(a.requested + a.id));
+    $('mineSub').textContent = rs.length ? 'On the Systems you own' : '';
+    $('mine').innerHTML = rs.length ? `<ul class="rl">${rs.map((r) => `<li class="pick" tabindex="0" data-open="${r.id}" aria-current="${open === r.id}"><div><div class="t">${esc(r.code)} on ${esc(W.S(r).name)}</div><div class="plain-sentence">${esc(plain(r))}</div><div class="s">${r.id}</div></div><div class="side">${W.chip(r)}${W.leftChip(r)}</div></li>`).join('')}</ul>`
+      : '<p class="muted-s" style="padding:12px 18px">You do not own a System, so there is nothing to request. Only the System\'s owner asks for a waiver; Risk Owners and Admins decide on other people\'s Systems.</p>';
+    const r = open && W.byId(open);
+    $('mineOpen').innerHTML = r ? `<section class="card"><div class="card-h"><h2>${r.id}</h2><p>${esc(W.S(r).name)} · ${esc(r.code)}</p></div><div class="card-b stack">${W.stateNote(r)}${W.summary(r)}
+      ${W.ownerPanel(r)}
+      ${['current', 'expired'].includes(r.state) && !W.pendingOf(r.sys, r.code) && W.isOwner(r.sys) ? `<div class="big-btns"><button class="btn primary" type="button" data-guide="${r.sys}|${r.code}|${r.id}">Renew in the guide</button></div>` : ''}
+      ${['rejected', 'withdrawn', 'revoked', 'ended'].includes(r.state) && W.latestOf(r.sys, r.code) === r && W.isOwner(r.sys) ? `<div class="big-btns"><button class="btn primary" type="button" data-guide="${r.sys}|${r.code}|">Ask again in the guide</button></div>` : ''}
+      <div><h3 style="margin:0 0 8px;font-size:.88rem">Earlier terms</h3>${W.chainHtml(r)}</div><div><h3 style="margin:0 0 8px;font-size:.88rem">What happened</h3>${W.timelineHtml(r)}</div>${W.noChange}</div></section>` : '';
+  }
+  // ---- the guide ----
+  function renderGuide() {
+    $('steps').innerHTML = STEPS.map(([t, d], i) => `<li><button type="button" data-step="${i}" class="${i < step ? 'done' : ''}" ${i === step ? 'aria-current="step"' : ''}><span class="n">${i < step ? '\u2713' : i + 1}</span><span><b>${t}</b><small>${d}</small></span></button></li>`).join('');
+    $('gH').textContent = 'Step ' + (step + 1) + ' of 4: ' + STEPS[step][0];
+    $('gSub').textContent = target ? W.SYS[target.sys].name + ' \u00b7 ' + target.code + (target.prev ? ' \u00b7 renewal of ' + target.prev : '') : '';
+    const b = $('gBody');
+    if (step === 0 || !target) { b.innerHTML = pickHtml(); return; }
+    // the form is kept in the DOM between steps so nothing typed is lost; only the step shown changes
+    if (!b.querySelector('[data-form]') || b.dataset.t !== JSON.stringify(target)) { b.dataset.t = JSON.stringify(target); b.innerHTML = formHtml(); }
+    b.querySelectorAll('[data-s]').forEach((s) => { s.hidden = +s.dataset.s !== step; });
+    if (step === 3) reviewHtml();
+  }
+  function pickHtml() {
+    const sys = mySystems();
+    if (!sys.length) return '<div class="note warn"><b>This guide is for the System\'s owner.</b> You do not own a System. Risk Owners and Admins decide on the Approver register tab.</div>';
+    $('gBody').dataset.t = '';
+    return `<div class="stack"><p>Pick the Control you need a waiver for. Only a Control that applies to an open System can be waived with an approval.</p>
+      ${sys.map((k) => `<div><h3 style="margin:0 0 8px;font-size:.88rem">${esc(W.SYS[k].name)}${W.SYS[k].closed ? ' (closed)' : ''}</h3><div class="pickc">${W.CONTROLS.filter((c) => c.sys === k).map((c) => {
+        const why = W.whyNoRequest(k, c.code), r = W.latestOf(k, c.code), cur = W.currentOf(k, c.code);
+        return `<button type="button" data-target="${k}|${c.code}|${cur ? cur.id : (r && r.state === 'expired' ? r.id : '')}" ${why ? 'disabled' : ''} aria-pressed="${target && target.sys === k && target.code === c.code}"><span><b>${esc(c.code)}</b> ${esc(c.name)}<br><small class="muted-s">${why ? esc(why) : cur ? 'You have an approval to ' + W.fmt(cur.end) + '. This sends a renewal.' : r && r.state === 'expired' ? 'Expired. This sends a renewal of ' + r.id + '.' : 'Assessment: ' + esc(c.status)}</small></span><span>${r ? W.chip(r) : c.status === 'Waived' ? W.noneChip : ''}</span></button>`;
+      }).join('')}</div></div>`).join('')}</div>`;
+  }
+  function formHtml() {
+    const t = target, c = W.ctrl(t.sys, t.code), maxD = W.addDays(W.TODAY, W.MAX_DAYS);
+    const risks = ['TLS legacy protocols enabled (Medium)', 'Backup copy only on site (Medium)', 'Flat network (High)', 'Untraceable batch changes (Medium)'];
+    return `<div class="fm" data-form="request" data-sys="${t.sys}" data-code="${esc(t.code)}" data-prev="${t.prev || ''}">
+      <section data-s="1" class="stack"><p>Tell the approver what they need to decide. Plain words are fine; they read this before they say yes or no.</p>
+        <label class="f">Why can this Control not be met right now?<textarea data-f="rationale" placeholder="For example: the vendor certification is delayed until February."></textarea></label>
+        <label class="f">What is left exposed while it is waived?<textarea data-f="exposure" placeholder="What could go wrong, and how bad would it be?"></textarea></label>
+        <div class="actions"><button class="btn" type="button" data-step="0">Back</button><button class="btn primary" type="button" data-step="2">Next</button></div></section>
+      <section data-s="2" class="stack"><label class="f">What reduces the exposure meanwhile, or why does nothing?<textarea data-f="comp" placeholder="Compensating Controls, or: none apply because&hellip;"></textarea></label>
+        <label class="f">Until when do you need it? <span class="hint">At most ${W.MAX_DAYS} days from the day it is approved, so the latest you can ask for today is ${W.fmt(maxD)}.</span><input type="date" data-f="expiry" min="${W.addDays(W.TODAY, 1)}" max="${maxD}" value="${W.addDays(W.TODAY, 60)}"></label>
+        <div class="note" data-endnote></div>
+        <div class="two"><label class="f">Link a Risk <span class="hint">optional</span><select data-f="risk"><option value="">None</option>${risks.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+        <label class="f" style="align-content:end"><span><input type="checkbox" data-f="linked" ${c && c.status === 'Waived' ? 'checked' : ''}> Link the Waived Control Assessment <span class="hint">optional</span></span></label></div>
+        <div class="actions"><button class="btn" type="button" data-step="1">Back</button><button class="btn primary" type="button" data-step="3">Next: check and send</button></div></section>
+      <section data-s="3" class="stack"><div id="review"></div>
+        <h3 style="margin:0;font-size:.88rem">What happens next</h3>
+        <ol class="next"><li>A Risk Owner or an Admin who is not you (and not the System's owner) gets it in My tasks.</li><li>They approve or reject it and must write a reason. They may approve a shorter term.</li><li>The term starts on the day they decide, and ends on the last valid day (UTC) you see in the review.</li><li>${t.prev ? 'Your current waiver keeps running until then. An approval replaces it at once; a rejection leaves it as it is.' : 'Until they approve, there is no waiver. You can withdraw the request any time before they decide.'}</li><li>You get a My tasks reminder 30 days before it ends. Asking again is a new request.</li></ol>
+        ${W.noChange}
+        <p class="err" data-err role="alert"></p><div class="actions"><button class="btn" type="button" data-step="2">Back</button><button class="btn primary" type="button" data-act="request">${t.prev ? 'Send the renewal' : 'Send the request'}</button></div></section></div>`;
+  }
+  function reviewHtml() {
+    const f = $('gBody').querySelector('[data-form]'), v = (n) => { const x = f.querySelector('[data-f="' + n + '"]'); return x ? (x.type === 'checkbox' ? x.checked : x.value.trim()) : ''; };
+    const ex = v('expiry'), end = ex && ex <= W.addDays(W.TODAY, W.MAX_DAYS) ? ex : W.addDays(W.TODAY, W.MAX_DAYS);
+    $('review').innerHTML = `<dl class="kv"><dt>Control</dt><dd>${esc(target.code)} on ${esc(W.SYS[target.sys].name)}</dd><dt>Why</dt><dd>${esc(v('rationale')) || '<span class="nolink">Missing</span>'}</dd><dt>Exposure</dt><dd>${esc(v('exposure')) || '<span class="nolink">Missing</span>'}</dd><dt>Safeguards</dt><dd>${esc(v('comp')) || '<span class="nolink">Missing</span>'}</dd><dt>Until</dt><dd>${ex ? W.fmt(ex) : '<span class="nolink">Missing</span>'}</dd><dt>Linked Risk</dt><dd>${esc(v('risk')) || 'None'}</dd></dl>`;
+  }
+  function updateEndNote() {
+    const f = $('gBody').querySelector('[data-form]'); if (!f) return; const n = f.querySelector('[data-endnote]'), ex = f.querySelector('[data-f="expiry"]').value;
+    if (n) n.innerHTML = ex ? `If approved today, it would end after <b>${W.fmt(ex)}</b> (UTC), which is ${W.plural(W.days(ex) + 1, 'day')} of cover. The approver may choose an earlier day.` : 'Pick a date.';
+  }
+  // ---- register ----
+  function renderReg() {
+    const rs = readable();
+    $('regSub').textContent = rs.length + ' records on Systems you can open';
+    $('reg').innerHTML = `<table class="tb"><thead><tr><th>Waiver</th><th>System and Control</th><th>State</th><th>Last valid day</th></tr></thead><tbody>${rs.sort((a, b) => ['pending', 'expired', 'current'].indexOf(b.state) - ['pending', 'expired', 'current'].indexOf(a.state) || a.id.localeCompare(b.id)).map((r) => `<tr class="pick" tabindex="0" data-reg="${r.id}" aria-current="${reg === r.id}"><td>${r.id}${r.prev ? ' <span class="muted-s">renews ' + r.prev + '</span>' : ''}</td><td>${esc(W.S(r).name)}<br><span class="muted-s">${esc(r.code)}</span></td><td>${W.chip(r)}</td><td>${r.end ? W.fmt(r.end) : ''}</td></tr>`).join('')}</tbody></table>`;
+    const r = W.byId(reg);
+    $('rSub').textContent = r ? r.id : '';
+    $('regDetail').innerHTML = r && W.canRead(r) ? `<div class="stack">${W.summary(r)}${W.stateNote(r)}${W.decidePanel(r)}<div><h3 style="margin:0 0 8px;font-size:.88rem">Terms</h3>${W.chainHtml(r)}</div><div>${W.timelineHtml(r)}</div></div>` : '<p class="muted-s">Pick a row.</p>';
+  }
+  function renderWhere() {
+    $('wDrawers').innerHTML = '<p class="muted-s">Three cases people ask about: a waiver in force, a Waived Control that was never given an approval, and a Control that still shows Waived after its approval expired.</p>' + [['portal', 'A.8.13'], ['billing', 'A.8.28'], ['hr', 'A.6.3']].map(([s, c]) => W.drawerCard(s, c, { compact: true, noChange: false })).join('') + W.noChange;
+    $('soaSys').innerHTML = Object.keys(W.SYS).map((k) => `<option value="${k}" ${soaSys === k ? 'selected' : ''}>${esc(W.SYS[k].name)}</option>`).join('');
+    $('soaBox').innerHTML = W.soaTable(soaSys);
+    $('fwBox').innerHTML = W.frameworkTable() + '<p class="muted-s">The compliance figure is not changed by waivers. The counts only show how many Controls rest on a time-limited approval.</p>';
+  }
+  function render() { renderHead(); renderMine(); renderGuide(); renderReg(); renderWhere(); }
+  document.addEventListener('click', (e) => {
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const st = e.target.closest('[data-step]'); if (st) { const n = +st.dataset.step; if (n === 0 || target) { step = n; render(); } return; }
+    const tg = e.target.closest('[data-target]'); if (tg && !tg.disabled) { const [sys, code, prev] = tg.dataset.target.split('|'); target = { sys, code, prev: prev || null }; step = 1; render(); updateEndNote(); return; }
+    const g = e.target.closest('[data-guide]'); if (g) { const [sys, code, prev] = g.dataset.guide.split('|'); target = { sys, code, prev: prev || null }; step = 1; tab = 'guide'; render(); updateEndNote(); return; }
+    const rg = e.target.closest('[data-reg]'); if (rg) { reg = rg.dataset.reg; render(); return; }
+    const o = e.target.closest('[data-open]'); if (o && !o.closest('#pane-guide')) { e.preventDefault(); open = o.dataset.open; tab = 'mine'; render(); if (o.dataset.renew) { const r = W.byId(open); if (r && W.isOwner(r.sys) && !W.pendingOf(r.sys, r.code)) { target = { sys: r.sys, code: r.code, prev: r.id }; step = 1; tab = 'guide'; render(); updateEndNote(); } } }
+  });
+  document.addEventListener('input', (e) => { if (e.target.matches('[data-f="expiry"]')) updateEndNote(); });
+  document.addEventListener('change', (e) => { if (e.target.id === 'soaSys') { soaSys = e.target.value; renderWhere(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-open],[data-reg]'); if (r) r.click(); } });
+  W.bind(document, (r) => { open = r.id; reg = r.id; if (tab === 'guide') { tab = 'mine'; target = null; step = 0; $('gBody').dataset.t = ''; $('gBody').innerHTML = ''; } render(); });
+  addEventListener('appbar:role', () => { target = null; step = 0; $('gBody').dataset.t = ''; render(); });
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => [
+      { group: 'Waiver Approvals', label: 'My waivers', icon: 'control', run: () => { tab = 'mine'; render(); } },
+      { group: 'Waiver Approvals', label: 'Request or renew a waiver (guide)', icon: 'control', run: () => { tab = 'guide'; step = 0; render(); } },
+      { group: 'Waiver Approvals', label: 'Approver register', icon: 'control', run: () => { tab = 'reg'; render(); } },
+      { group: 'Waiver Approvals', label: 'Where it shows: Control, SoA, Frameworks', icon: 'soa', run: () => { tab = 'where'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
