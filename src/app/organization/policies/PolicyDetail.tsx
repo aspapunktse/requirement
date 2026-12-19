@@ -118,7 +118,8 @@ export function PolicyDetail({ policy, choices }: { policy: PolicyView; choices:
                 Sent back by an Admin: {policy.draft.returnReason}
               </p>
             )}
-            <DraftForm key={policy.draft?.updatedAt ?? "none"} policyId={policy.id} draft={policy.draft} onDone={() => router.refresh()} />
+            {/* Keyed on the saved text, not updatedAt: attaching or removing the copy also bumps updatedAt, and a remount then would drop unsaved edits. */}
+            <DraftForm key={policy.draft ? `${policy.draft.id}|${policy.draft.documentUrl}|${policy.draft.summary ?? ""}` : "none"} policyId={policy.id} draft={policy.draft} onDone={() => router.refresh()} />
             {policy.draft && (
               <>
                 <DraftCopy policyId={policy.id} versionId={policy.draft.id} copy={policy.draft.copy} onDone={() => router.refresh()} />

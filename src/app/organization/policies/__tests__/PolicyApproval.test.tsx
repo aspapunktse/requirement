@@ -194,6 +194,15 @@ describe("PolicyDetail approval (#611)", () => {
     expect(screen.getByRole("button", { name: "Submit for approval" })).toBeEnabled();
   });
 
+  it("keeps unsaved draft edits when the copy changes and the page refreshes", async () => {
+    const { rerender } = render(<PolicyDetail policy={view({ draft: draft() })} choices={null} />);
+    const summary = screen.getByRole("textbox", { name: "What changed" });
+    await userEvent.type(summary, "Clarified section 3");
+    // The copy upload bumps updatedAt and adds the copy; the saved text is unchanged.
+    rerender(<PolicyDetail policy={view({ draft: draft({ copy, updatedAt: "2026-12-19T11:00:00.000Z" }) })} choices={null} />);
+    expect(screen.getByRole("textbox", { name: "What changed" })).toHaveValue("Clarified section 3");
+  });
+
   it("shows an Admin other than the author the decision form, and the author only a note", () => {
     const submitted = (canDecide: boolean) => view({ submitted: version({ id: "v2", status: "AWAITING", label: null, revision: null, approvedByName: null, approvedAt: null, publishedOn: null, nextReviewOn: null, canDecide }) });
     const { unmount } = render(<PolicyDetail policy={submitted(true)} choices={null} />);
