@@ -91,7 +91,7 @@ describe("PolicyRegister (#613)", () => {
     expect(within(lane("Review overdue")).getByRole("link", { name: /Policy o/ })).toBeInTheDocument();
     expect(within(lane("Review in 30 days")).getByRole("link", { name: /Policy s/ })).toBeInTheDocument();
     expect(within(lane("Acknowledgements outstanding")).getByRole("link", { name: /Policy a/ })).toHaveTextContent("3 to acknowledge");
-    const rest = within(lane("Approved, nothing waiting")).getByRole("link", { name: /Policy r/ });
+    const rest = within(lane("Nothing waiting")).getByRole("link", { name: /Policy r/ });
     expect(rest).toHaveAttribute("href", "/organization/policies?selected=r");
     expect(rest).toHaveAttribute("aria-current", "true");
     expect(within(screen.getByRole("region", { name: "Filter the register" })).getAllByRole("button")).toHaveLength(4);
@@ -114,7 +114,7 @@ describe("PolicyRegister (#613)", () => {
     register({ policies: readerRows, isStaff: false });
     expect(screen.queryByRole("region", { name: "Review overdue" })).not.toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Acknowledgements outstanding" })).getByRole("link", { name: /Policy a/ })).toHaveTextContent("To acknowledge");
-    expect(within(screen.getByRole("region", { name: "Approved, nothing waiting" })).getByRole("link", { name: /Policy b/ })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Nothing waiting" })).getByRole("link", { name: /Policy b/ })).toBeInTheDocument();
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Add a policy" })).not.toBeInTheDocument();
   });
@@ -141,6 +141,12 @@ describe("PolicyRegister (#613)", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/organization/policies");
     expect(JSON.parse(init.body as string)).toMatchObject({ title: "Acceptable use policy", ownerId: "u1", controlIds: ["c1"] });
+  });
+
+  it("puts a policy with only a draft and nothing approved in the Nothing waiting lane, not under an approved title", () => {
+    register({ policies: [row("d", { hasApprovedVersion: false, hasDraft: true, currentLabel: null, review: { state: "NONE", nextOn: null, daysLeft: null } })] });
+    expect(within(screen.getByRole("region", { name: "Nothing waiting" })).getByRole("link", { name: /Policy d/ })).toHaveTextContent("No version in force");
+    expect(screen.queryByRole("region", { name: /Approved/ })).not.toBeInTheDocument();
   });
 
   it("says so when a reader has no policies", () => {
