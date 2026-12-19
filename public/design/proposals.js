@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "audit-planning",
+    name: "Audit planning",
+    added: "2026-12-19",
+    question: "How does an Internal Auditor build a risk-ranked annual audit plan, get it approved, and keep reviewed workpapers for each audit?",
+    proposals: [
+      {
+        id: "audit-planning-a",
+        label: "A",
+        title: "Ranked plan register",
+        href: "/design/audit-planning/proposal-a.html",
+        summary: "Written for the Internal Auditor who owns the plan: one ranked table of Systems, Compliance Boundaries and Organization Controls with the three facts behind each score and the cut line, the selected area open beside it with its score, override, audit and Workpaper, and tabs for approval and progress, Workpapers, the export pack and My tasks.",
+      },
+      {
+        id: "audit-planning-b",
+        label: "B",
+        title: "Year board and area file",
+        href: "/design/audit-planning/proposal-b.html",
+        summary: "Written for whoever runs the audit year: the plan on a board by quarter with what is behind and the areas below the line, the Admin's approval and progress above it, and one area opened as a file that follows it from score through override, audit, Workpaper and sign-off to the export pack.",
+      },
+      {
+        id: "audit-planning-c",
+        label: "C",
+        title: "Six steps to a signed Workpaper",
+        href: "/design/audit-planning/proposal-c.html",
+        summary: "Written for whoever acts next, the first-time planner, the Admin asked to approve or the second Internal Auditor asked to sign off: six steps (score, override, Admin approval, run the audits, Workpapers and sign-off, export) that say what you do, who each step is waiting on and what happens next.",
+      },
+    ],
+  },
+  {
     id: "organization-policies",
     name: "Organization policies",
     added: "2026-12-18",

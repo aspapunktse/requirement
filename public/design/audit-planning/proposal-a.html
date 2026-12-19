@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Audit planning: the ranked plan register</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="audit.css">
+<style>
+/* Proposal A: written for the Internal Auditor who owns the plan. One ranked table is the plan: every area with the three facts
+   behind its score, the cut line at the number of audits the year holds, and the selected area open beside it with its score,
+   override, audit and Workpaper. Approval, Workpapers, the export pack and My tasks are tabs on the same plan. */
+.sec3 { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.sec3 > h3 { margin: 0; font-size: .74rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Internal Audits &middot; Audit Plan</p>
+      <h1 id="pageH">Audit plan register</h1>
+      <p class="lede">Every System, Compliance Boundary and Organization Control gets a score from its criticality, its open Nonconformities and the months since its last Internal Audit. The plan is the first audits by rank. An Internal Auditor can override a rank with a reason, an Admin approves the plan, and a second Internal Auditor signs off each Workpaper.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+    <div class="move" id="ring"></div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="gate"></div>
+
+    <div class="tabpane card-b" id="pane-plan" role="tabpanel">
+      <div class="row" style="margin-bottom:12px"><span id="yearSel"></span><span id="capSel"></span><span id="planState"></span></div>
+      <div class="stats" id="stats" role="group" aria-label="Filter the plan"></div>
+      <div style="margin-top:12px" id="explain"></div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card" style="min-width:0" aria-labelledby="qH"><div class="card-h"><h2 id="qH">Ranked areas</h2><p id="qSub"></p></div><div class="tbw" id="table"></div></section>
+        <section class="card panel-sticky" style="min-width:0" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Area</h2><p id="dSub"></p></div><div class="card-b" id="detail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-approval" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card" style="min-width:0"><div class="card-h"><h2>Approval</h2><p id="apSub"></p></div><div class="card-b" id="approval"></div></section>
+        <div class="stack" style="min-width:0">
+          <section class="card"><div class="card-h"><h2>Progress over the year</h2><p>Audits against their quarter</p></div><div class="card-b" id="progress"></div></section>
+          <section class="card"><div class="card-h"><h2>History</h2><p>append-only</p></div><div class="card-b" id="history"></div></section>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-wp" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card" style="min-width:0"><div class="card-h"><h2>Workpapers</h2><p id="wpSub"></p></div><div id="wpList" style="margin-top:8px"></div></section>
+        <section class="card panel-sticky" style="min-width:0"><div class="card-h"><h2 id="wpH">Workpaper</h2><p>private to Internal Auditors</p></div><div class="card-b" id="wpBox"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-export" role="tabpanel" hidden>
+      <section class="card" style="max-width:820px"><div class="card-h"><h2>Pack for an external auditor</h2><p id="exSub"></p></div><div class="card-b" id="exBox"></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div class="card-b" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="audit.js"></script>
+<script>
+(function () {
+  const A = AP, $ = (id) => document.getElementById(id), esc = A.esc;
+  let tab = 'plan', filter = null, sel = null;
+  const FILTERS = [
+    ['plan', 'In the plan', '', (e) => e.inPlan, (p, s) => 'of ' + p.entries.length + ' areas, the first ' + p.capacity],
+    ['ovr', 'Overridden', 'warn', (e) => !!e.ovr, () => 'rank differs from the score, with a reason'],
+    ['none', 'No audit yet', 'warn', (e) => e.inPlan && !e.audit, (p) => p.status === 'approved' ? 'in the plan, not started' : 'audits start once approved'],
+    ['wp', 'Sign-off waiting', 'danger', (e) => e.wp && e.wp.status === 'review', () => 'Workpapers for a second Internal Auditor'],
+  ];
+  const TABS = [['plan', 'Plan'], ['approval', 'Approval and progress'], ['wp', 'Workpapers'], ['export', 'Export pack'], ['tasks', 'My tasks']];
+
+  function renderRing(p) {
+    const s = A.stats(p), step = { draft: 1, returned: 1, submitted: 2, approved: 3 }[p.status];
+    $('ring').innerHTML = p.status === 'approved'
+      ? Kit.ring([[s.closed / s.n, 'var(--ok)'], [s.launched / s.n, 'var(--gold)']], 84, 10, s.closed + '/' + s.n, 'closed') + `<ul><li><i style="background:var(--ok)"></i><b>${s.closed}</b>closed</li><li><i style="background:var(--gold)"></i><b>${s.launched}</b>launched</li><li><i style="background:var(--line)"></i><b>${s.n - s.closed - s.launched}</b>not launched</li></ul>`
+      : Kit.ring([[step / 3, 'var(--accent)']], 84, 10, step + '/3', 'plan steps') + `<ul><li><i style="background:var(--accent)"></i>1 Draft and score</li><li><i style="background:var(--accent)"></i>2 Admin approval</li><li><i style="background:var(--line)"></i>3 Frozen, audits start</li></ul>`;
+  }
+  function render() {
+    const p = A.plan(); A.ranked(p);
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('tabs').innerHTML = TABS.map(([k, l]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${k === 'tasks' ? `<span class="n">${A.tasks(Appbar.role().key).length}</span>` : ''}</button>`).join('');
+    const ok = A.canSee() || tab === 'tasks';
+    TABS.forEach(([k]) => { $('pane-' + k).hidden = tab !== k || !ok; });
+    $('gate').innerHTML = ok ? '' : A.denied();
+    renderRing(p);
+    if (!sel || !p.entries.some((e) => e.id === sel)) sel = A.ranked(p)[0].id;
+    $('yearSel').innerHTML = A.yearSelect(); $('capSel').innerHTML = A.capSelect(p); $('planState').innerHTML = A.planChip(p);
+    const s = A.stats(p);
+    $('stats').innerHTML = FILTERS.map(([k, l, tone, f, d]) => `<button type="button" class="card stat spot ${tone}" data-lane="${k}" aria-pressed="${filter === k}"><span class="k">${l}<em>${filter === k ? 'Showing' : 'Show'}</em></span><span class="v">${p.entries.filter(f).length}</span><span class="muted-s" style="grid-column:1/-1">${d(p, s)}</span></button>`).join('');
+    $('explain').innerHTML = A.explain();
+    const f = filter && FILTERS.find((x) => x[0] === filter)[3];
+    $('qSub').textContent = (filter ? 'Filtered: ' + FILTERS.find((x) => x[0] === filter)[1] : 'Audit Plan ' + p.year) + ' \u00b7 scores as at ' + A.fmt(p.asOf || A.TODAY);
+    let cut = false;
+    $('table').innerHTML = `<table class="tb"><thead><tr><th class="num">Rank</th><th>Area</th><th class="num" title="Criticality">Crit.</th><th class="num" title="Open Nonconformities">NCs</th><th class="num" title="Months since the last Internal Audit">Months</th><th>Score</th><th>Qtr</th><th>Audit</th></tr></thead><tbody>${A.ranked(p).filter((e) => !f || f(e)).map((e) => {
+      const x = A.parts(e, p.asOf || A.TODAY);
+      const sep = !e.inPlan && !cut && !filter ? (cut = true, `<tr class="cutline"><td colspan="8">Below the line &middot; not in the plan this year</td></tr>`) : '';
+      return sep + `<tr class="pick ${e.inPlan ? '' : 'out'}" tabindex="0" data-pick="${e.id}" aria-current="${sel === e.id}"><td class="num"><b>${e.rank}</b></td><td><div class="t" style="font-weight:650">${esc(e.name)}</div>${A.kindTag(e)} ${A.ovrTag(e)}</td><td class="num">${e.crit}</td><td class="num">${e.nc}</td><td class="num">${x.never ? 'never' : x.m}</td><td><span class="score">${A.score(e, p)}</span> ${A.sbar(e, p)}</td><td>${e.inPlan ? A.qSelect(e, p) : ''}</td><td>${e.inPlan ? A.auChip(e) : ''}${A.behind(p, e) ? ' <span class="chip over">Behind</span>' : ''}</td></tr>`;
+    }).join('')}</tbody></table>`;
+    const e = A.entry(sel);
+    $('dH').textContent = e.name; $('dSub').textContent = e.kind + ' \u00b7 rank ' + e.rank + (e.inPlan ? '' : ', below the line');
+    $('detail').innerHTML = `<div class="stack" style="gap:14px"><div class="row">${A.planChip(p)}${A.auChip(e)}</div>
+      <div class="sec3"><h3>Score</h3>${A.scoreBreak(e, p)}</div>
+      <div class="sec3"><h3>Rank and override</h3>${A.overrideHtml(e, p)}</div>
+      <div class="sec3"><h3>Into an Internal Audit</h3>${A.auditHtml(e, p)}</div>
+      <div class="sec3"><h3>Workpaper</h3>${A.workpaperHtml(e, p)}</div></div>`;
+
+    $('apSub').textContent = 'Audit Plan ' + p.year; $('approval').innerHTML = A.approvalHtml(p); $('progress').innerHTML = A.progressHtml(p); $('history').innerHTML = A.historyHtml(p);
+
+    const withWp = A.ranked(p).filter((x) => x.inPlan && x.audit);
+    const lanes = [['Waiting for a second Internal Auditor', 'var(--accent)', (w) => w.status === 'review'], ['Draft or returned', 'var(--gold)', (w) => w.status === 'draft' || w.status === 'returned'], ['Signed off', 'var(--ok)', (w) => w.status === 'signed'], ['Not started', 'var(--line)', (w) => !w]];
+    $('wpSub').textContent = A.isAud() ? withWp.filter((x) => x.wp).length + ' Workpapers for ' + p.year : 'private';
+    $('wpList').innerHTML = !A.isAud() ? `<div class="card-b">${A.workpaperHtml(e, p)}</div>` : lanes.map(([l, c, m]) => {
+      const rs = withWp.filter((x) => m(x.wp)); return `<div class="lane-h"><i style="background:${c}"></i>${l}<small>${rs.length}</small></div>` + (rs.length ? `<ul class="rl">${rs.map((x) => `<li class="pick" tabindex="0" data-wp="${x.id}" aria-current="${sel === x.id}"><div><div class="t">${esc(x.name)}</div><div class="s">${x.wp ? esc(x.wp.ref) + ' \u00b7 prepared by ' + esc(x.wp.preparer) : esc(x.audit.ref) + ' \u00b7 no Workpaper yet'}</div></div><div class="side">${x.wp ? A.wpChip(x.wp) : ''}</div></li>`).join('')}</ul>` : '<p class="muted-s" style="padding:6px 18px">None.</p>');
+    }).join('');
+    $('wpH').textContent = e.name; $('wpBox').innerHTML = e.audit || !A.isAud() ? A.workpaperHtml(e, p) : '<p class="muted-s">Pick an area with an Internal Audit to see its Workpaper.</p>';
+    $('exSub').textContent = 'Audit Plan ' + p.year; $('exBox').innerHTML = A.exportHtml(p);
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label; $('tasks').innerHTML = A.tasksHtml(Appbar.role().key);
+    Kit.countUp();
+  }
+  document.addEventListener('click', (ev) => {
+    const l = ev.target.closest('[data-lane]'); if (l) { filter = filter === l.dataset.lane ? null : l.dataset.lane; render(); return; }
+    const tb = ev.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    if (ev.target.closest('select, button, a, input, textarea')) return;
+    const r = ev.target.closest('[data-pick]'); if (r) { sel = r.dataset.pick; render(); return; }
+    const w = ev.target.closest('[data-wp]'); if (w) { sel = w.dataset.wp; render(); }
+  });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { const r = ev.target.closest('[data-pick],[data-wp]'); if (r && r === ev.target) r.click(); } });
+  A.init(render, (y, id) => { if (id) { sel = id; const x = A.entry(id); tab = x.wp && x.wp.status === 'review' || (x.wp && A.isAud() && x.wp.status !== 'signed') ? 'wp' : 'plan'; } else tab = 'approval'; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'audits',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Audit planning', label: 'Open the ranked plan', icon: 'audit', run: () => { tab = 'plan'; render(); } },
+      { group: 'Audit planning', label: 'Approval and progress', icon: 'audit', run: () => { tab = 'approval'; render(); } },
+      { group: 'Audit planning', label: 'Workpapers', icon: 'audit', run: () => { tab = 'wp'; render(); } },
+      { group: 'Audit planning', label: 'Export pack for an external auditor', icon: 'audit', run: () => { tab = 'export'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
