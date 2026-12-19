@@ -117,4 +117,15 @@ describe("WaiverApprovalView (#603)", () => {
     rerender(<WaiverApprovalView approval={{ ...base, status: "ENDED", state: "ENDED", ...decided, endedAt: "2026-12-06T09:00:00.000Z", endReason: "The Control no longer applies to the System", endCause: "SCOPE_LOSS", endCauseLabel: "The Control no longer applies to the System" }} />);
     expect(screen.getByText(/Ended on 6 Dec 2026: The Control no longer applies to the System\. A fresh request is needed/)).toBeInTheDocument();
   });
+
+  it("shows the term of a revoked or ended record as history, never as still valid (#605)", () => {
+    const decided = { decidedBy: { id: "u2", name: "Rita Risk" }, decidedAt: "2026-12-02T09:00:00.000Z", decisionReason: "Adequate cover", expiresOn: "2027-02-17" };
+    const { rerender } = render(<WaiverApprovalView approval={{ ...base, status: "REVOKED", state: "REVOKED", ...decided, endedBy: { id: "u3", name: "Ada Admin" }, endedAt: "2026-12-05T09:00:00.000Z", endReason: "Cover was dropped" }} />);
+    expect(screen.getByText(/Was valid through 17 Feb 2027 \(UTC\); ended 5 Dec 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Valid through/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Expires")).not.toBeInTheDocument();
+    rerender(<WaiverApprovalView approval={{ ...base, status: "ENDED", state: "ENDED", ...decided, endedAt: "2026-12-06T09:00:00.000Z", endReason: "x", endCause: "SYSTEM_CLOSED", endCauseLabel: "The System was closed" }} />);
+    expect(screen.getByText(/Was valid through 17 Feb 2027 \(UTC\); ended 6 Dec 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Valid through/)).not.toBeInTheDocument();
+  });
 });

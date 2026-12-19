@@ -75,7 +75,8 @@ export function WaiverApprovalView({ approval }: { approval: WaiverApprovalDetai
             {approval.status !== "ENDED" && <Field label="Reason">{approval.endReason}</Field>}
           </>
         )}
-        {approval.expiresOn && <Field label="Expires">Valid through {day(approval.expiresOn)} (UTC)</Field>}
+        {approval.expiresOn && approval.endedAt && <Field label="Approved term">Was valid through {day(approval.expiresOn)} (UTC); ended {formatDay(approval.endedAt)}</Field>}
+        {approval.expiresOn && !approval.endedAt && <Field label="Expires">Valid through {day(approval.expiresOn)} (UTC)</Field>}
         {approval.termReason && <Field label="Term shortened because">{approval.termReason}</Field>}
         {approval.renewsId && (
           <Field label="Renews">

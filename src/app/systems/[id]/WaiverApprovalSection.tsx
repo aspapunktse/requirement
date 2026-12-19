@@ -185,7 +185,7 @@ export function WaiverApprovalSection({ systemId, controlId, canRequest }: { sys
             <li key={item.id} className="flex flex-wrap items-center gap-2">
               <StatusChip tone={WAIVER_STATE_TONE[item.state]}>{WAIVER_STATE_LABEL[item.state]}</StatusChip>
               <span>
-                requested by {item.requestedBy.name}, expiry {item.expiresOn ? day(item.expiresOn) : `asked for ${day(item.requestedExpiry)}`}
+                requested by {item.requestedBy.name}, {item.endReason ? "approved term" : "expiry"} {item.expiresOn ? day(item.expiresOn) : `asked for ${day(item.requestedExpiry)}`}
               </span>
               {item.endReason && <span className="sc-faint">ended: {item.endReason}</span>}
               <Link className="underline" href={`/waiver-approvals/${item.id}`}>
