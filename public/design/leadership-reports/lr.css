@@ -1,0 +1,94 @@
+/* Shared parts of the Leadership Report proposals (#641, part of #556): the report sheet, measure cards, trend lines,
+   the approval and sharing boxes, the PDF preview. Loads after ../systems/systems.css, ../shared/appbar.css and ../shared/kit.css. */
+.hide { display: none !important; }
+.muted-s { color: var(--muted); font-size: .8rem; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+.stack { display: grid; gap: 16px; }
+.tabpane[hidden] { display: none; }
+.cols2 { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.cols2 > * { min-width: 0; }
+@media (max-width: 960px) { .cols2 { grid-template-columns: 1fr; } }
+.panel-sticky { position: sticky; top: 76px; }
+@media (max-width: 960px) { .panel-sticky { position: static; } }
+.tblw { overflow-x: auto; }
+.tb { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.tb th { text-align: left; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tb td { padding: 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.tb tr.pick { cursor: pointer; }
+.tb tr.pick:hover td { background: var(--raised); }
+.tb tr[aria-current="true"] td { background: var(--accent-soft); }
+.chip.frozen { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.chip.frozen::before { border-radius: 2px; }
+.chip.draft { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+a.lk { color: var(--accent); font-weight: 650; text-decoration: none; cursor: pointer; }
+a.lk:hover { text-decoration: underline; }
+
+.note { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); font-size: .84rem; color: var(--muted); }
+.note.warn { border-color: var(--gold); background: var(--gold-soft); color: var(--gold-ink); }
+.note.ok { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.note b { color: var(--ink); }
+.note.warn b, .note.ok b { color: inherit; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: .86rem; margin: 0; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+textarea.cm { font: inherit; width: 100%; min-height: 110px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: var(--surface); color: var(--ink); }
+
+/* The report sheet: the page the PDF is made from */
+.sheet { display: grid; gap: 16px; }
+.sheet-h h2 { font-size: 1.25rem; letter-spacing: -.01em; }
+.sheet-h .meta { display: flex; gap: 6px 16px; flex-wrap: wrap; color: var(--muted); font-size: .84rem; margin-top: 4px; }
+.sheet-h .meta b { color: var(--ink); }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.ms { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; align-content: start; background: var(--surface); min-width: 0; }
+.ms > header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ms h3 { font-size: .9rem; margin: 0; }
+.ms .big { font-size: 1.9rem; font-weight: 780; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+.ms .big small { font-size: .8rem; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
+.ms .big.bad { color: var(--bad); } .ms .big.warn { color: var(--gold-ink); } .ms .big.ok { color: var(--ok); }
+.ms .sub { font-size: .82rem; color: var(--muted); }
+.ms .delta { font-size: .78rem; font-weight: 650; }
+.ms .delta.up { color: var(--ok); } .ms .delta.down { color: var(--bad); } .ms .delta.flat { color: var(--muted); }
+.ms .note-m { border-left: 3px solid var(--accent); padding: 2px 10px; font-size: .84rem; white-space: pre-wrap; }
+details.def { border-top: 1px solid var(--line-soft); padding-top: 8px; font-size: .8rem; color: var(--muted); }
+details.def summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+details.def p { margin: 6px 0 0; }
+.drill { font-size: .8rem; color: var(--muted); }
+.fwrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.fwrow:first-of-type { border-top: 0; }
+.fwrow .nm { font-weight: 650; font-size: .86rem; }
+.trend { display: block; width: 100%; height: auto; }
+.trend .gl { stroke: var(--line-soft); stroke-width: 1; }
+.trend .ln { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend .dt { fill: var(--accent); }
+.trend text { font-size: 9px; fill: var(--muted); font-family: inherit; }
+.quote { border-left: 3px solid var(--accent); padding: 4px 14px; white-space: pre-wrap; font-size: .92rem; }
+.frozenbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* Approval, sharing and history */
+.apv { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; background: var(--surface); }
+.apv h3 { margin: 0; font-size: .9rem; }
+.apv label.ck { display: flex; gap: 8px; align-items: flex-start; font-size: .84rem; }
+.apv ul.lst { margin: 0; padding-left: 18px; font-size: .84rem; color: var(--muted); display: grid; gap: 3px; }
+.tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.tl > li { position: relative; padding-left: 20px; font-size: .84rem; }
+.tl > li::before { content: ""; position: absolute; left: 4px; top: 5px; bottom: -12px; width: 2px; background: var(--line-soft); }
+.tl > li:last-child::before { display: none; }
+.tl > li::after { content: ""; position: absolute; left: 0; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); box-sizing: content-box; margin-left: -1px; }
+.tl .when { color: var(--muted); font-size: .76rem; }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* PDF preview */
+dialog.pdf { border: 1px solid var(--line); border-radius: 16px; padding: 0; width: min(760px, 94vw); max-height: 92vh; background: var(--surface); color: var(--ink); }
+dialog.pdf::backdrop { background: rgba(0, 0, 0, .45); }
+dialog.pdf .bar { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+dialog.pdf .paper { margin: 16px auto; width: min(680px, calc(100% - 32px)); background: #fff; color: #1b1f24; border: 1px solid #cfd4da; box-shadow: 0 6px 22px rgba(0, 0, 0, .18); padding: 34px 38px; display: grid; gap: 14px; font-size: .84rem; }
+dialog.pdf .paper h2 { font-size: 1.25rem; margin: 0; }
+dialog.pdf .paper h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; margin: 4px 0 0; color: #566; }
+dialog.pdf .paper table { width: 100%; border-collapse: collapse; }
+dialog.pdf .paper th, dialog.pdf .paper td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #dde1e5; vertical-align: top; }
+dialog.pdf .paper th { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: #566; }
+dialog.pdf .paper .foot { border-top: 1px solid #cfd4da; padding-top: 8px; color: #566; font-size: .74rem; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+dialog.pdf .paper .trend .ln { stroke: #1f5fbf; } dialog.pdf .paper .trend .dt { fill: #1f5fbf; }
+dialog.pdf .paper .trend text { fill: #566; } dialog.pdf .paper .trend .gl { stroke: #dde1e5; }
+dialog.pdf .scroll { overflow: auto; max-height: calc(92vh - 62px); }

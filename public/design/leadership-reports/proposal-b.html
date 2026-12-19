@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Leadership reports: prepare, approve, share</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="lr.css">
+<style>
+/* Proposal B: written for the owner who prepares the report. Four steps (Check the figures, Write the commentary, Approve and
+   freeze, Share and export), each saying what it does and what is still open, with the measures as a table of values, denominators
+   and definitions rather than cards. The reports of everyone sit on a second tab, where a leader opens the frozen report. */
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }
+.steps li button { width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 10px 12px; font: inherit; cursor: pointer; display: grid; gap: 2px; color: var(--ink); }
+.steps li button[aria-current="step"] { border-color: var(--accent); background: var(--accent-soft); }
+.steps .num { font-size: .72rem; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.steps .t { font-weight: 700; font-size: .9rem; }
+.steps .s { font-size: .76rem; color: var(--muted); }
+.steps .done .num::after { content: " \u2713"; color: var(--ok); }
+@media (max-width: 760px) { .steps { grid-template-columns: 1fr 1fr; } }
+.defcell { color: var(--muted); font-size: .8rem; max-width: 46ch; }
+.nm2 { font-weight: 650; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Leadership reports</p>
+      <h1 id="pageH">Prepare, approve and share the monthly report</h1>
+      <p class="lede">For the Business Risk Owner of a Business Unit or the Boundary Owner of a Compliance Boundary. Work through four steps; at approval the values, labels and commentary freeze, and only then can the report be shared and exported as a PDF.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b stack" id="pane-prepare" role="tabpanel">
+      <div class="row" id="pick"></div>
+      <ol class="steps" id="steps"></ol>
+      <div id="step"></div>
+    </div>
+
+    <div class="tabpane card-b stack" id="pane-reports" role="tabpanel" hidden>
+      <div class="tblw"><table class="tb" id="tbl"></table></div>
+      <section class="card" id="readBox" hidden><div class="card-b sheet" id="read"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="lr.js"></script>
+<script>
+(function () {
+  const L = LR, $ = (id) => document.getElementById(id), esc = L.esc;
+  const STEPS = [['Check the figures', 'What each measure counts'], ['Write the commentary', 'Your words, frozen with it'], ['Approve and freeze', 'The one decision'], ['Share and export', 'Leaders and the PDF']];
+  let tab = 'prepare', sel = null, step = 0, readId = null;
+
+  function ensure() {
+    const v = L.visible();
+    let r = L.byId(sel);
+    if (!r || !L.canRead(r)) { r = v.find((x) => L.canApprove(x)) || v[0] || null; sel = r ? r.id : null; step = 0; }
+    if (readId && !L.canRead(L.byId(readId))) readId = null;
+  }
+  function figuresTable(r) {
+    const f = r.figs, s = L.subj(r), t = L.trend(r), p = null;
+    const rows = [];
+    t.forEach((x) => rows.push(['Compliance Percentage, ' + x.fw, x.cur + '%', (x.cur - x.prev >= 0 ? '+' : '\u2212') + Math.abs(x.cur - x.prev) + ' pt', x.met + ' of ' + x.app + ' applicable Requirements', L.DEF.comp(s)[0]]));
+    rows.push(['Overdue Risks', String(f.ro), '', 'of ' + f.rn + ' open Risks (' + L.pct(f.ro, f.rn) + '%)', L.DEF.risks(s)[0]]);
+    rows.push(['Open Corrective Actions', String(f.ao) + ' (' + f.ad + ' overdue)', '', 'of ' + f.at + ' Corrective Actions', L.DEF.ca(s)[0]]);
+    rows.push(['Current Waiver Approvals', String(f.wc), '', 'of ' + (f.wc + f.we) + ' waived Controls', L.DEF.wv(s)[0]]);
+    rows.push(['Expired Waiver Approvals', String(f.we), '', 'of ' + (f.wc + f.we) + ' waived Controls', 'Term ended on or before the reporting date and not renewed.']);
+    return `<div class="tblw"><table class="tb"><thead><tr><th>Measure</th><th>Value</th><th>Since last month</th><th>Denominator</th><th>Definition</th></tr></thead><tbody>${rows.map((x) => `<tr><td class="nm2">${esc(x[0])}</td><td><b>${esc(x[1])}</b></td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td class="defcell">${esc(x[4])}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted-s">All values are as of the reporting date, ${L.fmt(r.date)}.</p>`;
+  }
+  function notesForm(r) {
+    const edit = L.canApprove(r);
+    return `<div class="stack"><div><h3 style="margin:0 0 8px;font-size:.92rem">Summary for the leaders</h3>${L.commentaryHtml(r, edit)}</div>
+      <div><h3 style="margin:0 0 8px;font-size:.92rem">A line on each measure <span class="muted-s">(optional)</span></h3><div class="stack" style="gap:10px">${L.KEYS.map((k) => `<label class="muted-s" style="display:grid;gap:4px"><span><b style="color:var(--ink)">${esc(L.TITLES[k])}</b></span>
+        ${edit ? `<input type="text" class="sel" style="width:100%" data-note="${k}" value="${esc(r.notes[k] || '')}" maxlength="140">` : `<span style="color:var(--ink)">${esc(r.notes[k] || 'No line written.')}</span>`}</label>`).join('')}</div></div></div>`;
+  }
+  function stepBody(r) {
+    if (step === 0) return `<div class="stack">${L.frozenNote(r)}${figuresTable(r)}</div>`;
+    if (step === 1) return notesForm(r);
+    if (step === 2) return `<div class="cols2"><div class="stack"><div class="note"><b>What freezes.</b> The values and denominators of all four measures at ${L.fmt(r.date)}, the labels (name \u201C${esc(L.subj(r).name)}\u201D, who approves, Framework names) and the commentary. If a record changes later, this report does not.</div>${L.measuresHtml(r, { compact: true, noDrill: true })}</div><div>${L.approveBox(r)}</div></div>`;
+    return `<div class="cols2"><div class="stack">${L.shareBox(r)}<div class="row">${L.exportBtn(r, 'btn primary')}</div></div><div><h3 style="margin:0 0 8px;font-size:.92rem">History</h3>${L.historyHtml(r)}</div></div>`;
+  }
+  function renderPrepare() {
+    const v = L.visible();
+    const r = L.byId(sel);
+    $('pick').innerHTML = r ? `<label class="muted-s">Report <select class="sel" id="repSel">${v.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(L.labelsOf(x).name)}, ${L.monthLabel(x.ym)}${x.st === 'draft' ? ' (draft)' : ' (frozen)'}</option>`).join('')}</select></label>${L.statusChip(r)}${L.sharedChip(r)}<span class="muted-s">${esc(L.labelsOf(r).kind)} \u00b7 reporting date ${L.fmt(r.date)} \u00b7 ${esc(L.labelsOf(r).ownerTitle)} ${esc(L.labelsOf(r).owner)}</span>` : '';
+    if (!r) { $('steps').innerHTML = ''; $('step').innerHTML = '<p class="muted-s">Nothing to prepare. A report appears here for the Business Risk Owner or Boundary Owner, and for leaders once it is shared with them.</p>'; return; }
+    const done = [r.st === 'approved', r.st === 'approved', r.st === 'approved', r.shared];
+    const sub = [r.st === 'approved' ? 'Frozen' : STEPS[0][1], r.st === 'approved' ? 'Frozen' : (r.commentary.trim() ? 'Written' : 'Not written yet'), r.st === 'approved' ? 'Approved ' + L.fmt(r.approvedOn) : L.canApprove(r) ? 'Waiting for you' : 'Waiting for ' + L.subj(r).owner, r.shared ? 'Shared' : r.st === 'approved' ? 'Not shared yet' : 'After approval'];
+    $('steps').innerHTML = STEPS.map((s, i) => `<li class="${done[i] ? 'done' : ''}"><button type="button" data-step="${i}" ${step === i ? 'aria-current="step"' : ''}><span class="num">Step ${i + 1}</span><span class="t">${s[0]}</span><span class="s">${esc(sub[i])}</span></button></li>`).join('');
+    $('step').innerHTML = stepBody(r) + `<div class="row" style="margin-top:14px"><button class="btn" type="button" data-go="-1" ${step === 0 ? 'disabled' : ''}>Back</button><button class="btn" type="button" data-go="1" ${step === 3 ? 'disabled' : ''}>Next</button></div>`;
+  }
+  function renderReports() {
+    const v = L.visible();
+    $('tbl').innerHTML = `<thead><tr><th>Business Unit or Compliance Boundary</th><th>Month</th><th>Reporting date</th><th>Status</th><th>Approver</th><th>Shared</th></tr></thead><tbody>${v.map((r) => `<tr class="pick" tabindex="0" data-read="${r.id}" aria-current="${readId === r.id}"><td><b>${esc(L.labelsOf(r).name)}</b><div class="muted-s">${esc(L.labelsOf(r).kind)}</div></td><td>${L.monthLabel(r.ym)}</td><td>${L.fmt(r.date)}</td><td>${L.statusChip(r)}</td><td>${esc(L.subj(r).owner)}<div class="muted-s">${esc(L.subj(r).ownerTitle)}</div></td><td>${r.st === 'approved' ? (r.shared ? 'Yes' : 'No') : '\u2014'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted-s">No report has been shared with you yet.</td></tr>'}</tbody>`;
+    const r = L.byId(readId);
+    $('readBox').hidden = !r;
+    if (r) $('read').innerHTML = `<div class="sheet-h"><div class="row"><h2>${esc(L.labelsOf(r).name)}, ${L.monthLabel(r.ym)}</h2>${L.statusChip(r)}<span class="grow"></span>${L.exportBtn(r, 'btn primary')}</div>${L.metaHtml(r)}</div>${L.frozenNote(r)}${L.measuresHtml(r, { notes: true })}<div><h3 style="margin:0 0 8px;font-size:.95rem">Commentary</h3>${L.commentaryHtml(r, false)}</div>`;
+  }
+  function render() {
+    ensure();
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('tabs').innerHTML = [['prepare', 'Prepare a report', ''], ['reports', 'All reports', L.visible().length]].map(([k, l, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    $('pane-prepare').hidden = tab !== 'prepare'; $('pane-reports').hidden = tab !== 'reports';
+    renderPrepare(); renderReports();
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; render(); return; }
+    const s = e.target.closest('[data-step]'); if (s) { step = +s.dataset.step; render(); return; }
+    const g = e.target.closest('[data-go]'); if (g) { step = Math.max(0, Math.min(3, step + +g.dataset.go)); render(); return; }
+    const rd = e.target.closest('[data-read]'); if (rd) { readId = rd.dataset.read; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-read]'); if (r) r.click(); } });
+  document.addEventListener('change', (e) => { if (e.target.id === 'repSel') { sel = e.target.value; step = 0; render(); } });
+  document.addEventListener('input', (e) => { const n = e.target.dataset && e.target.dataset.note; const r = L.byId(sel); if (n && r && L.canApprove(r)) r.notes[n] = e.target.value; });
+  L.bind(document);
+  L.onChange(render);
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'boundaries',
+    proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+    items: () => [{ group: 'Leadership reports', label: 'Prepare a report', icon: 'soa', run: () => { tab = 'prepare'; render(); } }, { group: 'Leadership reports', label: 'All reports', icon: 'soa', run: () => { tab = 'reports'; render(); } }],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
