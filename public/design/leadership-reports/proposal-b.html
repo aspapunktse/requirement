@@ -124,7 +124,7 @@
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-read]'); if (r) r.click(); } });
   document.addEventListener('change', (e) => { if (e.target.id === 'repSel') { sel = e.target.value; step = 0; render(); } });
-  document.addEventListener('input', (e) => { const n = e.target.dataset && e.target.dataset.note; const r = L.byId(sel); if (n && r && L.canApprove(r)) r.notes[n] = e.target.value; });
+  document.addEventListener('input', (e) => { const d = e.target.dataset || {}; const r = L.byId(sel); if (!r || !L.canApprove(r) || r.st === 'approved') return; if (d.note) r.notes[d.note] = e.target.value; if (d.lrComment === r.id) r.commentary = e.target.value; });
   L.bind(document);
   L.onChange(render);
   addEventListener('appbar:role', render);
