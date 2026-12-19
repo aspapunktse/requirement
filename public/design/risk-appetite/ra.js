@@ -144,14 +144,14 @@
     const over = RISKS.filter(above).length;
     const can = canSetThreshold();
     return `<div class="stack"><div class="row"><div class="bigT"><span>${S.threshold}</span><small>of 25</small></div><div class="grow"><b>Organization appetite threshold</b><div class="muted-s">A residual score above ${S.threshold} is a breach. Rubric ${RUBRIC.version}. Set by ${esc(S.setBy)} on ${fmt(S.setOn)}.</div></div></div>
-      ${can ? `<div class="fm"><label class="f">New threshold (1 to 24)<input type="range" min="1" max="24" value="${S.threshold}" id="thr" aria-describedby="thrOut"></label><div class="row"><output id="thrOut" class="muted-s">${S.threshold}</output><button type="button" class="btn primary" data-set-thr>Set the threshold</button></div>
+      ${can ? `<div class="fm"><label class="f">New threshold (1 to 24)<input type="range" min="1" max="24" value="${S.threshold}" id="thrRange" aria-describedby="thrOut"></label><div class="row"><output id="thrOut" class="muted-s">${S.threshold}</output><button type="button" class="btn primary" data-set-thr>Set the threshold</button></div>
         <p class="muted-s" id="thrPreview"></p></div>` : '<div class="note">Only an Admin sets the threshold. There is one for the whole Organization, not one per Business Unit.</div>'}
       <div class="note ${over ? 'warn' : 'ok'}"><b>${plural(over, 'Risk')}</b> ${over === 1 ? 'is' : 'are'} above the appetite right now.</div>
       <details class="sec"><summary>Threshold history<small>append-only</small></summary><ul class="tl">${S.log.slice().reverse().map((e) => `<li><div class="h">${esc(e.text)}</div><div class="when">${esc(e.by)} \u00b7 ${fmt(e.on)}</div></li>`).join('')}</ul></details></div>`;
   }
   function bindThreshold(root, done) {
     root.addEventListener('input', (e) => {
-      if (e.target.id !== 'thr') return;
+      if (e.target.id !== 'thrRange') return;
       const n = +e.target.value, would = RISKS.filter((k) => k.res && score(k.res) > n).length;
       root.querySelector('#thrOut').textContent = n;
       root.querySelector('#thrPreview').textContent = 'At ' + n + ', ' + plural(would, 'Risk') + ' would be above the appetite (now ' + RISKS.filter(above).length + ').';
@@ -159,7 +159,7 @@
     root.addEventListener('click', (e) => {
       if (!e.target.closest('[data-set-thr]')) return;
       if (!canSetThreshold()) return;
-      setThreshold(+root.querySelector('#thr').value, me()); Kit.toast('Threshold set; every Risk is re-checked against it'); done();
+      setThreshold(+root.querySelector('#thrRange').value, me()); Kit.toast('Threshold set; every Risk is re-checked against it'); done();
     });
   }
 
