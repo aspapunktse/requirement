@@ -179,3 +179,4 @@ details.sec > summary small { color: var(--muted); font-weight: 500; margin-left
 .stk i { display: block; height: 100%; } .stk .g { background: var(--ok); } .stk .l { background: repeating-linear-gradient(90deg, var(--faint), var(--faint) 3px, transparent 3px, transparent 6px); } .stk .r { background: var(--bad); }
 .cols3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
 @media (max-width: 960px) { .cols3 { grid-template-columns: 1fr; } }
+.cols2 > *, .cols3 > *, .stack > * { min-width: 0; }
