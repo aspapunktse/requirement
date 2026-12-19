@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Regulatory change: from my Framework</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="rc.css">
+<style>
+/* Proposal C: written for the Framework Owner. It starts from the Framework, not from the change: your Frameworks first, then
+   the published version beside its draft with the version diff as the main view, and the changes that explain the diff underneath.
+   A Compliance Manager sees every Framework and the open counts per Framework and owner on the cards. */
+.chg { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.chg > summary { cursor: pointer; padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; list-style: none; }
+.chg > summary::-webkit-details-marker { display: none; }
+.chg > summary .t { font-weight: 650; } .chg > summary .s { color: var(--muted); font-size: .8rem; }
+.chg > .in { padding: 4px 14px 14px; display: grid; gap: 14px; border-top: 1px solid var(--line-soft); }
+.owners { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Frameworks &middot; Regulatory Changes</p>
+      <h1 id="pageH">Changes to my Frameworks</h1>
+      <p class="lede">Start from the Framework: its published version, its draft and what differs. The upstream changes that explain the difference sit underneath, each waiting for you to decide whether it applies. Publishing the draft closes every change that applies.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <section aria-label="Frameworks"><div class="fwcards" id="fwcards"></div><div class="owners" id="owners"></div></section>
+
+  <div class="card" style="margin-top:16px">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="tabpane card-b" id="pane-diff" role="tabpanel"></div>
+    <div class="tabpane card-b" id="pane-changes" role="tabpanel" hidden></div>
+    <div class="tabpane card-b" id="pane-log" role="tabpanel" hidden></div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="rc.js"></script>
+<script>
+(function () {
+  const R = RC, $ = (id) => document.getElementById(id), esc = R.esc;
+  let fwId = null, tab = 'diff', openIds = {}, creating = false;
+  const mine = (f) => !!f.owner && f.owner === R.me();
+  const order = () => R.FW.slice().sort((a, b) => (mine(b) - mine(a)));
+  const cur = () => R.fw(fwId || order()[0].id);
+  const chgs = (f) => R.C.filter((c) => c.fw === f.id);
+  // Changes that explain a diff are the ones that apply to the draft; undecided ones are shown as "if it applies".
+  function renderCards() {
+    const f0 = cur();
+    $('fwcards').innerHTML = order().map((f) => {
+      const cs = chgs(f).filter(R.isOpen);
+      return `<button type="button" class="fwcard" data-fw="${f.id}" aria-pressed="${f0.id === f.id}"><span class="row">${mine(f) ? '<span class="mine">Yours</span>' : ''}<b>${esc(f.name)}</b></span>
+        <span class="muted-s">Framework Owner: ${esc(f.owner || 'none')} &middot; published ${esc(f.pub)}${f.draft ? ', draft ' + esc(f.draft) : ', no draft'}</span>
+        <span class="row"><span class="chip ${cs.some(R.overdue) ? 'over' : cs.length ? 'wait' : 'frozen'}">${cs.length ? cs.length + ' open' + (cs.some(R.overdue) ? ', overdue' : '') : 'nothing open'}</span><span class="muted-s">${cs.filter((c) => c.st === 'new').length} to decide</span></span></button>`;
+    }).join('');
+    const m = R.byOwner();
+    $('owners').innerHTML = '<span class="muted-s">Open per owner:</span> ' + Object.keys(m).sort().map((o) => `<span class="chip plain">${esc(o)} ${m[o].length}${m[o].some(R.overdue) ? ' \u00b7 overdue' : ''}</span>`).join('');
+  }
+  function renderTabs() {
+    const f = cur(), cs = chgs(f);
+    $('tabs').innerHTML = [['diff', 'Version diff', f.draft ? chgs(f).filter((c) => R.isOpen(c)).reduce((n, c) => n + R.imp(c).diff.length, 0) : 0], ['changes', 'Changes', cs.length], ['log', 'Log a change', '']].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['diff', 'changes', 'log'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  // The draft's diff is the union of the changes' differences on this Framework, so it is built from the open changes that have one.
+  function diffPane(f) {
+    const withDiff = chgs(f).filter((c) => R.imp(c).diff.length && (R.isOpen(c)));
+    if (!f.draft) return `<div class="vs"><div class="v"><b>${esc(f.pub)}</b><small>Published ${esc(R.fmt(f.pubOn))}</small></div><span class="arrow">&rarr;</span><div class="v draft"><b>No draft</b><small>Start one from a change to compare</small></div></div><div class="note" style="margin-top:12px">${esc(f.name)} has no draft version. ${chgs(f).some(R.isOpen) ? 'Open the Changes tab and start a draft from the change that needs it.' : 'Nothing is waiting.'}</div>`;
+    const rows = withDiff.flatMap((c) => R.imp(c).diff.map((r) => [c, r]));
+    const aff = { ctl: new Set(), sys: new Set(), bnd: new Set(), grp: new Set() };
+    withDiff.forEach((c) => { const i = R.imp(c); i.ctl.forEach((x) => aff.ctl.add(x[0] + ' ' + x[1])); i.sys.forEach((x) => aff.sys.add(x[0] + (x[1] !== '\u2014' ? ' \u00b7 ' + x[1] : ''))); i.bnd.forEach((x) => aff.bnd.add(x)); i.grp.forEach((x) => aff.grp.add(x)); });
+    const n = (t, k) => rows.filter((r) => r[1][0] === t && r[1][1] === k).length;
+    const cell = (l, t) => `<div class="cell"><b>${l}</b><span><i class="dchip add">+${n(t, 'added')}</i><i class="dchip rem">&minus;${n(t, 'removed')}</i><i class="dchip rev">~${n(t, 'revised')}</i></span></div>`;
+    const kd = { added: ['Added', 'add'], removed: ['Removed', 'rem'], revised: ['Revised', 'rev'] };
+    return `<div class="vs"><div class="v"><b>${esc(f.pub)}</b><small>Published ${esc(R.fmt(f.pubOn))}</small></div><span class="arrow">&rarr;</span><div class="v draft"><b>${esc(f.draft)}</b><small>Draft, invisible to Systems</small></div></div>
+      <div class="cstrip" style="margin-top:12px">${cell('Requirements', 'Requirement')}${cell('Control Mappings', 'Control Mapping')}<div class="cell"><b>Explained by</b><span>${withDiff.length ? esc(withDiff.map((c) => c.id).join(', ')) : 'no open change'}</span></div></div>
+      ${rows.length ? `<div class="tbw" style="margin-top:12px"><table class="tb"><thead><tr><th>What</th><th>Change</th><th>Reference</th><th>Detail</th><th>From</th></tr></thead><tbody>${rows.map(([c, r]) => `<tr class="pick" tabindex="0" data-open="${c.id}"><td>${esc(r[0])}</td><td><span class="dchip ${kd[r[1]][1]}">${kd[r[1]][0]}</span></td><td><b>${esc(r[2])}</b></td><td>${esc(r[3])}</td><td>${esc(c.id)}${c.st === 'new' ? ' <span class="muted-s">(if it applies)</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted-s" style="margin-top:12px">The draft has no differences yet.</p>'}
+      <h3 class="sh">What the draft would reach</h3>
+      <div class="aff">${[['Controls', aff.ctl], ['Systems', aff.sys], ['Compliance Boundaries', aff.bnd], ['Review Groups', aff.grp]].map(([l, s]) => `<div class="a"><h4>${l} <small>${s.size}</small></h4>${R.chipList([...s])}</div>`).join('')}</div>
+      <p class="hint" style="margin-top:8px">Computed with the existing Framework Scope, Control Mapping and Review Group rules. Click a row to open the change behind it.</p>`;
+  }
+  function changesPane(f) {
+    const cs = chgs(f).sort((a, b) => (R.isOpen(b) - R.isOpen(a)) || a.deadline.localeCompare(b.deadline));
+    if (!cs.length) return '<p class="muted-s">No Regulatory Change has been logged against this Framework.</p>';
+    return `<div class="stack">${cs.map((c) => `<details class="chg" data-id="${c.id}" ${openIds[c.id] ? 'open' : ''}><summary><div><div class="t">${esc(c.id)} ${esc(c.title)}</div><div class="s">owner ${esc(c.owner)} \u00b7 published ${esc(R.fmt(c.published))}, effective ${esc(R.fmt(c.effective))}</div></div><div style="display:grid;gap:3px;justify-items:end">${R.stateChip(c)}${R.dueSpan(c)}</div></summary>
+      <div class="in"><div><h3 class="sh" style="margin-top:12px">The change</h3>${R.facts(c)}</div><div><h3 class="sh" style="margin-top:0">Applicability</h3>${R.decisionHtml(c)}</div><div><h3 class="sh" style="margin-top:0">Closure</h3>${R.closureHtml(c)}</div>
+      <div><h3 class="sh" style="margin-top:0">Impact</h3>${R.countStrip(c)}<div style="margin-top:10px">${R.affectedHtml(c)}</div></div><div><h3 class="sh" style="margin-top:0">History</h3>${R.historyHtml(c)}</div></div></details>`).join('')}</div>`;
+  }
+  function render() {
+    const f = cur();
+    $('actingAs').textContent = 'Acting as ' + R.me() + ', ' + Appbar.role().label + (R.FW.some(mine) ? '' : ' \u00b7 you own no Framework');
+    renderCards(); renderTabs();
+    $('pane-diff').innerHTML = diffPane(f);
+    $('pane-changes').innerHTML = changesPane(f);
+    if (!$('pane-log').querySelector('form')) $('pane-log').innerHTML = R.logForm();
+  }
+  document.addEventListener('toggle', (e) => { const d = e.target.closest && e.target.closest('details.chg'); if (d) openIds[d.dataset.id] = d.open; }, true);
+  document.addEventListener('click', (e) => {
+    const fc = e.target.closest('[data-fw]'); if (fc) { fwId = fc.dataset.fw; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const o = e.target.closest('[data-open]'); if (o) { openIds[o.dataset.open] = true; tab = 'changes'; render(); return; }
+    if (e.target.closest('[data-act="cancel-log"]')) { tab = 'changes'; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('tr[data-open]'); if (r) r.click(); } });
+  R.bind((id, how) => { const c = R.byId(id); fwId = c.fw; openIds[id] = true; tab = 'changes'; $('pane-log').innerHTML = R.logForm(); render(); });
+  addEventListener('appbar:role', () => { fwId = null; render(); });
+  Appbar.mount({
+    current: 'frameworks',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => [
+      ...R.FW.map((f) => ({ group: 'Regulatory Changes', label: 'Changes to ' + f.name, icon: 'framework', run: () => { fwId = f.id; tab = 'diff'; render(); } })),
+      { group: 'Regulatory Changes', label: 'Log a Regulatory Change', icon: 'framework', run: () => { tab = 'log'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

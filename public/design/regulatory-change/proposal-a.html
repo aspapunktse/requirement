@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Regulatory change: the change register</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="rc.css">
+<style>
+/* Proposal A: written for the Compliance Manager. One register of every Regulatory Change in lanes (overdue, needs a decision,
+   waiting for publication, closed), stat cards that filter it, and the selected change open beside it with the decision on top,
+   then the impact preview and the closure. A second tab counts the open changes per Framework and per owner. */
+details.sec2 { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+details.sec2 > summary { cursor: pointer; font-weight: 650; font-size: .88rem; }
+details.sec2[open] > summary { margin-bottom: 10px; }
+details.sec2 > summary small { color: var(--muted); font-weight: 500; margin-left: 6px; }
+.mx td.n, .mx th.n { text-align: center; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Frameworks &middot; Regulatory Changes</p>
+      <h1 id="pageH">Change register</h1>
+      <p class="lede">Log a change to a standard or law you already have loaded, decide whether it applies, and see what it would reach before the revised Framework version is published. The Framework Owner or a Compliance Manager decides; Not applicable closes it, Applies closes when the version is published.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-register" role="tabpanel">
+      <div class="stats" id="stats" role="group" aria-label="Filter the register"></div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card" aria-labelledby="qH"><div class="card-h"><h2 id="qH">Register</h2><p id="qSub"></p></div><div id="lanes" style="margin-top:12px"></div></section>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Change</h2><p id="dSub"></p></div><div class="card-b" id="detail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-queue" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Open per Framework</h2><p>Click a row to open its changes</p></div><div class="card-b" id="perFw"></div></section>
+        <section class="card"><div class="card-h"><h2>Open per owner</h2><p>Who owns the response</p></div><div class="card-b" id="perOwner"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-log" role="tabpanel" hidden>
+      <section class="card" style="max-width:720px"><div class="card-h"><h2>Log a Regulatory Change</h2><p>By hand, against a loaded Framework</p></div><div class="card-b" id="logBox"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="rc.js"></script>
+<script>
+(function () {
+  const R = RC, $ = (id) => document.getElementById(id), esc = R.esc;
+  const LANES = [
+    ['over', 'Overdue', 'var(--bad)', 'Open past the action deadline', (c) => R.overdue(c)],
+    ['new', 'Needs a decision', 'var(--accent)', 'Applies or Not applicable is still open', (c) => c.st === 'new'],
+    ['pub', 'Waiting for publication', 'var(--gold)', 'Applies; closes when the version is published', (c) => c.st === 'applies'],
+    ['done', 'Closed', 'var(--ok)', 'Not applicable, or published', (c) => !R.isOpen(c)],
+  ];
+  let tab = 'register', filter = null, sel = 'RC-1';
+  const laneOf = (c) => LANES.find((l) => l[4](c))[0];
+  const inLane = (k) => R.C.filter((c) => laneOf(c) === k);
+  const STATS = LANES.slice(0, 3).map((l) => [l[0], l[1], l[3], (k) => R.C.filter((c) => (k === 'new' ? c.st === 'new' : k === 'pub' ? c.st === 'applies' : R.overdue(c))).length]);
+
+  function renderHead() {
+    $('actingAs').textContent = 'Acting as ' + R.me() + ', ' + Appbar.role().label;
+    $('tabs').innerHTML = [['register', 'Register', R.C.length], ['queue', 'Open per Framework and owner', R.open().length], ['log', 'Log a change', '']].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['register', 'queue', 'log'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function detailHtml() {
+    const c = R.byId(sel); if (!c) return '<p class="muted-s">Pick a change from the register.</p>';
+    return `<div class="stack">
+      <div class="row"><b style="font-size:1.05rem">${esc(c.title)}</b>${R.stateChip(c)}</div>
+      <div><h3 class="sh" style="margin-top:0">Applicability</h3>${R.decisionHtml(c)}</div>
+      <div><h3 class="sh" style="margin-top:0">Closure</h3>${R.closureHtml(c)}</div>
+      <details class="sec2" ${c.st === 'new' ? '' : 'open'}><summary>Impact preview<small>${R.counts(c).total} differences &middot; ${R.affected(c).reduce((n, a) => n + a[1].length, 0)} affected</small></summary>${R.impactHtml(c)}</details>
+      <details class="sec2"><summary>The change<small>${esc(R.fmt(c.published))}</small></summary>${R.facts(c)}</details>
+      <details class="sec2"><summary>History<small>append-only</small></summary>${R.historyHtml(c)}</details></div>`;
+  }
+  function renderRegister() {
+    $('stats').innerHTML = STATS.map(([k, l, d, f]) => {
+      const tone = k === 'over' ? 'danger' : 'warn';
+      return `<button type="button" class="card stat spot ${tone}" data-lane="${k}" aria-pressed="${filter === k}"><span class="k">${l}<em>${filter === k ? 'Showing' : 'Show'}</em></span><span class="v">${f(k)}</span><span class="muted-s" style="grid-column:1/-1">${d}</span></button>`;
+    }).join('');
+    $('qSub').textContent = (filter ? 'Filtered: ' + LANES.find((l) => l[0] === filter)[1] : 'Every change') + ' \u00b7 ' + R.fmt(R.TODAY);
+    const match = (k) => R.C.filter((c) => (k === 'over' ? R.overdue(c) : k === 'new' ? c.st === 'new' : k === 'pub' ? c.st === 'applies' : !R.isOpen(c)));
+    $('lanes').innerHTML = LANES.filter(([k]) => !filter || filter === k).map(([k, l, col]) => {
+      const rs = filter ? match(k) : inLane(k);
+      const body = rs.map((c) => `<li class="pick" tabindex="0" data-pick="${c.id}" aria-current="${sel === c.id}"><div><div class="t">${esc(c.id)} ${esc(c.title)}</div><div class="s">${esc(R.fwOf(c).name)} \u00b7 owner ${esc(c.owner)}</div></div><div class="side">${R.stateChip(c)}${R.dueSpan(c)}</div></li>`).join('');
+      return `<div class="lane-h"><i style="background:${col}"></i>${l}<small>${rs.length}</small></div>` + (rs.length ? `<ul class="rl">${body}</ul>` : '<p class="muted-s" style="padding:12px 18px">Nothing here.</p>');
+    }).join('');
+    $('dSub').textContent = sel;
+    $('detail').innerHTML = detailHtml();
+  }
+  function renderQueue() {
+    $('perFw').innerHTML = `<table class="tb mx"><thead><tr><th>Framework</th><th>Owner</th><th class="n">Needs decision</th><th class="n">Waiting</th><th class="n">Overdue</th></tr></thead><tbody>${R.FW.map((f) => {
+      const cs = R.C.filter((c) => c.fw === f.id && R.isOpen(c));
+      return `<tr class="pick" tabindex="0" data-fw="${f.id}"><td><b>${esc(f.name)}</b><div class="muted-s">published ${esc(f.pub)}${f.draft ? ', draft ' + esc(f.draft) : ''}</div></td><td>${f.owner ? esc(f.owner) : '<span class="muted-s">no Framework Owner</span>'}</td><td class="n">${cs.filter((c) => c.st === 'new').length}</td><td class="n">${cs.filter((c) => c.st === 'applies').length}</td><td class="n">${cs.filter(R.overdue).length ? `<span class="chip over">${cs.filter(R.overdue).length}</span>` : 0}</td></tr>`;
+    }).join('')}</tbody></table>`;
+    const m = R.byOwner();
+    $('perOwner').innerHTML = `<table class="tb mx"><thead><tr><th>Owner</th><th>Open changes</th><th class="n">Overdue</th></tr></thead><tbody>${Object.keys(m).sort().map((o) =>
+      `<tr class="pick" tabindex="0" data-pick="${m[o][0].id}"><td><b>${esc(o)}</b></td><td>${m[o].map((c) => esc(c.id)).join(', ')}</td><td class="n">${m[o].filter(R.overdue).length || 0}</td></tr>`).join('')}</tbody></table>`;
+  }
+  function render() { renderHead(); renderRegister(); renderQueue(); Kit.countUp(); }
+  document.addEventListener('click', (e) => {
+    const l = e.target.closest('[data-lane]'); if (l) { filter = filter === l.dataset.lane ? null : l.dataset.lane; tab = 'register'; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { sel = p.dataset.pick; tab = 'register'; render(); return; }
+    const f = e.target.closest('[data-fw]'); if (f) { const c = R.C.find((x) => x.fw === f.dataset.fw && R.isOpen(x)); if (c) { sel = c.id; filter = null; tab = 'register'; render(); } return; }
+    if (e.target.closest('[data-act="cancel-log"]')) { tab = 'register'; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick],[data-fw]'); if (r) r.click(); } });
+  R.bind((id) => { sel = id; tab = 'register'; filter = null; $('logBox').innerHTML = R.logForm(); render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'frameworks',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Regulatory Changes', label: 'Open the change register', icon: 'framework', run: () => { tab = 'register'; render(); } },
+      { group: 'Regulatory Changes', label: 'Open changes per Framework and owner', icon: 'framework', run: () => { tab = 'queue'; render(); } },
+      { group: 'Regulatory Changes', label: 'Log a Regulatory Change', icon: 'framework', run: () => { tab = 'log'; render(); } },
+    ],
+  });
+  $('logBox').innerHTML = R.logForm();
+  render();
+})();
+</script>
+</body>
+</html>
