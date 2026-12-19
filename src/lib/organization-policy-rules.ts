@@ -264,7 +264,11 @@ export function coveringAcknowledgement<A extends { versionId: string }>(chain: 
 // ---- owner review (#613) ----
 
 export const POLICY_REVIEW_NOTE_MAX = 2000;
-/** How many days before the next review date the owner's My tasks item appears. */
+/**
+ * How many days before the next review date the owner's My tasks item appears. A short cadence gets at most half of its span
+ * (14-15 days for a monthly one), so the item always opens after the day it was last reviewed: with the full 30 days a monthly
+ * review would open again on the day it was completed and could be completed twice.
+ */
 export const REVIEW_LEAD_DAYS = 30;
 
 /** `POST /api/organization/policies/[id]/review`: the outcome of the owner's review, with an optional note. */
@@ -323,7 +327,8 @@ export function reviewSchedule(
   const latest = counted.reduce<Date | null>((best, review) => (!best || review.completedAt > best ? review.completedAt : best), null);
   const baseOn = latest ? utcMidnight(latest) : published;
   const nextOn = addMonths(baseOn, input.cadenceMonths);
-  const opensOn = new Date(nextOn.getTime() - REVIEW_LEAD_DAYS * DAY);
+  const leadDays = Math.min(REVIEW_LEAD_DAYS, Math.floor((nextOn.getTime() - baseOn.getTime()) / DAY / 2));
+  const opensOn = new Date(nextOn.getTime() - leadDays * DAY);
   const today = utcMidnight(now);
   const daysLeft = Math.round((nextOn.getTime() - today.getTime()) / DAY);
   const inRevision = input.reviews.some((review) => review.outcome === "REVISE" && review.versionId === current.id);

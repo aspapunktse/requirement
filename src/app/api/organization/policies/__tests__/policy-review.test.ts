@@ -6,6 +6,7 @@ import { requestAs } from "@/test/provider-fixtures";
 import { listPolicies, listPoliciesLinkedToControl, loadPolicyView, updatePolicy } from "@/lib/organization-policies";
 import { addMonths, dayOf } from "@/lib/organization-policy-rules";
 import { getPolicyReviewTasks } from "@/lib/policy-review-tasks";
+import { completeReview } from "@/lib/organization-policy-review";
 import { POST as REVIEW } from "../[id]/review/route";
 import { POST as SUBMIT } from "../[id]/versions/[versionId]/submit/route";
 import { POST as DECIDE } from "../[id]/versions/[versionId]/decision/route";
@@ -286,6 +287,20 @@ describe("concurrent completions (#613)", () => {
     const p = await policy(5);
     const responses = await Promise.all([review("owner", p.id, { outcome: "NO_CHANGE" }), review("owner", p.id, { outcome: "NO_CHANGE" }), review("owner", p.id, { outcome: "REVISE" })]);
     expect(responses.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect(await prisma.organizationPolicyReview.count({ where: { policyId: p.id } })).toBe(1);
+  });
+});
+
+describe("a monthly cadence (#613)", () => {
+  it("can be completed once: in February the next review is 28 days away and still not open on the day it was completed", async () => {
+    const p = await policy(5, { cadenceMonths: 1 });
+    // Published 2027-01-15, so the review is due 2027-02-15 and open on 2027-02-10; a month from then is only 28 days.
+    await prisma.organizationPolicyVersion.update({ where: { id: p.versionId }, data: { publishedOn: new Date("2027-01-15T00:00:00Z") } });
+    const now = new Date("2027-02-10T10:00:00Z");
+    const results = await Promise.all([completeReview(actor("owner"), p.id, { outcome: "NO_CHANGE" }, now), completeReview(actor("owner"), p.id, { outcome: "NO_CHANGE" }, now)]);
+    expect(results.map((r) => (r.ok ? 201 : r.status)).sort()).toEqual([201, 409]);
+    const later = await completeReview(actor("owner"), p.id, { outcome: "NO_CHANGE" }, new Date("2027-02-23T10:00:00Z"));
+    expect(later.ok ? 201 : later.status).toBe(409);
     expect(await prisma.organizationPolicyReview.count({ where: { policyId: p.id } })).toBe(1);
   });
 });

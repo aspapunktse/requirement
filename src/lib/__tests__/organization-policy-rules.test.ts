@@ -136,6 +136,13 @@ describe("the owner review (#613)", () => {
     expect(schedule("2027-01-16").state).toBe("OVERDUE");
   });
 
+  it("opens a monthly review halfway through its month, so it never reopens on the day it was completed", () => {
+    const reviewed = [{ versionId: "v1", outcome: "NO_CHANGE" as const, completedAt: at("2027-04-15") }];
+    const schedule = reviewSchedule({ cadenceMonths: 1, current, reviews: reviewed }, at("2027-04-15"));
+    expect(schedule).toMatchObject({ state: "SCHEDULED", nextOn: new Date("2027-05-15T00:00:00Z"), opensOn: new Date("2027-04-30T00:00:00Z") });
+    expect(reviewSchedule({ cadenceMonths: 1, current, reviews: reviewed }, at("2027-04-30")).state).toBe("DUE");
+  });
+
   it("counts only a no-change review from the current version's publication day on, and a revise review marks the version in revision", () => {
     const review = (outcome: "NO_CHANGE" | "REVISE", day: string, versionId = "v1") => ({ versionId, outcome, completedAt: at(day) });
     expect(reviewSchedule({ cadenceMonths: 6, current, reviews: [review("NO_CHANGE", "2026-06-01")] }, at("2026-07-01")).nextOn).toEqual(new Date("2026-12-01T00:00:00Z"));
