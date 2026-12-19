@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PolicyAudience, UserRole } from "@prisma/client";
+import type { PolicyAudience, PolicyRevision, UserRole } from "@prisma/client";
 import { URL_MAX, isHttpUrl } from "@/lib/vendor-detail-labels";
 
 /**
@@ -49,6 +49,11 @@ export function canEditPolicyDraft(user: { id: string; role: UserRole }, policy:
   return canManagePolicies(user) || policy.ownerId === user.id;
 }
 
+/** Whether a User's role puts them among a policy's readers: every User for "all", or those whose role is chosen. One rule for reading and acknowledging. */
+export function isPolicyReader(user: { role: UserRole }, policy: { audience: PolicyAudience; audienceRoles: UserRole[] }): boolean {
+  return policy.audience === "ALL_USERS" || policy.audienceRoles.includes(user.role);
+}
+
 /**
  * Who may read a policy at all. Before a version is current (approved, and its publication day reached) only the owner,
  * Compliance Managers and Admins can; once one is, the policy's readers can too: every User for "all", or those whose role is chosen.
@@ -59,7 +64,7 @@ export function canReadPolicy(
 ): boolean {
   if (canEditPolicyDraft(user, policy)) return true;
   if (!policy.hasCurrentVersion) return false;
-  return policy.audience === "ALL_USERS" || policy.audienceRoles.includes(user.role);
+  return isPolicyReader(user, policy);
 }
 
 const cuid = (label: string) => z.string({ message: `${label} is required` }).trim().min(1, `${label} is required`);
@@ -222,4 +227,36 @@ export type DraftEditInput = z.infer<typeof draftEditSchema>;
 /** "All active Users" or the chosen roles by name, as the list and the page show them. */
 export function audienceLabel(audience: PolicyAudience, roles: UserRole[]): string {
   return audience === "ALL_USERS" ? "All active Users" : POLICY_ROLES.filter((role) => roles.includes(role)).map((role) => POLICY_ROLE_LABEL[role]).join(", ");
+}
+
+// ---- acknowledgement (#612) ----
+
+/** The fields of an approved version the acknowledgement rule reads. */
+export type AckVersion = { id: string; state: string; revision: PolicyRevision | null; versionMajor: number | null; versionMinor: number | null; publishedOn: Date | null };
+
+/**
+ * The versions an acknowledgement covers, newest first: the current version (the highest-numbered approved one whose publication day
+ * has come) and, while a version is a MINOR revision, the one before it, back to the first MAJOR one. The first approved version counts
+ * as major whatever it is marked, so the chain always ends there at the latest. Empty when no version is current. A scheduled version
+ * is not in it: nobody acknowledges a version before its day.
+ */
+export function acknowledgementChain<V extends AckVersion>(versions: V[], now: Date): V[] {
+  const published = versions
+    .filter((v) => v.state === "APPROVED" && v.publishedOn && v.versionMajor !== null && v.versionMinor !== null && isPublished(v.publishedOn, now))
+    .sort((a, b) => b.versionMajor! - a.versionMajor! || b.versionMinor! - a.versionMinor!);
+  const chain: V[] = [];
+  for (const [index, version] of published.entries()) {
+    chain.push(version);
+    if (version.revision === "MAJOR" || index === published.length - 1) break;
+  }
+  return chain;
+}
+
+/** The newest acknowledgement of a version in the chain, or null: the User has something to acknowledge exactly when this is null and the chain isn't empty. */
+export function coveringAcknowledgement<A extends { versionId: string }>(chain: { id: string }[], acknowledgements: A[]): A | null {
+  for (const version of chain) {
+    const found = acknowledgements.find((ack) => ack.versionId === version.id);
+    if (found) return found;
+  }
+  return null;
 }
