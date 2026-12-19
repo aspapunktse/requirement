@@ -4,7 +4,9 @@ import type { PolicyRevision, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requestAs } from "@/test/provider-fixtures";
 import { createPolicy } from "@/lib/organization-policies";
-import { loadPolicyAcknowledgements } from "@/lib/organization-policy-acknowledgements";
+import { loadPolicyAcknowledgements, readPolicyAcknowledgements } from "@/lib/organization-policy-acknowledgements";
+import { readPolicyView } from "@/lib/organization-policies";
+import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { getPolicyAcknowledgementTasks } from "@/lib/policy-acknowledgement-tasks";
 import { acknowledgementChain, dayOf } from "@/lib/organization-policy-rules";
 import { POST as ACKNOWLEDGE } from "../[id]/versions/[versionId]/acknowledge/route";
@@ -379,5 +381,21 @@ describe("what acknowledging touches (#612)", () => {
     expect((await ack("r2", id, v1)).status).toBe(201);
     expect(await history()).toBe(h);
     expect(await events()).toBe(e);
+  });
+});
+
+describe("what the policy page reads (#612)", () => {
+  it("targets the version it shows when an Admin approves a newer one between the two reads", async () => {
+    const id = await newPolicy();
+    const v1 = await version(id, 1, 0, "MAJOR");
+    const now = new Date();
+    const [view, acks] = await prisma.$transaction(async (tx) => {
+      const shown = await readPolicyView(tx, { id: users.r1, role: ROLES.r1 }, id, now);
+      // A newer major version lands, committed outside the page's snapshot.
+      await version(id, 2, 0, "MAJOR");
+      return [shown, await readPolicyAcknowledgements(tx, { id: users.r1, role: ROLES.r1 }, id, now)] as const;
+    }, READ_SNAPSHOT);
+    expect(view?.current?.id).toBe(v1);
+    expect(acks?.mine?.versionId).toBe(v1);
   });
 });

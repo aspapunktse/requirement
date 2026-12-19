@@ -72,49 +72,52 @@ export async function acknowledgementsAccessRefusal(actor: Actor, policyId: stri
  * the User may not see the owner view and isn't a reader (the page decides what to show then).
  */
 export async function loadPolicyAcknowledgements(user: Actor, policyId: string, now = new Date()): Promise<PolicyAcknowledgements | null> {
-  return prisma.$transaction(async (tx) => {
-    const policy = await tx.organizationPolicy.findUnique({ where: { id: policyId }, select: POLICY_SELECT });
-    if (!policy) return null;
-    const chain = acknowledgementChain(policy.versions, now);
-    if (chain.length === 0) return { mine: null, owner: null };
-    const current = chain[0];
-    const labelOf = (id: string) => {
-      const v = chain.find((c) => c.id === id)!;
-      return versionLabel(v.versionMajor!, v.versionMinor!);
+  return prisma.$transaction((tx) => readPolicyAcknowledgements(tx, user, policyId, now), READ_SNAPSHOT);
+}
+
+/** The body of `loadPolicyAcknowledgements`, for the policy page, which reads it in the same snapshot as the policy it shows. */
+export async function readPolicyAcknowledgements(tx: Db, user: Actor, policyId: string, now: Date): Promise<PolicyAcknowledgements | null> {
+  const policy = await tx.organizationPolicy.findUnique({ where: { id: policyId }, select: POLICY_SELECT });
+  if (!policy) return null;
+  const chain = acknowledgementChain(policy.versions, now);
+  if (chain.length === 0) return { mine: null, owner: null };
+  const current = chain[0];
+  const labelOf = (id: string) => {
+    const v = chain.find((c) => c.id === id)!;
+    return versionLabel(v.versionMajor!, v.versionMinor!);
+  };
+
+  let mine: MyAcknowledgement | null = null;
+  const self = await tx.user.findUnique({ where: { id: user.id }, select: { deactivatedAt: true, role: true } });
+  if (self && !self.deactivatedAt && isPolicyReader(self, policy)) {
+    const own = await tx.organizationPolicyAcknowledgement.findMany({ where: { userId: user.id, versionId: { in: chain.map((v) => v.id) } } });
+    const covering = coveringAcknowledgement(chain, own);
+    mine = {
+      versionId: current.id,
+      label: labelOf(current.id),
+      revision: current.revision,
+      open: covering === null,
+      covered: covering ? { label: labelOf(covering.versionId), acknowledgedAt: covering.acknowledgedAt.toISOString() } : null,
     };
+  }
 
-    let mine: MyAcknowledgement | null = null;
-    const self = await tx.user.findUnique({ where: { id: user.id }, select: { deactivatedAt: true, role: true } });
-    if (self && !self.deactivatedAt && isPolicyReader(self, policy)) {
-      const own = await tx.organizationPolicyAcknowledgement.findMany({ where: { userId: user.id, versionId: { in: chain.map((v) => v.id) } } });
-      const covering = coveringAcknowledgement(chain, own);
-      mine = {
-        versionId: current.id,
-        label: labelOf(current.id),
-        revision: current.revision,
-        open: covering === null,
-        covered: covering ? { label: labelOf(covering.versionId), acknowledgedAt: covering.acknowledgedAt.toISOString() } : null,
-      };
+  let owner: OwnerAcknowledgements | null = null;
+  if (canEditPolicyDraft(user, policy)) {
+    const readers = await tx.user.findMany({
+      where: { ...ACTIVE_USER, ...(policy.audience === "ROLES" ? { role: { in: policy.audienceRoles } } : {}) },
+      select: { id: true, name: true },
+    });
+    const acks = await tx.organizationPolicyAcknowledgement.findMany({ where: { versionId: { in: chain.map((v) => v.id) }, userId: { in: readers.map((r) => r.id) } } });
+    const acknowledged: AcknowledgedReader[] = [];
+    const outstanding: OutstandingReader[] = [];
+    for (const reader of readers) {
+      const covering = coveringAcknowledgement(chain, acks.filter((ack) => ack.userId === reader.id));
+      if (covering) acknowledged.push({ userId: reader.id, name: reader.name, acknowledgedAt: covering.acknowledgedAt.toISOString(), versionLabel: labelOf(covering.versionId) });
+      else outstanding.push({ userId: reader.id, name: reader.name });
     }
-
-    let owner: OwnerAcknowledgements | null = null;
-    if (canEditPolicyDraft(user, policy)) {
-      const readers = await tx.user.findMany({
-        where: { ...ACTIVE_USER, ...(policy.audience === "ROLES" ? { role: { in: policy.audienceRoles } } : {}) },
-        select: { id: true, name: true },
-      });
-      const acks = await tx.organizationPolicyAcknowledgement.findMany({ where: { versionId: { in: chain.map((v) => v.id) }, userId: { in: readers.map((r) => r.id) } } });
-      const acknowledged: AcknowledgedReader[] = [];
-      const outstanding: OutstandingReader[] = [];
-      for (const reader of readers) {
-        const covering = coveringAcknowledgement(chain, acks.filter((ack) => ack.userId === reader.id));
-        if (covering) acknowledged.push({ userId: reader.id, name: reader.name, acknowledgedAt: covering.acknowledgedAt.toISOString(), versionLabel: labelOf(covering.versionId) });
-        else outstanding.push({ userId: reader.id, name: reader.name });
-      }
-      owner = { versionId: current.id, label: labelOf(current.id), acknowledged: acknowledged.sort(byName), outstanding: outstanding.sort(byName) };
-    }
-    return { mine, owner };
-  }, READ_SNAPSHOT);
+    owner = { versionId: current.id, label: labelOf(current.id), acknowledged: acknowledged.sort(byName), outstanding: outstanding.sort(byName) };
+  }
+  return { mine, owner };
 }
 
 /**
