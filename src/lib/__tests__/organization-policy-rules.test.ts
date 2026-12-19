@@ -8,6 +8,8 @@ import {
   canManagePolicies,
   addMonths,
   canDecidePolicyVersion,
+  canCompletePolicyReview,
+  reviewSchedule,
   canReadPolicy,
   dayOf,
   decisionSchema,
@@ -119,5 +121,37 @@ describe("approval rules (#611)", () => {
     expect(decisionSchema.safeParse({ decision: "SEND_BACK", reason: "  Why  " })).toMatchObject({ success: true, data: { reason: "Why" } });
     expect(decisionSchema.safeParse({ decision: "SEND_BACK", reason: " " }).success).toBe(false);
     expect(decisionSchema.safeParse({ decision: "SEND_BACK" }).success).toBe(false);
+  });
+});
+
+describe("the owner review (#613)", () => {
+  const current = { id: "v1", publishedOn: new Date("2026-01-15T00:00:00Z") };
+  const at = (day: string) => new Date(`${day}T12:00:00Z`);
+
+  it("derives the date from the publication day plus the cadence and opens 30 days before it", () => {
+    const schedule = (day: string) => reviewSchedule({ cadenceMonths: 12, current, reviews: [] }, at(day));
+    expect(schedule("2026-12-15")).toMatchObject({ state: "SCHEDULED", nextOn: new Date("2027-01-15T00:00:00Z"), opensOn: new Date("2026-12-16T00:00:00Z") });
+    expect(schedule("2026-12-16").state).toBe("DUE");
+    expect(schedule("2027-01-15").state).toBe("DUE");
+    expect(schedule("2027-01-16").state).toBe("OVERDUE");
+  });
+
+  it("counts only a no-change review from the current version's publication day on, and a revise review marks the version in revision", () => {
+    const review = (outcome: "NO_CHANGE" | "REVISE", day: string, versionId = "v1") => ({ versionId, outcome, completedAt: at(day) });
+    expect(reviewSchedule({ cadenceMonths: 6, current, reviews: [review("NO_CHANGE", "2026-06-01")] }, at("2026-07-01")).nextOn).toEqual(new Date("2026-12-01T00:00:00Z"));
+    expect(reviewSchedule({ cadenceMonths: 6, current, reviews: [review("NO_CHANGE", "2026-01-10", "v0")] }, at("2026-07-01")).nextOn).toEqual(new Date("2026-07-15T00:00:00Z"));
+    expect(reviewSchedule({ cadenceMonths: 12, current, reviews: [review("REVISE", "2027-01-05")] }, at("2027-03-01")).state).toBe("IN_REVISION");
+    expect(reviewSchedule({ cadenceMonths: 12, current: null, reviews: [] }, at("2027-03-01")).state).toBe("NONE");
+  });
+
+  it("lets the owner complete, and a Compliance Manager or an Admin only when the owner is deactivated", () => {
+    const policy = (ownerDeactivated: boolean) => ({ ownerId: "o", ownerDeactivated });
+    expect(canCompletePolicyReview({ id: "o", role: "SYSTEM_OWNER" }, policy(false))).toBe(true);
+    for (const role of ["COMPLIANCE_MANAGER", "ADMIN"] as const) {
+      expect(canCompletePolicyReview({ id: "x", role }, policy(false))).toBe(false);
+      expect(canCompletePolicyReview({ id: "x", role }, policy(true))).toBe(true);
+    }
+    expect(canCompletePolicyReview({ id: "x", role: "SYSTEM_OWNER" }, policy(true))).toBe(false);
+    expect(canCompletePolicyReview({ id: "o", role: "SYSTEM_OWNER" }, policy(true))).toBe(false);
   });
 });

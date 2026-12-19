@@ -210,10 +210,25 @@ describe("first round (#319)", () => {
     expect(screen.getByRole("button", { name: "Save Audit Questions" })).toBeInTheDocument();
   });
 
-  it("lists the policies that implement the Control (#610), each linking to its page, or says there are none", () => {
-    const { unmount } = render(<ControlPage view={bothView({ policies: [{ id: "p1", title: "Acceptable use policy" }, { id: "p2", title: "Mobile device policy" }] })} initialTab="implementation" />);
-    expect(screen.getByRole("link", { name: "Acceptable use policy" })).toHaveAttribute("href", "/organization/policies/p1");
-    expect(screen.getByRole("link", { name: "Mobile device policy" })).toHaveAttribute("href", "/organization/policies/p2");
+  it("shows the policies that implement the Control with their version, owner and (to staff) review and acknowledgements, or says there are none (#610, #613)", () => {
+    const card = { ownerName: "Olive Owner", ownerDeactivated: false, currentLabel: "1.2", publishedOn: "2026-03-01", documentUrl: "https://docs.example.test/aup", review: null, acknowledgements: null, mineOpen: false };
+    const { unmount } = render(
+      <ControlPage
+        view={bothView({
+          policies: [
+            { ...card, id: "p1", title: "Acceptable use policy", review: { state: "DUE", nextOn: "2027-03-01", daysLeft: 20 }, acknowledgements: { readers: 10, outstanding: 4 } },
+            { ...card, id: "p2", title: "Mobile device policy", currentLabel: null, publishedOn: null, documentUrl: null, mineOpen: true },
+          ],
+        })}
+        initialTab="implementation"
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Acceptable use policy" })).toHaveAttribute("href", "/organization/policies?selected=p1");
+    expect(screen.getByRole("link", { name: "Mobile device policy" })).toHaveAttribute("href", "/organization/policies?selected=p2");
+    const list = screen.getByRole("list", { name: "Policies that implement this Control" });
+    expect(list).toHaveTextContent("Version 1.2, published 2026-03-01 · owner Olive Owner · review due 2027-03-01 · 6 of 10 acknowledged");
+    expect(list).toHaveTextContent("No version in force · owner Olive Owner · you have it to acknowledge");
+    expect(screen.getByRole("link", { name: "Open the document" })).toHaveAttribute("href", "https://docs.example.test/aup");
     unmount();
     render(<ControlPage view={bothView()} initialTab="implementation" />);
     expect(screen.getByText("Policies").nextElementSibling).toHaveTextContent("None");

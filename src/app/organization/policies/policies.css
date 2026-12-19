@@ -1,4 +1,4 @@
-/* Organization Policies (#610, #611): a plain list, form and draft form on the Home look (`src/app/home/home.css`). The full design follows #613. */
+/* Organization Policies (#610-#613, design proposal A): the register, the panel, the forms and the timeline on the Home look (`src/app/home/home.css`: hero, ring, stat cards, lane headers, buttons). Register tokens (--rg-*) only. The root carries `hc pl`. */
 
 .pl .muted { color: var(--rg-muted); }
 .pl .pl-body { padding: 0 16px 16px; display: grid; gap: 12px; }
@@ -19,10 +19,47 @@
 .pl .pl-about dd { margin: 0; overflow-wrap: anywhere; }
 .pl ul.pl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .pl .pl-wide { overflow-wrap: anywhere; }
-.pl .pl-returned { margin: 0; padding: 8px 12px; border: 1px solid var(--rg-line); border-left: 3px solid var(--rg-danger); border-radius: 10px; }
 .pl .pl-copy, .pl .pl-submit { display: grid; gap: 8px; }
 .pl .pl-copy p, .pl .pl-submit p { margin: 0; }
 .pl details { border: 1px solid var(--rg-line); border-radius: 10px; padding: 8px 12px; }
 .pl details summary { cursor: pointer; font-weight: 650; }
 .pl details[open] summary { margin-bottom: 12px; }
 .pl .pl-ack { display: grid; gap: 8px; justify-items: start; }
+
+.pl-main { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 960px) { .pl-main { grid-template-columns: 1fr; } }
+.pl-detail { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; }
+@media (max-width: 960px) { .pl-detail { position: static; max-height: none; } }
+.pl-detail .hc-card-b { font-size: 0.88rem; }
+.pl-lanes { margin-top: 12px; }
+.pl-add { padding: 0 18px 16px; }
+.pl-none { color: var(--rg-muted); font-size: 0.82rem; padding: 12px 18px; border-top: 1px solid var(--hc-line-soft); margin: 0; }
+.pl-rows { list-style: none; margin: 0; padding: 0; }
+.pl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--hc-line-soft); color: inherit; text-decoration: none; }
+.pl-row:hover { background: var(--hc-raised); }
+.pl-row:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: -2px; }
+.pl-row[aria-current="true"] { background: var(--rg-accent-soft); box-shadow: inset 3px 0 0 var(--rg-accent); }
+.pl-row b { display: block; font-weight: 650; overflow-wrap: anywhere; }
+.pl-row small { display: block; color: var(--rg-muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.pl-side { display: grid; gap: 3px; justify-items: end; }
+.pl-left { font-size: 0.78rem; font-weight: 650; color: var(--rg-muted); }
+.pl-legend { font-size: 0.82rem; }
+
+.pl-panel { display: grid; gap: 14px; }
+.pl-head { display: grid; gap: 6px; justify-items: start; }
+.pl-head h3 { margin: 0; font-size: 1.05rem; }
+.pl-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.pl-kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 0.86rem; margin: 0; }
+.pl-kv dt { color: var(--rg-muted); }
+.pl-kv dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.pl-note { margin: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--rg-line); background: var(--hc-raised); font-size: 0.84rem; color: var(--rg-muted); }
+.pl-note.warn { border-color: var(--rg-gold); color: var(--rg-gold-ink); }
+.pl-note.bad { border-color: var(--rg-danger); color: var(--rg-danger); }
+.pl-sec { display: grid; gap: 8px; }
+.pl-sec h4 { margin: 0; font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rg-muted); }
+.pl-review { display: grid; gap: 10px; }
+.pl-tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pl-tl > li { border-left: 2px solid var(--hc-line-soft); padding-left: 12px; font-size: 0.86rem; }
+.pl-tl > li[data-kind="ACKNOWLEDGEMENTS"] { border-left-color: var(--rg-accent); }
+.pl-tl .pl-tag { margin-left: 6px; }
+.pl .pl-detail details { padding: 6px 10px; }

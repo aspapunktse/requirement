@@ -222,7 +222,7 @@ export async function loadVersionFile(actor: Actor, policyId: string, versionId:
   return prisma.$transaction(async (tx) => {
     const policy = await tx.organizationPolicy.findUnique({
       where: { id: policyId },
-      select: { ownerId: true, audience: true, audienceRoles: true, versions: { select: { id: true, state: true, publishedOn: true, versionMajor: true, versionMinor: true } } },
+      select: { ownerId: true, audience: true, audienceRoles: true, versions: { select: { id: true, state: true, revision: true, publishedOn: true, versionMajor: true, versionMinor: true } } },
     });
     if (!policy || !policy.versions.some((v) => v.id === versionId)) return null;
     const current = currentOf(policy.versions, now);

@@ -9,7 +9,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh, back: vi.
 import { DraftForm } from "../DraftForm";
 import { PolicyDetail } from "../PolicyDetail";
 import { PolicyForm } from "../PolicyForm";
-import { PolicyList } from "../PolicyList";
 
 const choices = {
   users: [
@@ -35,10 +34,13 @@ const row = (over: Partial<PolicyListRow> = {}): PolicyListRow => ({
   hasDraft: false,
   currentLabel: null,
   awaitingApproval: false,
+  review: null,
+  acknowledgements: null,
+  mineOpen: false,
   updatedAt: "2026-12-18T10:00:00.000Z",
   ...over,
 });
-const view = (over: Partial<PolicyView> = {}): PolicyView => ({ ...row(), canEdit: true, canEditDraft: true, draft: null, current: null, submitted: null, approved: [], history: [], ...over });
+const view = (over: Partial<PolicyView> = {}): PolicyView => ({ ...row(), review: null, canEdit: true, canEditDraft: true, draft: null, current: null, submitted: null, approved: [], history: [], ...over });
 
 function stubFetch(status: number, body: unknown) {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status }));
@@ -53,38 +55,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-});
-
-describe("PolicyList (#610)", () => {
-  it("lists policies with owner, Controls, readers and cadence, and marks a draft and a deactivated owner", () => {
-    render(<PolicyList policies={[row({ hasDraft: true, owner: { id: "u1", name: "Olive Owner", deactivated: true } })]} choices={null} />);
-    expect(screen.getByRole("link", { name: "Acceptable use policy" })).toHaveAttribute("href", "/organization/policies/p1");
-    expect(screen.getByText("Draft")).toBeInTheDocument();
-    expect(screen.getByText("deactivated")).toBeInTheDocument();
-    expect(screen.getByText("A.5.10")).toBeInTheDocument();
-    expect(screen.getByText("12 months")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add a policy" })).not.toBeInTheDocument();
-  });
-
-  it("says so when there are no policies", () => {
-    render(<PolicyList policies={[]} choices={null} />);
-    expect(screen.getByText("No policies yet.")).toBeInTheDocument();
-  });
-
-  it("opens the create form for a manager and goes to the new policy", async () => {
-    const fetchMock = stubFetch(201, { id: "p9" });
-    const user = userEvent.setup();
-    render(<PolicyList policies={[]} choices={choices} />);
-    await user.click(screen.getByRole("button", { name: "Add a policy" }));
-    await user.type(screen.getByLabelText("Title"), "Acceptable use policy");
-    await user.selectOptions(screen.getByLabelText("Owner"), "u1");
-    await user.click(screen.getByRole("checkbox", { name: /A\.5\.10/ }));
-    await user.click(screen.getByRole("button", { name: "Create policy" }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/organization/policies/p9"));
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("/api/organization/policies");
-    expect(JSON.parse(init.body as string)).toEqual({ title: "Acceptable use policy", ownerId: "u1", controlIds: ["c1"], readers: { audience: "ALL_USERS" }, cadenceMonths: 12 });
-  });
 });
 
 describe("PolicyForm (#610)", () => {
@@ -154,7 +124,7 @@ describe("PolicyDetail (#610)", () => {
   it("shows the draft form and the history to those who edit the draft, and Edit only to managers", () => {
     render(
       <PolicyDetail
-        policy={view({ canEdit: false, history: [{ id: "h1", kind: "POLICY_CREATED", detail: "Created the policy", actorName: "Ada Admin", createdAt: "2026-12-18T10:00:00.000Z" }] })}
+        policy={view({ canEdit: false, history: [{ id: "h1", kind: "POLICY_CREATED", detail: "Created the policy", actorName: "Ada Admin", createdAt: "2026-12-18T10:00:00.000Z", versionLabel: null }] })}
         choices={null}
       />,
     );

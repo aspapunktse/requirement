@@ -57,6 +57,9 @@ const view = (over: Partial<PolicyView> = {}): PolicyView => ({
   currentLabel: null,
   awaitingApproval: false,
   updatedAt: "2026-12-18T10:00:00.000Z",
+  review: null,
+  acknowledgements: null,
+  mineOpen: false,
   canEdit: false,
   canEditDraft: true,
   draft: null,
@@ -217,7 +220,7 @@ describe("PolicyDetail approval (#611)", () => {
 
   it("lists the approved versions for those who edit the draft", () => {
     render(<PolicyDetail policy={view({ current: version({ id: "v2", label: "1.1" }), approved: [version({ id: "v2", label: "1.1" }), version({ id: "v1", label: "1.0", status: "SUPERSEDED" })] })} choices={null} />);
-    const list = screen.getByRole("region", { name: "Approved versions" });
+    const list = screen.getByRole("region", { name: "Versions" });
     expect(within(list).getByText(/1\.1 · 2026-12-19 · current/)).toBeInTheDocument();
     expect(within(list).getByText(/1\.0 · 2026-12-19 · replaced/)).toBeInTheDocument();
   });
