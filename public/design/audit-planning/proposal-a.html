@@ -125,7 +125,7 @@
     $('apSub').textContent = 'Audit Plan ' + p.year; $('approval').innerHTML = A.approvalHtml(p); $('progress').innerHTML = A.progressHtml(p); $('history').innerHTML = A.historyHtml(p);
 
     const withWp = A.ranked(p).filter((x) => x.inPlan && x.audit);
-    const lanes = [['Waiting for a second Internal Auditor', 'var(--accent)', (w) => w.status === 'review'], ['Draft or returned', 'var(--gold)', (w) => w.status === 'draft' || w.status === 'returned'], ['Signed off', 'var(--ok)', (w) => w.status === 'signed'], ['Not started', 'var(--line)', (w) => !w]];
+    const lanes = [['Waiting for a second Internal Auditor', 'var(--accent)', (w) => !!w && w.status === 'review'], ['Draft or returned', 'var(--gold)', (w) => !!w && (w.status === 'draft' || w.status === 'returned')], ['Signed off', 'var(--ok)', (w) => !!w && w.status === 'signed'], ['Not started', 'var(--line)', (w) => !w]];
     $('wpSub').textContent = A.isAud() ? withWp.filter((x) => x.wp).length + ' Workpapers for ' + p.year : 'private';
     $('wpList').innerHTML = !A.isAud() ? `<div class="card-b">${A.workpaperHtml(e, p)}</div>` : lanes.map(([l, c, m]) => {
       const rs = withWp.filter((x) => m(x.wp)); return `<div class="lane-h"><i style="background:${c}"></i>${l}<small>${rs.length}</small></div>` + (rs.length ? `<ul class="rl">${rs.map((x) => `<li class="pick" tabindex="0" data-wp="${x.id}" aria-current="${sel === x.id}"><div><div class="t">${esc(x.name)}</div><div class="s">${x.wp ? esc(x.wp.ref) + ' \u00b7 prepared by ' + esc(x.wp.preparer) : esc(x.audit.ref) + ' \u00b7 no Workpaper yet'}</div></div><div class="side">${x.wp ? A.wpChip(x.wp) : ''}</div></li>`).join('')}</ul>` : '<p class="muted-s" style="padding:6px 18px">None.</p>');

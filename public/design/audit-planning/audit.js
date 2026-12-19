@@ -202,7 +202,7 @@
     else if (w.status === 'review') sign = `<div class="note warn"><b>Waiting for a second Internal Auditor.</b> You prepared this Workpaper, so you cannot sign it off. Another Internal Auditor does.</div>`;
     else if (edit) sign = `<div class="fm" data-form="sb-${e.id}"><div class="err" data-err></div><div class="actions"><button type="button" class="btn" data-act="wpsave" data-e="${e.id}">Save the draft</button><button type="button" class="btn primary" data-act="wpsubmit" data-e="${e.id}">Send for sign-off</button></div></div>`;
     else sign = `<div class="note">Prepared by ${esc(w.preparer)}. Only the preparer edits it while it is a draft.</div>`;
-    return `<div class="stack" style="gap:12px"><div class="row"><b>${esc(w.ref)}</b>${wpChip(w)}<span class="muted-s">Prepared by ${esc(w.preparer)}${w.preparedOn ? ', ' + fmt(w.preparedOn) : ''}</span></div>
+    return `<div class="stack wpbox" style="gap:12px"><div class="row"><b>${esc(w.ref)}</b>${wpChip(w)}<span class="muted-s">Prepared by ${esc(w.preparer)}${w.preparedOn ? ', ' + fmt(w.preparedOn) : ''}</span></div>
       ${w.returns.length ? `<div class="dec bad"><b>Returned by ${esc(w.returns[w.returns.length - 1].by)}</b>, ${fmt(w.returns[w.returns.length - 1].on)}<div class="q">${esc(w.returns[w.returns.length - 1].reason)}</div></div>` : ''}
       <div class="fm" data-form="wp-${e.id}">${field('Scope', 'scope', w.scope, true)}<div class="two">${field('Population', 'pop', w.pop, false)}${field('Sample size', 'n', w.n, false)}</div>${field('Sample rationale', 'rat', w.rat, true, 'how the sample was chosen and why it is enough')}${field('Conclusion', 'concl', w.concl, true)}</div>
       <div><h4 style="margin:0 0 6px;font-size:.84rem">Evidence references</h4>${refs}</div>
@@ -303,16 +303,16 @@
       e.audit = FREE_AUDITS.splice(i, 1)[0]; log(p, 'Linked ' + e.audit.ref + ' to ' + e.name + '.'); return { msg: e.audit.ref + ' linked' };
     },
     prepwp(d) { const e = entry(d.e), p = planOf(d.e); if (!isAud() || !e.audit || e.wp) return { err: 'Not possible.' }; e.wp = WP('WP-' + p.year + '-' + e.audit.ref.slice(-2), me(), 'draft', { preparedOn: TODAY }); return { msg: 'Workpaper started' }; },
-    wpsave(d, f) { const w = entry(d.e).wp; if (w.preparer !== me() || !(w.status === 'draft' || w.status === 'returned')) return { err: 'Only the preparer edits a draft.' }; w.scope = f('scope'); w.pop = f('pop'); w.n = f('n'); w.rat = f('rat'); w.concl = f('concl'); return { msg: 'Draft saved' }; },
+    wpsave(d, f, el) { const w = entry(d.e).wp; if (w.preparer !== me() || !(w.status === 'draft' || w.status === 'returned')) return { err: 'Only the preparer edits a draft.' }; const g = wpField(el, d.e); w.scope = g('scope'); w.pop = g('pop'); w.n = g('n'); w.rat = g('rat'); w.concl = g('concl'); return { msg: 'Draft saved' }; },
     addref(d, f) {
       const w = entry(d.e).wp; if (w.preparer !== me() || !(w.status === 'draft' || w.status === 'returned')) return { err: 'Only the preparer edits a draft.' };
       if (!f('rt')) return { err: 'Give the reference a title.' }; if (!/^https:\/\/\S+$/.test(f('ru'))) return { err: 'The link must start with https://' };
       w.refs.push(R(f('rt'), f('ru'), f('rn'))); return { msg: 'Reference added' };
     },
     rmref(d) { const w = entry(d.e).wp; if (w.preparer !== me() || !(w.status === 'draft' || w.status === 'returned')) return { err: 'Only the preparer edits a draft.' }; w.refs.splice(+d.i, 1); return {}; },
-    wpsubmit(d, f) {
+    wpsubmit(d, f, el) {
       const e = entry(d.e), w = e.wp; if (w.preparer !== me() || !(w.status === 'draft' || w.status === 'returned')) return { err: 'Only the preparer sends it.' };
-      const main = document.querySelector('[data-form="wp-' + e.id + '"]'), g = (n) => { const x = main && main.querySelector('[data-f="' + n + '"]'); return x ? x.value.trim() : ''; };
+      const g = wpField(el, e.id);
       w.scope = g('scope'); w.pop = g('pop'); w.n = g('n'); w.rat = g('rat'); w.concl = g('concl');
       if (w.rat.length < 20) return { err: 'Write the sample rationale: how the sample was chosen and why it is enough.' }; if (!w.n) return { err: 'Give the sample size.' }; if (!w.refs.length) return { err: 'Add at least one evidence reference.' };
       w.status = 'review'; return { msg: 'Sent for sign-off by a second Internal Auditor' };
@@ -331,6 +331,13 @@
       return { msg: 'Pack built: plan + ' + plural(sg.length, 'Workpaper') };
     },
   };
+
+  // The Workpaper's fields sit in their own form beside the Save / Send form, and proposal A can show the same Workpaper
+  // twice (plan detail and Workpapers tab), so read the fields from the editor the clicked button belongs to.
+  function wpField(el, id) {
+    const box = el && el.closest('.wpbox'), form = box && box.querySelector('[data-form="wp-' + id + '"]');
+    return (n) => { const x = form && form.querySelector('[data-f="' + n + '"]'); return x ? x.value.trim() : ''; };
+  }
 
   function init(rerender, go) {
     S.rerender = rerender; S.go = go || (() => {});
