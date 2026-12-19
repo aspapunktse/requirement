@@ -116,26 +116,28 @@ model User {
   entraObjectId        String?
 
   // Vendors this User created or retired (#561); deleting the User keeps the Vendor and clears who did it.
-  vendorsCreated                      Vendor[]                        @relation("VendorCreatedBy")
-  vendorsRetired                      Vendor[]                        @relation("VendorRetiredBy")
+  vendorsCreated                      Vendor[]                            @relation("VendorCreatedBy")
+  vendorsRetired                      Vendor[]                            @relation("VendorRetiredBy")
   // Vendor review programmes and reviews this User owns or reviews (#568). Not deletable while they hold one: reassign first.
-  vendorReviewProgrammesOwned         VendorReviewProgramme[]         @relation("VendorReviewProgrammeOwner")
-  vendorReviewProgrammesReviewed      VendorReviewProgramme[]         @relation("VendorReviewProgrammeReviewer")
-  vendorReviewsOwned                  VendorReview[]                  @relation("VendorReviewOwner")
-  vendorReviewsReviewed               VendorReview[]                  @relation("VendorReviewReviewer")
-  vendorReviewsEscalatedToMe          VendorReview[]                  @relation("VendorReviewEscalatedTo")
-  vendorReviewFollowUps               VendorReviewFollowUp[]          @relation("VendorReviewFollowUpOwner")
+  vendorReviewProgrammesOwned         VendorReviewProgramme[]             @relation("VendorReviewProgrammeOwner")
+  vendorReviewProgrammesReviewed      VendorReviewProgramme[]             @relation("VendorReviewProgrammeReviewer")
+  vendorReviewsOwned                  VendorReview[]                      @relation("VendorReviewOwner")
+  vendorReviewsReviewed               VendorReview[]                      @relation("VendorReviewReviewer")
+  vendorReviewsEscalatedToMe          VendorReview[]                      @relation("VendorReviewEscalatedTo")
+  vendorReviewFollowUps               VendorReviewFollowUp[]              @relation("VendorReviewFollowUpOwner")
   // Organization Policies this User owns and the policy versions they wrote (#610). Not deletable while they hold one: reassign first.
-  organizationPoliciesOwned           OrganizationPolicy[]            @relation("OrganizationPolicyOwner")
-  organizationPolicyVersions          OrganizationPolicyVersion[]     @relation("OrganizationPolicyVersionAuthor")
+  organizationPoliciesOwned           OrganizationPolicy[]                @relation("OrganizationPolicyOwner")
+  organizationPolicyVersions          OrganizationPolicyVersion[]         @relation("OrganizationPolicyVersionAuthor")
   // Policy versions this User submitted and approved, and the retained copies they uploaded (#611).
-  organizationPolicyVersionsSubmitted OrganizationPolicyVersion[]     @relation("OrganizationPolicyVersionSubmitter")
-  organizationPolicyVersionsApproved  OrganizationPolicyVersion[]     @relation("OrganizationPolicyVersionApprover")
-  organizationPolicyFilesUploaded     OrganizationPolicyVersionFile[] @relation("OrganizationPolicyFileUploadedBy")
+  organizationPolicyVersionsSubmitted OrganizationPolicyVersion[]         @relation("OrganizationPolicyVersionSubmitter")
+  organizationPolicyVersionsApproved  OrganizationPolicyVersion[]         @relation("OrganizationPolicyVersionApprover")
+  organizationPolicyFilesUploaded     OrganizationPolicyVersionFile[]     @relation("OrganizationPolicyFileUploadedBy")
+  // The policy versions this User acknowledged (#612). Past acknowledgements are never deleted.
+  organizationPolicyAcknowledgements  OrganizationPolicyAcknowledgement[]
   // Waiver Approvals this User requested and decided (#603). Not deletable while they hold one: the record names who asked and who decided.
-  waiverApprovalsRequested            WaiverApproval[]                @relation("WaiverApprovalRequester")
-  waiverApprovalsDecided              WaiverApproval[]                @relation("WaiverApprovalDecider")
-  waiverApprovalsEnded                WaiverApproval[]                @relation("WaiverApprovalEnder")
+  waiverApprovalsRequested            WaiverApproval[]                    @relation("WaiverApprovalRequester")
+  waiverApprovalsDecided              WaiverApproval[]                    @relation("WaiverApprovalDecider")
+  waiverApprovalsEnded                WaiverApproval[]                    @relation("WaiverApprovalEnder")
 
   statSnapshots                      StatSnapshot[]
   appSettingsChanged                 AppSetting[]                        @relation("AppSettingUpdatedBy")
@@ -2884,28 +2886,29 @@ model OrganizationPolicyControl {
 // changes: the API refuses every write to it. A version is current from `publishedOn` until a later one is. Sending a version back
 // makes it a DRAFT again with `returnReason`, and clears the submission.
 model OrganizationPolicyVersion {
-  id            String                         @id @default(cuid())
-  policyId      String
-  policy        OrganizationPolicy             @relation(fields: [policyId], references: [id], onDelete: Cascade)
-  state         PolicyVersionState             @default(DRAFT)
-  documentUrl   String
-  summary       String?
-  authorId      String
-  author        User                           @relation("OrganizationPolicyVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
-  submittedById String?
-  submittedBy   User?                          @relation("OrganizationPolicyVersionSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
-  submittedAt   DateTime?
-  returnReason  String?
-  revision      PolicyRevision?
-  versionMajor  Int?
-  versionMinor  Int?
-  approvedById  String?
-  approvedBy    User?                          @relation("OrganizationPolicyVersionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
-  approvedAt    DateTime?
-  publishedOn   DateTime?                      @db.Date
-  file          OrganizationPolicyVersionFile?
-  createdAt     DateTime                       @default(now())
-  updatedAt     DateTime                       @updatedAt
+  id               String                              @id @default(cuid())
+  policyId         String
+  policy           OrganizationPolicy                  @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  state            PolicyVersionState                  @default(DRAFT)
+  documentUrl      String
+  summary          String?
+  authorId         String
+  author           User                                @relation("OrganizationPolicyVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  submittedById    String?
+  submittedBy      User?                               @relation("OrganizationPolicyVersionSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  submittedAt      DateTime?
+  returnReason     String?
+  revision         PolicyRevision?
+  versionMajor     Int?
+  versionMinor     Int?
+  approvedById     String?
+  approvedBy       User?                               @relation("OrganizationPolicyVersionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt       DateTime?
+  publishedOn      DateTime?                           @db.Date
+  file             OrganizationPolicyVersionFile?
+  acknowledgements OrganizationPolicyAcknowledgement[]
+  createdAt        DateTime                            @default(now())
+  updatedAt        DateTime                            @updatedAt
 
   @@index([policyId, state])
   @@index([authorId])
@@ -2928,6 +2931,22 @@ model OrganizationPolicyVersionFile {
   uploadedAt   DateTime                  @default(now())
   uploadedById String?
   uploadedBy   User?                     @relation("OrganizationPolicyFileUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+}
+
+// A User's acknowledgement of the exact version of a policy (#612, slice 3 of #552): who, which version and when. One per User per
+// version (the unique index). It is the only thing stored about acknowledging: whether a User still has something to acknowledge is
+// derived on every read from the current version, the readers and these rows (`organization-policy-acknowledgements.ts`), so a
+// minor revision, a new reader, a role change or a deactivation needs no row and no job. Rows are never updated or deleted.
+model OrganizationPolicyAcknowledgement {
+  id             String                    @id @default(cuid())
+  userId         String
+  user           User                      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  versionId      String
+  version        OrganizationPolicyVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  acknowledgedAt DateTime                  @default(now())
+
+  @@unique([userId, versionId])
+  @@index([versionId])
 }
 
 // The policy's own history (#610): who created or changed the policy or a draft, when and what. Append-only, written in the same

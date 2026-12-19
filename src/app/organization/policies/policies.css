@@ -25,3 +25,4 @@
 .pl details { border: 1px solid var(--rg-line); border-radius: 10px; padding: 8px 12px; }
 .pl details summary { cursor: pointer; font-weight: 650; }
 .pl details[open] summary { margin-bottom: 12px; }
+.pl .pl-ack { display: grid; gap: 8px; justify-items: start; }

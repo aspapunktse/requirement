@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { PolicyView } from "@/lib/organization-policies";
+import type { PolicyAcknowledgements } from "@/lib/organization-policy-acknowledgements";
+import { Acknowledge, OwnerAcknowledgementList } from "./Acknowledge";
 import { DecisionForm } from "./DecisionForm";
 import { DraftCopy } from "./DraftCopy";
 import { DraftForm } from "./DraftForm";
@@ -14,10 +16,10 @@ import type { PolicyChoices } from "./policy-types";
 
 /**
  * One policy (#610, #611): its details, an edit form for Admins and Compliance Managers, the current version for every reader and,
- * for those who can edit the draft, the draft (with its retained copy and the submit button), the version waiting for an Admin's
+ * for readers an Acknowledge button on it (#612) and for those who can edit the draft, who has acknowledged it, the draft (with its retained copy and the submit button), the version waiting for an Admin's
  * decision (with the decision form for an Admin who didn't submit it), the approved versions and the history.
  */
-export function PolicyDetail({ policy, choices }: { policy: PolicyView; choices: PolicyChoices | null }) {
+export function PolicyDetail({ policy, choices, acknowledgements }: { policy: PolicyView; choices: PolicyChoices | null; acknowledgements?: PolicyAcknowledgements | null }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
 
@@ -86,7 +88,17 @@ export function PolicyDetail({ policy, choices }: { policy: PolicyView; choices:
           </div>
           <div className="pl-body">
             <VersionDetails policyId={policy.id} version={policy.current} />
+            {acknowledgements?.mine && <Acknowledge policyId={policy.id} mine={acknowledgements.mine} onDone={() => router.refresh()} />}
           </div>
+        </section>
+      )}
+
+      {policy.current && acknowledgements?.owner && (
+        <section className="hc-card" aria-labelledby="pl-ack-h">
+          <div className="hc-card-h">
+            <h2 id="pl-ack-h">Acknowledgements</h2>
+          </div>
+          <OwnerAcknowledgementList owner={acknowledgements.owner} />
         </section>
       )}
 

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
+import { loadPolicyAcknowledgements } from "@/lib/organization-policy-acknowledgements";
 import { loadPolicyFormChoices, loadPolicyView } from "@/lib/organization-policies";
 import "@/app/home/home.css";
 import "../policies.css";
@@ -14,5 +15,7 @@ export default async function PolicyPage({ params }: PageProps<"/organization/po
   const policy = await loadPolicyView(user, id);
   if (!policy) notFound();
   const choices = policy.canEdit ? await loadPolicyFormChoices() : null;
-  return <PolicyDetail key={`${user.id}:${policy.id}:${policy.updatedAt}`} policy={policy} choices={choices} />;
+  // The owner's list of who acknowledged is built only for the owner, Compliance Managers and Admins (#612): nobody else gets it in the page.
+  const acknowledgements = await loadPolicyAcknowledgements(user, policy.id);
+  return <PolicyDetail key={`${user.id}:${policy.id}:${policy.updatedAt}:${policy.current?.id ?? ""}`} policy={policy} choices={choices} acknowledgements={acknowledgements} />;
 }
