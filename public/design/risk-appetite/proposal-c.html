@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Risk appetite: the Business Unit portfolio</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="ra.css">
+<style>
+/* Proposal C: written for the Business Risk Owner. It starts from the portfolio: one card per Business Unit in scope, each a sum
+   over its Systems (rated, unrated, above appetite), then the Systems of the chosen Business Unit and its breaches. A Risk opens
+   read-only; Risk Owners and Admins see the same page with the rating form added. */
+.tr-click { cursor: pointer; } .tr-click:hover td { background: var(--raised); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Risks &middot; Risk appetite &middot; portfolio</p>
+      <h1 id="pageH">Which of my Business Units are over the appetite?</h1>
+      <p class="lede">Each card sums the Risks of a Business Unit's Systems: how many are rated, how many are still a legacy assessment, and how many have a residual score above the Organization's threshold. Open a Business Unit to see its Systems and its breaches. Rating a Risk belongs to the Risk Owner; you read the result.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span><span id="appChip" class="chip plain"></span></div>
+    </div>
+    <div class="move" id="heroMove"></div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-portfolio" role="tabpanel">
+      <div class="note" id="scopeNote" style="margin-bottom:14px"></div>
+      <div class="bus" id="bus" role="group" aria-label="Business Units"></div>
+      <div class="cols3" style="margin-top:16px">
+        <div class="stack">
+          <section class="card" aria-labelledby="sH"><div class="card-h"><h2 id="sH">Systems</h2><p id="sSub"></p></div><div class="card-b" id="sys"></div></section>
+          <section class="card" aria-labelledby="bH"><div class="card-h"><h2 id="bH">Breaches</h2><p>Residual above the appetite</p></div><div style="margin-top:10px" id="breaches"></div></section>
+          <section class="card" aria-labelledby="uH"><div class="card-h"><h2 id="uH">Not rated yet</h2><p>Legacy assessments and half-rated Risks</p></div><div style="margin-top:10px" id="unrated"></div></section>
+        </div>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Risk</h2><p id="dSub"></p></div><div class="card-b"><div id="detail"></div></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-appetite" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Appetite</h2><p>One threshold for the Organization</p></div><div class="card-b" id="thr"></div></section>
+        <section class="card"><div class="card-h"><h2>The rubric</h2><p>Likelihood &times; impact</p></div><div class="card-b" id="rub"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div style="margin-top:10px" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="ra.js"></script>
+<script>
+(function () {
+  const R = RA, $ = (id) => document.getElementById(id), esc = R.esc;
+  let tab = 'portfolio', bu = null, sysF = null, sel = null, editing = false;
+  const vis = () => R.visible();
+  const sysRisks = (rs) => rs.filter((k) => k.sys);   // Organization Risks are in no Business Unit
+
+  function ensure() {
+    const bus = R.portfolioBus();
+    if (!bus.includes(bu)) bu = bus[0];
+    if (sysF && R.sysOf({ sys: sysF }).bu !== bu) sysF = null;
+  }
+  function buRisks() { return vis().filter((k) => k.sys && R.buOf(k) === bu && (!sysF || k.sys === sysF)); }
+  function renderHead() {
+    const role = Appbar.role();
+    $('actingAs').textContent = 'Acting as ' + role.label + ', ' + role.person;
+    $('appChip').textContent = 'Appetite ' + R.S.threshold + ' of 25 \u00b7 rubric ' + R.RUBRIC.version;
+    $('tabs').innerHTML = [['portfolio', 'Portfolio', R.portfolioBus().length], ['appetite', 'Appetite and rubric', ''], ['tasks', 'My tasks', R.tasks().length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['portfolio', 'appetite', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+    const all = sysRisks(vis()), br = all.filter(R.above).length;
+    $('heroMove').innerHTML = Kit.ring([[br / (all.length || 1), 'var(--bad)'], [all.filter((k) => R.state(k) === 'within').length / (all.length || 1), 'var(--ok)']], 76, 9, String(br), 'above') +
+      `<ul><li><i style="background:var(--bad)"></i><b>${br}</b> above appetite</li><li><i style="background:var(--ok)"></i><b>${all.filter((k) => R.state(k) === 'within').length}</b> within</li><li><i style="background:var(--faint)"></i><b>${all.filter((k) => !k.res).length}</b> not rated</li></ul>`;
+    $('scopeNote').innerHTML = role.key === 'BUSINESS_RISK_OWNER'
+      ? `<b>Your portfolio:</b> ${R.portfolioBus().map((b) => esc(R.buName(b))).join(' and ')}. Figures are sums over the Systems in those Business Units. An Organization Risk belongs to no System, so it is not counted here and you are never shown it.`
+      : role.key === 'RISK_OWNER' || role.key === 'ADMIN'
+        ? 'Every Business Unit, as a sum over its Systems. Organization Risks belong to no System and are in no Business Unit; the Risk Owner sees them in the register of the other proposals and in My tasks. (A Business Risk Owner sees only the portfolio.)'
+        : 'You see the Risks of the Systems you may read. Switch the acting user to Lena Holm to see the Business Risk Owner\u2019s portfolio.';
+  }
+  function renderPortfolio() {
+    const rs = vis();
+    $('bus').innerHTML = R.portfolioBus().map((id) => {
+      const u = R.rollup(id, rs), n = u.n || 1, g = rs.filter((k) => k.sys && R.buOf(k) === id && R.state(k) === 'within').length;
+      return `<button type="button" class="bu ${u.br ? 'hot' : ''}" data-bu="${id}" aria-pressed="${bu === id}"><span class="nm">${esc(R.buName(id))}</span>
+        <span class="fig"><div class="br"><b>${u.br}</b><span>above appetite</span></div><div><b>${u.rated}</b><span>rated</span></div><div><b>${u.unrated}</b><span>not rated</span></div></span>
+        <span class="stk" role="img" aria-label="${g} within appetite, ${u.unrated} not rated, ${u.br} above appetite"><i class="g" style="width:${g / n * 100}%"></i><i class="l" style="width:${u.unrated / n * 100}%"></i><i class="r" style="width:${u.br / n * 100}%"></i></span>
+        <span class="muted-s">${R.plural(u.rows.length, 'System')} \u00b7 residual \u03a3 ${u.res || '\u2013'} \u00b7 inherent \u03a3 ${u.inh || '\u2013'}</span></button>`;
+    }).join('');
+    $('sH').textContent = R.buName(bu) + ': Systems';
+    $('sSub').textContent = sysF ? R.sysOf({ sys: sysF }).name + ' only. Click it again for all.' : 'Sum over its Systems';
+    const u = R.rollup(bu, vis());
+    $('sys').innerHTML = `<div class="tbw"><table class="tb"><thead><tr><th>System</th><th>Risks</th><th>Rated</th><th>Unrated</th><th>Above</th><th>Inherent \u03a3</th><th>Residual \u03a3</th></tr></thead><tbody>${u.rows.map((x) => `<tr class="tr-click" data-sys="${x.s.id}" aria-selected="${sysF === x.s.id}" ${sysF === x.s.id ? 'style="outline:2px solid var(--accent);outline-offset:-2px"' : ''}><td>${esc(x.s.name)}</td><td>${x.n}</td><td>${x.rated}</td><td>${x.unrated ? `<span class="chip plain legacy">${x.unrated}</span>` : 0}</td><td>${x.br ? `<span class="chip danger">${x.br}</span>` : 0}</td><td>${x.inh || '\u2013'}</td><td>${x.res || '\u2013'}</td></tr>`).join('')}<tr class="tot"><td><b>${esc(R.buName(bu))}</b></td><td><b>${u.n}</b></td><td><b>${u.rated}</b></td><td><b>${u.unrated}</b></td><td><b>${u.br}</b></td><td><b>${u.inh || '\u2013'}</b></td><td><b>${u.res || '\u2013'}</b></td></tr></tbody></table></div>`;
+    const rowOf = (k) => `<li class="pick" tabindex="0" data-pick="${k.id}" aria-current="${sel === k.id}"><div><div class="t">${esc(k.title)}</div><div class="s">${k.id} \u00b7 ${R.where(k)} \u00b7 ${esc(k.owner)}</div></div><div class="side">${R.ratingLine(k)}</div></li>`;
+    const cur = buRisks();
+    const b = cur.filter(R.above).sort((a, c) => R.score(c.res) - R.score(a.res)), un = cur.filter((k) => !k.res);
+    $('breaches').innerHTML = b.length ? `<ul class="rl">${b.map(rowOf).join('')}</ul>` : `<div class="done-state">${Kit.CHECK}<h3>No breaches</h3><p>Nothing in ${esc(R.buName(bu))} is above ${R.S.threshold}.</p></div>`;
+    $('unrated').innerHTML = un.length ? `<ul class="rl">${un.map(rowOf).join('')}</ul>` : '<p class="muted-s" style="padding:6px 18px 14px">Every Risk here has a residual rating.</p>';
+    const k = R.byId(sel);
+    $('dSub').textContent = k ? k.id : 'Read-only';
+    if (!k || !vis().includes(k)) { $('detail').innerHTML = '<p class="muted-s">Open a Risk from the lists to read its rating, Controls and treatment decision.</p>'; return; }
+    if (editing && R.canRate()) {
+      $('detail').innerHTML = `<div class="stack"><div><b>${esc(k.title)}</b><div class="muted-s">${k.id} \u00b7 ${R.where(k)}</div></div><div id="edit"></div></div>`;
+      R.editor($('edit'), k.id, { mode: 'form', onSave: () => { editing = false; render(); }, onCancel: () => { editing = false; render(); } });
+    } else {
+      $('detail').innerHTML = (R.canRate() ? `<div class="row" style="margin-bottom:12px"><button type="button" class="btn primary" data-rate>${k.res ? 'Re-rate this Risk' : 'Rate this Risk'}</button></div>` : '<div class="note" style="margin-bottom:12px">Read-only. The Risk\u2019s owner or a Risk Owner re-rates it; a breach clears when the residual is rated at or below the threshold, or when an Admin changes the threshold.</div>') + R.summaryHtml(k);
+    }
+  }
+  function renderOthers() {
+    $('thr').innerHTML = R.thresholdHtml(); $('rub').innerHTML = R.rubricHtml();
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label;
+    $('tasks').innerHTML = R.tasksHtml();
+  }
+  function render() { ensure(); renderHead(); renderPortfolio(); renderOthers(); Kit.countUp(); }
+  R.bindThreshold($('pane-appetite'), render);
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('#edit')) return;
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const b = e.target.closest('[data-bu]'); if (b) { bu = b.dataset.bu; sysF = null; render(); return; }
+    const s = e.target.closest('[data-sys]'); if (s) { sysF = sysF === s.dataset.sys ? null : s.dataset.sys; render(); return; }
+    const p = e.target.closest('[data-pick],[data-task]'); if (p) {
+      sel = p.dataset.pick || p.dataset.task; editing = false; tab = 'portfolio';
+      const k = R.byId(sel); if (k && k.sys) { bu = R.buOf(k); sysF = null; }
+      render(); return;
+    }
+    if (e.target.closest('[data-rate]')) { editing = true; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick],[data-task]'); if (r) r.click(); } });
+  addEventListener('appbar:role', () => { editing = false; bu = null; sel = null; render(); });
+  Appbar.mount({
+    current: 'risks',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => [
+      { group: 'Risk appetite', label: 'Business Unit portfolio', icon: 'risk', run: () => { tab = 'portfolio'; render(); } },
+      { group: 'Risk appetite', label: 'Appetite threshold and rubric', icon: 'risk', run: () => { tab = 'appetite'; render(); } },
+      { group: 'Risk appetite', label: 'My tasks: breaches', icon: 'risk', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
