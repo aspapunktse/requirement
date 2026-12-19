@@ -173,7 +173,7 @@
   const countStrip = (c) => {
     const n = counts(c), f = fwOf(c);
     const cell = (l, a, r, v) => `<div class="cell"><b>${l}</b><span><i class="dchip add">+${a}</i><i class="dchip rem">&minus;${r}</i><i class="dchip rev">~${v}</i></span></div>`;
-    return `<div class="cstrip">${cell('Requirements', n.reqA, n.reqR, n.reqV)}${cell('Control Mappings', n.mapA, n.mapR, n.mapV)}<div class="cell"><b>Compared</b><span>${esc(f.pub)} published &rarr; ${f.draft ? esc(f.draft) + ' draft' : 'no draft'}</span></div></div>`;
+    return `<div class="cstrip">${cell('Requirements', n.reqA, n.reqR, n.reqV)}${cell('Control Mappings', n.mapA, n.mapR, n.mapV)}<div class="cell"><b>Compared</b><span>${c.st === 'done' && c.fromVersion ? esc(c.fromVersion) + ' &rarr; ' + esc(c.closedVersion) + ', both published (a record)' : esc(f.pub) + ' published &rarr; ' + (f.draft ? esc(f.draft) + ' draft' : 'no draft')}</span></div></div>`;
   };
   const affected = (c) => {
     const i = imp(c);
@@ -181,7 +181,7 @@
   };
   const affectedHtml = (c, tall) => `<div class="aff ${tall ? 'tall' : ''}">${affected(c).map(([l, xs]) => `<div class="a"><h4>${l} <small>${xs.length}</small></h4>${tall ? `<ul>${xs.length ? xs.map((x) => `<li>${esc(x)}</li>`).join('') : '<li class="muted-s">none</li>'}</ul>` : chipList(xs)}</div>`).join('')}</div>`;
   const impactHtml = (c) => `${countStrip(c)}<div style="margin-top:12px">${diffTable(c)}</div><h3 class="sh">Reaches</h3>${affectedHtml(c)}
-    <p class="hint" style="margin-top:8px">Computed from the draft with the existing Framework Scope, Control Mapping and Review Group rules. A draft is invisible to Systems, so nothing changes for them until it is published.</p>`;
+    <p class="hint" style="margin-top:8px">${c.st === 'done' && c.fromVersion ? 'What publishing ' + esc(c.closedVersion) + ' changed, kept as a record of this change. It is no longer a preview.' : `Computed from the draft with the existing Framework Scope, Control Mapping and Review Group rules. A draft is invisible to Systems, so nothing changes for them until it is published.`}</p>`;
 
   const historyHtml = (c) => `<ul class="tl">${c.hist.map((h) => `<li class="${/Closed|Not applicable/.test(h[2]) ? 't-ok' : /Applies/.test(h[2]) ? 't-wait' : ''}"><div class="h"><b>${esc(h[2])}</b> &middot; ${esc(h[1])}</div><div class="when">${esc(fmt(h[0]))}</div>${h[3] ? `<p class="muted-s" style="margin:2px 0 0">${esc(h[3])}</p>` : ''}</li>`).join('')}</ul>`;
 
@@ -229,8 +229,10 @@
       const b = e.target.closest('[data-act]'); if (!b) return;
       const a = b.dataset.act, c = byId(b.dataset.id);
       if (a === 'publish' && c) {
-        const f = fwOf(c), v = f.draft;
-        C.filter((x) => x.fw === c.fw && x.st === 'applies').forEach((x) => { x.st = 'done'; x.closedOn = TODAY; x.closedVersion = v; x.hist.push([TODAY, me(), 'Closed on publication', f.name + ' ' + v + ' was published through the publication workflow.']); });
+        const f = fwOf(c), v = f.draft, from = f.pub;
+        // Undecided changes were not part of what was published: their preview against the old draft no longer holds.
+        C.filter((x) => x.fw === c.fw && x.st === 'new').forEach((x) => { IMP[x.id] = { diff: [], ctl: [], sys: [], bnd: [], grp: [], note: f.name + ' ' + v + ' was published without this change. Start a new draft version to preview it.' }; });
+        C.filter((x) => x.fw === c.fw && x.st === 'applies').forEach((x) => { x.st = 'done'; x.fromVersion = from; x.closedOn = TODAY; x.closedVersion = v; x.hist.push([TODAY, me(), 'Closed on publication', f.name + ' ' + v + ' was published through the publication workflow.']); });
         f.pub = v; f.pubOn = TODAY; f.draft = null; toast(f.name + ' ' + v + ' published; its Applies changes are closed'); rerender(c.id);
       } else if (a === 'startdraft' && c) {
         const f = fwOf(c); f.draft = 'v' + (parseFloat(f.pub.slice(1)) + 0.1).toFixed(1); c.hist.push([TODAY, me(), 'Draft started', f.name + ' ' + f.draft + ' created to carry the change.']); IMP[c.id] = { diff: [], ctl: [], sys: [], bnd: [], grp: [], note: 'The draft has no edits yet, so there is nothing to compare.' }; rerender(c.id);
