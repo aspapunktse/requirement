@@ -46,29 +46,29 @@
     seq: 10,
     ucs: [
       { id: 'AIU-1', title: 'Support reply drafting', sys: 'SYS-12', its: ['Customer correspondence'], intended: 'Drafts a reply to each incoming ticket from the knowledge base. An agent edits and sends it.', owner: 'Marcus Lindqvist', model: 'Contoso LLM 3.2 (EU region, 2026-09)', data: ['Contact details', 'Free-text messages'], oversight: 'An agent reads and edits every draft before it is sent; nothing goes out automatically.', tier: 'limited', status: 'approved', why: [],
-        decision: { by: 'Sara Ek', on: '2026-10-08', outcome: 'approved', reason: 'A person edits every draft and customers are told replies are assisted. Approved as limited risk.' },
+        decision: { group: 'AI Review Group', by: 'Sara Ek', on: '2026-10-08', outcome: 'approved', reason: 'A person edits every draft and customers are told replies are assisted. Approved as limited risk.' },
         hist: [h('2026-09-30', 'Marcus Lindqvist', 'wait', 'Registered as limited risk and sent for review.'), h('2026-10-08', 'Sara Ek', 'ok', 'Approved for the AI Review Group: a person edits every draft.')] },
       { id: 'AIU-2', title: 'Ticket categorisation', sys: 'SYS-12', its: ['Customer correspondence'], intended: 'Suggests a queue and priority for each ticket. The agent can change it.', owner: 'Marcus Lindqvist', model: 'Contoso Classifier 1.4 (EU region)', data: ['Free-text messages'], oversight: 'The label only routes the ticket; an agent sees it and can overrule it.', tier: 'minimal', status: 'approved', why: [],
-        decision: { by: 'Anna Sjöberg', on: '2026-10-08', outcome: 'approved', reason: 'Routing label only, no effect on any person.' },
+        decision: { group: 'AI Review Group', by: 'Anna Sjöberg', on: '2026-10-08', outcome: 'approved', reason: 'Routing label only, no effect on any person.' },
         hist: [h('2026-09-30', 'Marcus Lindqvist', 'wait', 'Registered as minimal risk and sent for review.'), h('2026-10-08', 'Anna Sjöberg', 'ok', 'Approved: routing label only.')] },
       { id: 'AIU-3', title: 'Website chat assistant', sys: 'SYS-12', its: ['Public website content'], intended: 'Answers visitors\' questions about opening hours, prices and how to book, from public pages.', owner: 'Marcus Lindqvist', model: 'Contoso LLM 3.2 (EU region, 2026-09)', data: ['Free-text messages', 'Usage logs'], oversight: 'Hands over to a person on request or after two failed answers; transcripts are sampled weekly.', tier: 'limited', status: 'pending', why: [], decision: null,
         hist: [h('2026-12-15', 'Marcus Lindqvist', 'wait', 'Registered as limited risk and sent for review.')] },
       { id: 'AIU-4', title: 'CV screening', sys: 'SYS-18', its: ['Candidate CVs', 'Employee personal data'], intended: 'Ranks applications against the job description to help a recruiter decide whom to read first.', owner: 'Lena Holm', model: 'Northwind Ranker 2.0', data: ['Contact details', 'Employment history'], oversight: 'A recruiter reads every ranked list and every rejection. The score never rejects anyone on its own.', tier: 'high', status: 'pending', why: [], decision: null,
         hist: [h('2026-12-12', 'Lena Holm', 'wait', 'Registered as high risk (employment) and sent for review.')] },
       { id: 'AIU-5', title: 'Interview summaries', sys: 'SYS-18', its: ['Candidate CVs'], intended: 'Summarises the recruiter\'s interview notes into a one-page profile for the hiring manager.', owner: 'Lena Holm', model: 'Contoso LLM 3.3 (EU region, 2026-12)', data: ['Free-text messages', 'Employment history'], oversight: 'The recruiter edits and signs off each summary before the hiring manager sees it.', tier: 'high', status: 'pending', why: ['model reference'],
-        decision: { by: 'Anna Sjöberg', on: '2026-09-22', outcome: 'approved', reason: 'Recruiter signs off every summary; no scoring. Approved as high risk with the oversight described.' },
+        decision: { group: 'AI Review Group', by: 'Anna Sjöberg', on: '2026-09-22', outcome: 'approved', reason: 'Recruiter signs off every summary; no scoring. Approved as high risk with the oversight described.' },
         hist: [h('2026-09-15', 'Lena Holm', 'wait', 'Registered as high risk and sent for review.'), h('2026-09-22', 'Anna Sjöberg', 'ok', 'Approved: the recruiter signs off every summary.'),
           h('2026-12-17', 'Lena Holm', 'wait', 'Model reference changed from "Contoso LLM 3.2 (EU region, 2026-09)" to "Contoso LLM 3.3 (EU region, 2026-12)". Back in review.')] },
       { id: 'AIU-6', title: 'Intranet semantic search', sys: 'SYS-07', its: ['Internal documents'], intended: 'Finds intranet pages by meaning, not only by words.', owner: 'Marcus Lindqvist', model: 'Contoso Embeddings 2 (EU region)', data: ['Usage logs'], oversight: 'Results are links the reader chooses from; nothing is decided from them.', tier: 'minimal', status: 'approved', why: [],
-        decision: { by: 'Sara Ek', on: '2026-08-19', outcome: 'approved', reason: 'Search results only.' },
+        decision: { group: 'AI Review Group', by: 'Sara Ek', on: '2026-08-19', outcome: 'approved', reason: 'Search results only.' },
         hist: [h('2026-08-14', 'Marcus Lindqvist', 'wait', 'Registered as minimal risk and sent for review.'), h('2026-08-19', 'Sara Ek', 'ok', 'Approved: search results only.')] },
       { id: 'AIU-7', title: 'Sentiment scoring of team chat', sys: 'SYS-09', its: ['Employee personal data'], intended: 'Scores the mood of each team from its chat messages and reports a weekly trend to team leads.', owner: 'Johan Berg', model: 'Northwind Mood 1.1', data: ['Free-text messages', 'Pseudonymised identifiers'], oversight: 'Team leads see weekly scores per team.', tier: 'prohibited', status: 'rejected', why: [],
-        decision: { by: 'Anna Sjöberg', on: '2026-11-04', outcome: 'rejected', reason: 'Infers employees\' emotions at work, which is a prohibited practice. Do not deploy; remove the connection to the chat export.' },
+        decision: { group: 'AI Review Group', by: 'Anna Sjöberg', on: '2026-11-04', outcome: 'rejected', reason: 'Infers employees\' emotions at work, which is a prohibited practice. Do not deploy; remove the connection to the chat export.' },
         hist: [h('2026-10-29', 'Johan Berg', 'wait', 'Registered as prohibited (emotion inference at work) and sent for review.'), h('2026-11-04', 'Anna Sjöberg', 'bad', 'Rejected: a prohibited practice.')] },
       { id: 'AIU-8', title: 'Contract clause extraction', sys: 'SYS-21', its: ['Contracts'], intended: 'Marks renewal dates, notice periods and liability clauses in uploaded contracts.', owner: 'Marcus Lindqvist', model: 'Contoso LLM 3.2 (EU region, 2026-09)', data: ['Contracts and terms'], oversight: 'The contract manager confirms each extracted clause before it is saved to the register.', tier: 'limited', status: 'pending', why: [], decision: null,
         hist: [h('2026-12-18', 'Marcus Lindqvist', 'wait', 'Registered as limited risk and sent for review.')] },
       { id: 'AIU-9', title: 'Meeting transcription', sys: 'SYS-09', its: ['Internal documents'], intended: 'Transcribes recorded team meetings and lists decisions and actions.', owner: 'Johan Berg', model: 'Contoso Speech 1.8 (EU region)', data: ['Free-text messages', 'Pseudonymised identifiers'], oversight: 'The meeting owner reviews the notes before they are shared. Participants are told when recording starts.', tier: 'limited', status: 'approved', why: [],
-        decision: { by: 'Sara Ek', on: '2026-11-20', outcome: 'approved', reason: 'Participants are told; the meeting owner checks the notes.' },
+        decision: { group: 'AI Review Group', by: 'Sara Ek', on: '2026-11-20', outcome: 'approved', reason: 'Participants are told; the meeting owner checks the notes.' },
         hist: [h('2026-11-16', 'Johan Berg', 'wait', 'Registered as limited risk and sent for review.'), h('2026-11-20', 'Sara Ek', 'ok', 'Approved: participants are told and the owner checks the notes.')] },
     ],
   };
@@ -117,7 +117,7 @@
     const d = u.decision;
     if (!d) return '';
     const last = u.status === 'pending' ? 'Last decision, before the change' : 'Decision';
-    return `<div class="dec ${d.outcome === 'approved' ? 'ok' : 'bad'}"><b>${last}: ${d.outcome === 'approved' ? 'Approved' : 'Rejected'}</b> by ${esc(d.by)} for the ${esc(S.group)}, ${esc(fmt(d.on))}<div class="q">${esc(d.reason)}</div></div>`;
+    return `<div class="dec ${d.outcome === 'approved' ? 'ok' : 'bad'}"><b>${last}: ${d.outcome === 'approved' ? 'Approved' : 'Rejected'}</b> by ${esc(d.by)} for the ${esc(d.group || S.group)}, ${esc(fmt(d.on))}<div class="q">${esc(d.reason)}</div></div>`;
   }
   function reviewPanel(u) {
     const parts = [];
@@ -267,7 +267,7 @@
     if (!canDecide(u)) return 'You cannot decide this use case.';
     if (!reason.trim()) return 'A reason is required, for an approval and for a rejection.';
     if (outcome === 'approved' && u.tier === 'prohibited') return 'A prohibited use case can only be rejected.';
-    u.decision = { by: me(), on: TODAY, outcome, reason: reason.trim() };
+    u.decision = { group: S.group, by: me(), on: TODAY, outcome, reason: reason.trim() };
     u.status = outcome; u.why = [];
     u.hist.push(h(TODAY, me(), outcome === 'approved' ? 'ok' : 'bad', (outcome === 'approved' ? 'Approved' : 'Rejected') + ' for the ' + S.group + ': ' + reason.trim()));
     return '';
