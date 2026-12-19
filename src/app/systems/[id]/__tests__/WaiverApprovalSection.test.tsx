@@ -176,7 +176,7 @@ describe("WaiverApprovalSection (#603)", () => {
     const first = { ...item, state: "SUPERSEDED", supersededById: "w2" };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ waiverApprovals: [renewal, first], requestOptions: null })));
     render(<WaiverApprovalSection systemId="s1" controlId="c1" canRequest={false} assessmentStatus="WAIVED" />);
-    expect((await screen.findAllByText(/Renewal history: first \(superseded\) → renewal 1 \(approved\)/)).length).toBe(2);
+    expect((await screen.findAllByText(/Renewal history: first \(superseded\) → renewal 1 \(approved\)/)).length).toBe(1);
   });
 
   it("shows nothing for a Control that is not Waived and has no approval to a reader who can't request", async () => {

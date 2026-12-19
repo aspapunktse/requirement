@@ -128,7 +128,7 @@ export function WaiverApprovalSection({
                     </li>
                   ))}
                 </ol>
-                {terms.length > 1 && (
+                {terms.length > 1 && terms[terms.length - 1].id === item.id && (
                   <span className="sc-faint ml-3">
                     Renewal history: {terms.map((term, index) => `${index === 0 ? "first" : `renewal ${index}`} (${WAIVER_STATE_LABEL[term.state].toLowerCase()})`).join(" → ")}
                   </span>

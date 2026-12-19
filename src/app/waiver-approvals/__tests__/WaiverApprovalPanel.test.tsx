@@ -130,6 +130,42 @@ describe("WaiverApprovalPanel: every state (#606)", () => {
     expect(within(history).getByText(/not a term/)).toBeInTheDocument();
   });
 
+  it("keeps the same history when the rejected renewal is selected: the approved renewal is a term, the rejected one is the attempt", () => {
+    const first: WaiverApprovalDetail = { ...base, id: "w0", status: "SUPERSEDED", state: "SUPERSEDED", ...decided, expiresOn: "2026-12-31", supersededById: "w2" };
+    const rejected: WaiverApprovalDetail = { ...base, id: "w1", status: "REJECTED", state: "REJECTED", ...decided, renewsId: "w0", requestedAt: "2026-12-10T10:00:00.000Z" };
+    const later: WaiverApprovalDetail = { ...base, id: "w2", status: "APPROVED", state: "APPROVED", ...decided, expiresOn: "2027-03-01", renewsId: "w0", requestedAt: "2026-12-15T10:00:00.000Z" };
+    panel(rejected, [later, rejected, first]);
+    const history = screen.getByRole("region", { name: "Renewal history" });
+    expect(within(history).getByRole("link", { name: "First approval" })).toBeInTheDocument();
+    expect(within(history).getByRole("link", { name: "Renewal 1" })).toHaveAttribute("href", "/waiver-approvals?selected=w2");
+    expect(within(history).getAllByText("This record")).toHaveLength(1);
+    expect(within(history).getByText(/not a term/)).toBeInTheDocument();
+    expect(within(history).queryByRole("link", { name: "A renewal request" })).not.toBeInTheDocument();
+  });
+
+  describe("a pending renewal says what the earlier approval is doing", () => {
+    const earlier = (over: Partial<WaiverApprovalDetail>): WaiverApprovalDetail => ({ ...base, id: "w0", status: "APPROVED", state: "APPROVED", ...decided, expiresOn: "2027-01-10", ...over });
+    const renewal: WaiverApprovalDetail = { ...base, id: "w1", renewsId: "w0" };
+    it("still current: stays in force through its expiry unless revoked", () => {
+      panel(renewal, [renewal, earlier({})]);
+      expect(screen.getByText(/stays in force through .*2027.* unless revoked/)).toBeInTheDocument();
+    });
+    it("expired: says it expired, and that nothing is in force", () => {
+      panel(renewal, [renewal, earlier({ status: "APPROVED", state: "EXPIRED", expiresOn: "2026-12-10" })]);
+      expect(screen.getByText(/earlier approval expired on .*2026/)).toBeInTheDocument();
+      expect(screen.queryByText(/stays in force/)).not.toBeInTheDocument();
+    });
+    it("revoked: says it was revoked", () => {
+      panel(renewal, [renewal, earlier({ status: "REVOKED", state: "REVOKED", endedAt: "2026-12-12T10:00:00.000Z" })]);
+      expect(screen.getByText(/earlier approval was revoked on .*2026/)).toBeInTheDocument();
+      expect(screen.queryByText(/stays in force/)).not.toBeInTheDocument();
+    });
+    it("ended: says it ended", () => {
+      panel(renewal, [renewal, earlier({ status: "ENDED", state: "ENDED", endedAt: "2026-12-12T10:00:00.000Z" })]);
+      expect(screen.getByText(/earlier approval ended on .*2026/)).toBeInTheDocument();
+    });
+  });
+
   it("links a superseded record to the renewal that took over", () => {
     panel({ ...base, status: "SUPERSEDED", state: "SUPERSEDED", ...decided, expiresOn: "2027-01-05", supersededById: "w2" });
     expect(screen.getByRole("link", { name: "The renewal that took over" })).toHaveAttribute("href", "/waiver-approvals?selected=w2");

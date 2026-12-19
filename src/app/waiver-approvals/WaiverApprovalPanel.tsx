@@ -24,12 +24,30 @@ const toLaneItem = (approval: WaiverApprovalDetail): WaiverLaneItem => ({
   renewsId: approval.renewsId,
 });
 
+/** What a waiting renewal means for the approval it renews, from that approval's own state. */
+function earlierApprovalNote(earlier: WaiverApprovalDetail | undefined): string {
+  if (!earlier) return "Nothing is in force until the renewal is approved.";
+  const through = earlier.expiresOn ? day(earlier.expiresOn) : "";
+  switch (earlier.state) {
+    case "APPROVED":
+      return `The earlier approval stays in force through ${through} unless revoked.`;
+    case "EXPIRED":
+      return `The earlier approval expired on ${through}; nothing is in force until this renewal is approved.`;
+    case "REVOKED":
+      return `The earlier approval was revoked${earlier.endedAt ? ` on ${formatDay(earlier.endedAt)}` : ""}; nothing is in force until this renewal is approved.`;
+    case "ENDED":
+      return `The earlier approval ended${earlier.endedAt ? ` on ${formatDay(earlier.endedAt)}` : ""}; nothing is in force until this renewal is approved.`;
+    default:
+      return "Nothing is in force until this renewal is approved.";
+  }
+}
+
 /** One sentence on where the record stands, and what that does and doesn't change. */
-export function waiverStateNote(approval: WaiverApprovalDetail, today: string): { tone: "" | "warn" | "bad" | "ok"; text: string } {
+export function waiverStateNote(approval: WaiverApprovalDetail, today: string, records: WaiverApprovalDetail[] = []): { tone: "" | "warn" | "bad" | "ok"; text: string } {
   const through = approval.expiresOn ? day(approval.expiresOn) : "";
   switch (approval.state) {
     case "PENDING":
-      return { tone: "", text: approval.renewsId ? "Waiting for a decision. The earlier approval stays in force until this renewal is approved." : "Waiting for a decision. Nothing is in force until it is approved." };
+      return { tone: "", text: approval.renewsId ? `Waiting for a decision. ${earlierApprovalNote(records.find((record) => record.id === approval.renewsId))}` : "Waiting for a decision. Nothing is in force until it is approved." };
     case "APPROVED": {
       const left = approval.expiresOn ? waiverDaysLeft(approval.expiresOn, today) : null;
       return {
@@ -60,7 +78,7 @@ export function waiverStateNote(approval: WaiverApprovalDetail, today: string): 
  */
 export function WaiverApprovalPanel({ approval, records, today, hrefFor }: { approval: WaiverApprovalDetail; records: WaiverApprovalDetail[]; today: string; hrefFor: (id: string) => string }) {
   const router = useRouter();
-  const note = waiverStateNote(approval, today);
+  const note = waiverStateNote(approval, today, records);
   const lane = records.map(toLaneItem);
   const standing = latestPerControl(lane).get(`${approval.system.id}:${approval.control.id}`);
   const isStanding = standing?.id === approval.id;
@@ -160,12 +178,16 @@ export function WaiverApprovalPanel({ approval, records, today, hrefFor }: { app
               </li>
             ))}
             {attempts.map((attempt) => (
-              <li key={attempt.id}>
+              <li key={attempt.id} aria-current={attempt.id === approval.id ? "true" : undefined}>
                 <span className="dot">·</span>
                 <span>
-                  <Link href={hrefFor(attempt.id)} scroll={false}>
-                    A renewal request
-                  </Link>{" "}
+                  {attempt.id === approval.id ? (
+                    <b>This record</b>
+                  ) : (
+                    <Link href={hrefFor(attempt.id)} scroll={false}>
+                      {attempt.renewsId ? "A renewal request" : "A request"}
+                    </Link>
+                  )}{" "}
                   <StatusChip tone={WAIVER_STATE_TONE[attempt.state]}>{WAIVER_STATE_LABEL[attempt.state]}</StatusChip>
                   <small>requested {formatDay(attempt.requestedAt)}: not a term</small>
                 </span>

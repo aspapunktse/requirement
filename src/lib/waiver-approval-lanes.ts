@@ -83,28 +83,38 @@ export function latestPerControl<T extends WaiverLaneItem>(items: T[]): Map<stri
 const tookEffect = (item: { state: WaiverState }) => item.state !== "PENDING" && item.state !== "REJECTED" && item.state !== "WITHDRAWN";
 
 /**
- * The renewal history of the term `id` belongs to (`renewsId` links a request to the approval it renews): the terms that took effect,
- * oldest first, and the other requests made against one of them (rejected, withdrawn or still waiting), which are not terms. Empty
- * when `id` isn't among `items`.
+ * The renewal history of the Waiver Approval family `id` belongs to (`renewsId` links a request to the approval it renews). It is the
+ * same whichever record of the family is selected: `terms` are the records that took effect (approved, later replaced, revoked,
+ * ended or expired), oldest first, chained from the root ancestor; `attempts` are every other request of the family (rejected,
+ * withdrawn or still waiting), which are never terms, oldest first. Both are empty when `id` isn't among `items`.
  */
-export function renewalLine<T extends { id: string; state: WaiverState; renewsId: string | null }>(items: T[], id: string): { terms: T[]; attempts: T[] } {
+export function renewalLine<T extends { id: string; state: WaiverState; renewsId: string | null; requestedAt?: string }>(items: T[], id: string): { terms: T[]; attempts: T[] } {
   const byId = new Map(items.map((item) => [item.id, item]));
   const selected = byId.get(id);
   if (!selected) return { terms: [], attempts: [] };
   const children = (parent: string) => items.filter((item) => item.renewsId === parent);
-  const terms: T[] = [selected];
-  const seen = new Set([selected.id]);
-  for (let up = selected.renewsId ? byId.get(selected.renewsId) : undefined; up && !seen.has(up.id); up = up.renewsId ? byId.get(up.renewsId) : undefined) {
-    terms.unshift(up);
-    seen.add(up.id);
+  let root = selected;
+  const climbed = new Set([root.id]);
+  for (let up = root.renewsId ? byId.get(root.renewsId) : undefined; up && !climbed.has(up.id); up = up.renewsId ? byId.get(up.renewsId) : undefined) {
+    root = up;
+    climbed.add(up.id);
   }
-  if (tookEffect(selected)) {
-    for (let next = children(terms[terms.length - 1].id).find(tookEffect); next && !seen.has(next.id); next = children(next.id).find(tookEffect)) {
-      terms.push(next);
-      seen.add(next.id);
-    }
+  const family: T[] = [];
+  const seen = new Set<string>();
+  for (const queue = [root]; queue.length > 0; ) {
+    const next = queue.shift()!;
+    if (seen.has(next.id)) continue;
+    seen.add(next.id);
+    family.push(next);
+    queue.push(...children(next.id));
   }
-  const attempts = terms.flatMap((term) => children(term.id).filter((child) => !terms.includes(child)));
+  const terms: T[] = [];
+  const chained = new Set<string>();
+  for (let next: T | undefined = tookEffect(root) ? root : undefined; next && !chained.has(next.id); next = children(next.id).find(tookEffect)) {
+    terms.push(next);
+    chained.add(next.id);
+  }
+  const attempts = family.filter((item) => !chained.has(item.id)).sort((x, y) => (x.requestedAt ?? "").localeCompare(y.requestedAt ?? ""));
   return { terms, attempts };
 }
 

@@ -83,3 +83,26 @@ describe("countWaiverApprovals and waiverStateText", () => {
     expect(waiverStateText("PENDING", null)).toBe("Pending");
   });
 });
+
+describe("renewalLine is the same whichever record is selected", () => {
+  type R = { id: string; state: WaiverLaneItem["state"]; renewsId: string | null; requestedAt: string };
+  // first approval → a rejected renewal, a withdrawn one and a pending one → a later approved renewal of the first.
+  const first: R = { id: "first", state: "SUPERSEDED", renewsId: null, requestedAt: "2026-01-01" };
+  const rejected: R = { id: "rejected", state: "REJECTED", renewsId: "first", requestedAt: "2026-02-01" };
+  const withdrawn: R = { id: "withdrawn", state: "WITHDRAWN", renewsId: "first", requestedAt: "2026-03-01" };
+  const second: R = { id: "second", state: "APPROVED", renewsId: "first", requestedAt: "2026-04-01" };
+  const waiting: R = { id: "waiting", state: "PENDING", renewsId: "second", requestedAt: "2026-05-01" };
+  const all = [waiting, second, withdrawn, rejected, first];
+
+  it.each(all.map((r) => r.id))("gives the chain first → second with the three other requests as attempts, selecting %s", (id) => {
+    const line = renewalLine(all, id);
+    expect(line.terms.map((t) => t.id)).toEqual(["first", "second"]);
+    expect(line.attempts.map((t) => t.id)).toEqual(["rejected", "withdrawn", "waiting"]);
+  });
+
+  it("has no terms when nothing in the family took effect", () => {
+    const line = renewalLine([{ ...rejected, renewsId: null }], "rejected");
+    expect(line.terms).toEqual([]);
+    expect(line.attempts.map((t) => t.id)).toEqual(["rejected"]);
+  });
+});
