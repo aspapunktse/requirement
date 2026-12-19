@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>AI use cases: the inventory register</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="ai.css">
+<style>
+/* Proposal A: written for the Compliance Manager and the AI Review Group. One register of every AI use case in lanes by review
+   state (back in review, pending, rejected, approved), stat cards that filter it, a risk-tier filter, and the selected use case
+   open beside it with the decision on top. A second tab reads it per System; a third holds the App Setting that names the group. */
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; AI use cases</p>
+      <h1 id="pageH">AI use case register</h1>
+      <p class="lede">Every AI use case is recorded against a System, given an EU AI Act risk tier and decided by one Review Group, which an Admin names in an App Setting. The decision shows on the System and never blocks its ATO. Change the model, the data or the tier of an approved use case and it goes back to the group.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span><span id="groupChip" class="chip plain"></span></div>
+    </div>
+    <div class="move" id="heroRing"></div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-register" role="tabpanel">
+      <div class="stats" id="stats" role="group" aria-label="Filter the register by review state"></div>
+      <div class="row" style="margin-top:14px"><span class="muted-s">Risk tier</span><div class="seg" id="tierSeg" role="group" aria-label="Filter by risk tier"></div></div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card" aria-labelledby="qH"><div class="card-h"><h2 id="qH">Register</h2><p id="qSub"></p></div><div id="lanes" style="margin-top:12px"></div></section>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Use case</h2><p id="dSub"></p></div><div class="card-b" id="detail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-system" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card" aria-labelledby="sH"><div class="card-h"><h2 id="sH">Systems</h2><p>Pick a System to read its use cases</p></div><div class="tbw" id="sysTable" style="margin-top:12px"></div></section>
+        <section class="card" aria-labelledby="sdH"><div class="card-h"><h2 id="sdH">On the System</h2><p id="sdSub"></p></div><div class="card-b stack" id="sysDetail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-group" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Who decides</h2><p>App Setting, Admin only</p></div><div class="card-b" id="groupBox"></div></section>
+        <section class="card"><div class="card-h"><h2>Waiting for you</h2><p id="waitSub"></p></div><div id="waitList" style="margin-top:12px"></div></section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="ai.js"></script>
+<script>
+(function () {
+  const A = AI, $ = (id) => document.getElementById(id), esc = A.esc;
+  const LANES = [
+    ['back', 'Back in review', 'var(--gold)', 'A material change since the last decision', 'warn'],
+    ['pending', 'Pending review', 'var(--accent)', 'Waiting for the group', ''],
+    ['rejected', 'Rejected', 'var(--bad)', 'Not to be used', 'danger'],
+    ['approved', 'Approved', 'var(--ok)', 'Decided by the group', 'ok'],
+  ];
+  let tab = 'register', filter = null, tier = null, sel = 'AIU-5', adding = false, sysSel = 'SYS-12';
+  const all = () => A.S.ucs.filter((u) => !tier || u.tier === tier);
+  const inState = (k) => all().filter((u) => A.stateKey(u) === k);
+
+  function renderHead() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('groupChip').textContent = 'Decided by: ' + A.S.group;
+    const mine = A.S.ucs.filter((u) => A.canDecide(u)).length;
+    $('tabs').innerHTML = [['register', 'Register', A.S.ucs.length], ['system', 'From the System', A.SYSTEMS.length], ['group', 'AI Review Group', mine || '']].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['register', 'system', 'group'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+    const n = A.S.ucs.length, ok = A.count((u) => u.status === 'approved'), wait = A.count((u) => u.status === 'pending'), rej = A.count((u) => u.status === 'rejected');
+    $('heroRing').innerHTML = Kit.ring([[ok / n, 'var(--ok)'], [wait / n, 'var(--gold)'], [rej / n, 'var(--bad)']], 84, 10, ok + '/' + n, 'approved') +
+      `<ul>${A.TIERS.map((t) => `<li><button type="button" data-tier="${t.k}" aria-pressed="${tier === t.k}"><i style="background:${t.k === 'prohibited' ? 'var(--bad)' : t.k === 'high' ? 'var(--gold)' : t.k === 'limited' ? 'var(--accent)' : 'var(--faint)'}"></i><b>${A.count((u) => u.tier === t.k)}</b>${esc(t.label)}</button></li>`).join('')}</ul>`;
+  }
+  function detailHtml() {
+    if (adding) return `<div class="stack"><div class="row"><b style="font-size:1.05rem">Register an AI use case</b></div>${A.newForm()}<button type="button" class="btn ghost" data-cancel>Cancel</button></div>`;
+    const u = A.byId(sel);
+    if (!u) return '<p class="muted-s">Pick a use case from the register.</p>';
+    return `<div class="stack">
+      <div class="row"><b style="font-size:1.05rem">${esc(u.title)}</b>${A.tierChip(u.tier)}${A.stateChip(u)}</div>
+      <p class="muted-s" style="margin:-8px 0 0">${u.id} \u00b7 ${esc(A.sysName(u.sys))} \u00b7 owner ${esc(u.owner)}</p>
+      <div><h3 style="margin:0 0 8px;font-size:.88rem">Review</h3><div class="stack" style="gap:10px">${A.reviewPanel(u)}</div></div>
+      <details class="sec" open><summary>The use case<small>what is recorded</small></summary>${A.summary(u)}</details>
+      <details class="sec"><summary>On the System<small>${esc(A.sysName(u.sys))}</small></summary>${A.atoBox(u.sys)}<p class="muted-s" style="margin:8px 0 0">${A.plural(A.sysUcs(u.sys).length, 'use case')} share this System.</p></details>
+      <details class="sec"><summary>Change it<small>model, data and tier send it back</small></summary>${A.editForm(u)}</details>
+      <details class="sec"><summary>History<small>${u.hist.length} entries, newest first</small></summary>${A.history(u)}</details></div>`;
+  }
+  function renderRegister() {
+    $('stats').innerHTML = LANES.map(([k, l, c, d, tone]) =>
+      `<button type="button" class="card stat spot ${tone}" data-lane="${k}" aria-pressed="${filter === k}"><span class="k">${l}<em>${filter === k ? 'Showing' : 'Show'}</em></span><span class="v">${inState(k).length}</span><span class="muted-s" style="grid-column:1/-1">${d}</span></button>`).join('');
+    $('tierSeg').innerHTML = [['', 'All tiers']].concat(A.TIERS.map((t) => [t.k, t.label])).map(([k, l]) => `<button type="button" data-tier="${k}" aria-pressed="${(tier || '') === k}">${esc(l)}</button>`).join('');
+    $('qSub').innerHTML = (filter ? 'Filtered: ' + LANES.find((l) => l[0] === filter)[1] : 'Every use case') + (tier ? ' \u00b7 ' + esc(A.TIER(tier).label) : '') + ' <button type="button" class="btn primary" data-add style="margin-left:8px">Register a use case</button>';
+    $('lanes').innerHTML = LANES.filter(([k]) => !filter || filter === k).map(([k, l, c]) => {
+      const rs = inState(k);
+      const body = rs.map((u) => `<li class="pick" tabindex="0" data-pick="${u.id}" aria-current="${!adding && sel === u.id}"><div><div class="t">${esc(u.title)}</div><div class="s">${u.id} \u00b7 ${esc(A.sysName(u.sys))} \u00b7 ${esc(u.owner)}</div></div>
+        <div class="side">${A.tierChip(u.tier)}${A.canDecide(u) ? '<span class="left soon" style="font-size:.76rem;font-weight:650;color:var(--gold-ink)">You can decide</span>' : ''}</div></li>`).join('');
+      return `<div class="lane-h"><i style="background:${c}"></i>${l}<small>${rs.length}</small></div>` + (rs.length ? `<ul class="rl">${body}</ul>` : '<p class="muted-s" style="padding:12px 18px">Nothing here.</p>');
+    }).join('');
+    $('dSub').textContent = adding ? 'New' : sel;
+    $('detail').innerHTML = detailHtml();
+  }
+  function renderSystem() {
+    $('sysTable').innerHTML = `<table class="tb"><thead><tr><th>System</th><th>ATO</th><th>Use cases</th><th>Tiers</th></tr></thead><tbody>${A.SYSTEMS.map((s) => {
+      const l = A.sysUcs(s.id);
+      return `<tr class="pick" data-sys="${s.id}" tabindex="0" ${sysSel === s.id ? 'style="background:var(--accent-soft)"' : ''}><td><b>${esc(s.name)}</b><div class="muted-s">${s.id}</div></td><td>${A.atoChip(s)}</td><td>${l.length}${l.some((u) => u.status === 'pending') ? ' <span class="qbadge">' + l.filter((u) => u.status === 'pending').length + ' waiting</span>' : ''}</td><td style="min-width:90px">${A.tierMix(l)}</td></tr>`;
+    }).join('')}</tbody></table>`;
+    const s = A.sysOf(sysSel), l = A.sysUcs(sysSel);
+    $('sdSub').textContent = s.name;
+    $('sysDetail').innerHTML = `${A.atoBox(s.id)}
+      ${l.length ? `<div class="tbw"><table class="tb"><thead><tr><th>Use case</th><th>Tier</th><th>Decision</th></tr></thead><tbody>${l.map((u) => `<tr class="pick" data-open="${u.id}" tabindex="0"><td><b>${esc(u.title)}</b><div class="muted-s">${esc(u.owner)}</div></td><td>${A.tierChip(u.tier)}</td><td>${A.stateChip(u)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted-s">No AI use cases on this System.</p>'}
+      <p class="muted-s">Several use cases can share a System. Each is decided on its own; a rejected one does not take the System\u2019s ATO away.</p>`;
+  }
+  function renderGroup() {
+    $('groupBox').innerHTML = A.groupSetting();
+    const q = A.S.ucs.filter((u) => A.canDecide(u));
+    $('waitSub').textContent = A.isMember() ? q.length + ' you can decide' : 'You are not in ' + A.S.group;
+    $('waitList').innerHTML = q.length ? `<ul class="rl">${q.map((u) => `<li class="pick" tabindex="0" data-pick="${u.id}"><div><div class="t">${esc(u.title)}</div><div class="s">${esc(A.sysName(u.sys))} \u00b7 ${esc(u.owner)}</div></div><div class="side">${A.tierChip(u.tier)}${A.stateChip(u)}</div></li>`).join('')}</ul>`
+      : `<div class="done-state">${Kit.CHECK}<h3>${A.isMember() ? 'Nothing waiting for you' : 'Not your queue'}</h3><p>${A.isMember() ? 'Every pending use case is either decided or owned by you.' : 'Switch to a member of ' + esc(A.S.group) + ' in the header (Reviewer, Compliance Manager or Risk Owner) to decide.'}</p></div>`;
+  }
+  function render() { renderHead(); renderRegister(); renderSystem(); renderGroup(); A.showFormImpacts(); Kit.countUp(); }
+  document.addEventListener('click', (e) => {
+    const l = e.target.closest('[data-lane]'); if (l) { filter = filter === l.dataset.lane ? null : l.dataset.lane; tab = 'register'; render(); return; }
+    const t = e.target.closest('[data-tier]'); if (t) { tier = t.dataset.tier && tier !== t.dataset.tier ? t.dataset.tier : null; tab = 'register'; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    if (e.target.closest('[data-add]')) { adding = true; render(); return; }
+    if (e.target.closest('[data-cancel]')) { adding = false; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { sel = p.dataset.pick; adding = false; tab = 'register'; filter = null; tier = null; render(); return; }
+    const o = e.target.closest('[data-open]'); if (o) { sel = o.dataset.open; adding = false; tab = 'register'; filter = null; tier = null; render(); return; }
+    const s = e.target.closest('[data-sys]'); if (s) { sysSel = s.dataset.sys; renderSystem(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick],[data-open],[data-sys]'); if (r) r.click(); } });
+  A.bind((id) => { if (id) { sel = id; adding = false; } render(); }, (id) => { sel = id; adding = false; filter = null; tier = null; render(); });
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'AI use cases', label: 'Open the AI use case register', icon: 'system', run: () => { tab = 'register'; render(); } },
+      { group: 'AI use cases', label: 'AI use cases seen from the System', icon: 'system', run: () => { tab = 'system'; render(); } },
+      { group: 'AI use cases', label: 'AI Review Group: who decides', icon: 'system', run: () => { tab = 'group'; render(); } },
+      { group: 'AI use cases', label: 'Register an AI use case', icon: 'system', run: () => { tab = 'register'; adding = true; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

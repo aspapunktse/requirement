@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "ai-use-cases",
+    name: "AI use cases",
+    added: "2026-12-19",
+    question: "How does the Organization keep an inventory of AI use cases, review each through the AI Review Group, and catch material changes that need a new review?",
+    proposals: [
+      {
+        id: "ai-use-cases-a",
+        label: "A",
+        title: "AI use case register",
+        href: "/design/ai-use-cases/proposal-a.html",
+        summary: "Written for the Compliance Manager and the AI Review Group: one register of every use case in lanes (Back in review, Pending review, Rejected, Approved), stat cards and a risk-tier filter, and the selected use case open beside it with the decision, record, change form and history, plus a per-System tab and the App Setting that names the group.",
+      },
+      {
+        id: "ai-use-cases-b",
+        label: "B",
+        title: "One use case, step by step",
+        href: "/design/ai-use-cases/proposal-b.html",
+        summary: "Written for the use case owner: pick or start one use case and walk five steps (describe, classify, review, keep it current, on the System), with the risk tiers explained and a live note on whether an edit sends it back for a new decision.",
+      },
+      {
+        id: "ai-use-cases-c",
+        label: "C",
+        title: "AI use cases on your Systems",
+        href: "/design/ai-use-cases/proposal-c.html",
+        summary: "Written for the System Owner: starts from a System and shows its use cases as cards beside the ATO they never change, with a separate review queue where group members decide in place, and a rules tab for the AI Review Group setting and what triggers reassessment.",
+      },
+    ],
+  },
+  {
     id: "regulatory-change",
     name: "Regulatory change",
     added: "2026-12-19",
