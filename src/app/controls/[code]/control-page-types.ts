@@ -1,3 +1,4 @@
+import type { ControlPolicyCard } from "@/lib/organization-policies";
 import type { ControlAssessmentStatus } from "@prisma/client";
 import type { DefinitionRevisionView } from "@/lib/definition-fields";
 import type { LibraryRow } from "../library-types";
@@ -62,8 +63,8 @@ export type ControlPageView = {
   organization: PageOrganization | null;
   /** Per-System and Both Controls only. */
   systems: PageSystems | null;
-  /** The Organization Policies (#610) linked to this Control that the acting user may read, by title. */
-  policies: { id: string; title: string }[];
+  /** The Organization Policies (#610) linked to this Control that the acting user may read, by title, each with its current version (#613). */
+  policies: ControlPolicyCard[];
   /** The edits to the Control's definition text (#46), newest first. */
   revisions: DefinitionRevisionView[];
 };

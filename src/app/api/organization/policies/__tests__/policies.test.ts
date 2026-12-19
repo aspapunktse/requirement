@@ -408,10 +408,17 @@ describe("the Policies line of a Control's page", { timeout: 30_000 }, () => {
     const id = (await create("admin", { title, controlIds: [controls.solo], readers: { audience: "ALL_USERS" } })).id;
     const code = `TEST610-solo-${suffix}`;
     const as = (key: string, role: UserRole) => ({ id: users[key], name: key, role });
-    expect((await loadControlPageView(as("cm", "COMPLIANCE_MANAGER"), code))?.policies).toEqual([{ id, title }]);
-    expect((await loadControlPageView(as("owner", "SYSTEM_OWNER"), code))?.policies).toEqual([{ id, title }]);
-    expect((await loadControlPageView(as("viewer", "VIEWER"), code))?.policies).toEqual([]);
+    const linked = async (key: string, role: UserRole) => (await loadControlPageView(as(key, role), code))?.policies.map((policy) => ({ id: policy.id, title: policy.title }));
+    expect(await linked("cm", "COMPLIANCE_MANAGER")).toEqual([{ id, title }]);
+    expect(await linked("owner", "SYSTEM_OWNER")).toEqual([{ id, title }]);
+    expect(await linked("viewer", "VIEWER")).toEqual([]);
     await prisma.organizationPolicyVersion.create({ data: { policyId: id, ...APPROVED_V1(), authorId: users.admin } });
-    expect((await loadControlPageView(as("viewer", "VIEWER"), code))?.policies).toEqual([{ id, title }]);
+    expect(await linked("viewer", "VIEWER")).toEqual([{ id, title }]);
+    // A reader gets the current version but no review or acknowledgement counts; staff get both (#613).
+    const asReader = (await loadControlPageView(as("viewer", "VIEWER"), code))?.policies[0];
+    expect(asReader).toMatchObject({ currentLabel: "1.0", review: null, acknowledgements: null });
+    const asManager = (await loadControlPageView(as("cm", "COMPLIANCE_MANAGER"), code))?.policies[0];
+    expect(asManager?.review).not.toBeNull();
+    expect(asManager?.acknowledgements).not.toBeNull();
   });
 });

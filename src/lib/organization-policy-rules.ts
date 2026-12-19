@@ -213,7 +213,7 @@ export function addMonths(from: Date, months: number): Date {
   return new Date(Date.UTC(year, month, Math.min(from.getUTCDate(), last)));
 }
 
-/** When the owner next reviews a version: its publication day plus the policy's cadence (slice 4 raises the review task from it). */
+/** When a version's review clock starts counting from its publication day: its publication day plus the policy's cadence. */
 export const nextReviewOn = (publishedOn: Date, cadenceMonths: number): Date => addMonths(publishedOn, cadenceMonths);
 
 /** Whether an approved version is in force on `now`'s UTC day. */
@@ -259,4 +259,90 @@ export function coveringAcknowledgement<A extends { versionId: string }>(chain: 
     if (found) return found;
   }
   return null;
+}
+
+// ---- owner review (#613) ----
+
+export const POLICY_REVIEW_NOTE_MAX = 2000;
+/**
+ * How many days before the next review date the owner's My tasks item appears. A short cadence gets at most half of its span
+ * (14-15 days for a monthly one), so the item always opens after the day it was last reviewed: with the full 30 days a monthly
+ * review would open again on the day it was completed and could be completed twice.
+ */
+export const REVIEW_LEAD_DAYS = 30;
+
+/** `POST /api/organization/policies/[id]/review`: the outcome of the owner's review, with an optional note. */
+export const reviewCompleteSchema = z.object({
+  outcome: z.enum(["NO_CHANGE", "REVISE"], { message: "Choose No change or Revise" }),
+  note: z
+    .string({ message: "The note must be text" })
+    .trim()
+    .max(POLICY_REVIEW_NOTE_MAX, `The note can be at most ${POLICY_REVIEW_NOTE_MAX} characters`)
+    .transform((value) => (value === "" ? null : value))
+    .nullable()
+    .optional(),
+});
+export type ReviewCompleteInput = z.infer<typeof reviewCompleteSchema>;
+
+/**
+ * Who completes a review: the policy's owner; while the owner is deactivated a Compliance Manager or an Admin instead. (A deactivated
+ * User never gets here: every route refuses them.)
+ */
+export function canCompletePolicyReview(user: { id: string; role: UserRole }, policy: { ownerId: string; ownerDeactivated: boolean }): boolean {
+  if (policy.ownerId === user.id) return !policy.ownerDeactivated;
+  return policy.ownerDeactivated && canManagePolicies(user);
+}
+
+export type ReviewState = "NONE" | "SCHEDULED" | "DUE" | "OVERDUE" | "IN_REVISION";
+export type ReviewSchedule = {
+  state: ReviewState;
+  /** The day the next review counts from: the latest NO_CHANGE review of the current version, else its publication day. */
+  baseOn: Date | null;
+  /** The next review date: the base plus the cadence. Null with no current version. */
+  nextOn: Date | null;
+  /** The day the owner's My tasks item appears: 30 days before `nextOn`. */
+  opensOn: Date | null;
+  /** Days from today to `nextOn` (negative once past). Null with no current version. */
+  daysLeft: number | null;
+};
+
+const DAY = 86_400_000;
+const utcMidnight = (at: Date) => new Date(`${dayOf(at)}T00:00:00Z`);
+
+/**
+ * Where a policy's review stands on `now`'s UTC day. The base is the completion day of the latest NO_CHANGE review of the current
+ * version, or the current version's publication day when there is none (a review that predates the publication day never counts); the
+ * next review date is the base plus the cadence, so a cadence change moves it with no rewrite. A REVISE review doesn't move the base:
+ * it marks the version IN_REVISION (no item, nothing overdue) until the new version is approved, whose publication day then becomes
+ * the base. The owner's item shows from 30 days before the date (DUE) and past it is OVERDUE, staying until the review is completed.
+ */
+export function reviewSchedule(
+  input: { cadenceMonths: number; current: { id: string; publishedOn: Date } | null; reviews: { versionId: string; outcome: "NO_CHANGE" | "REVISE"; completedAt: Date }[] },
+  now: Date,
+): ReviewSchedule {
+  const { current } = input;
+  if (!current) return { state: "NONE", baseOn: null, nextOn: null, opensOn: null, daysLeft: null };
+  const published = utcMidnight(current.publishedOn);
+  const counted = input.reviews.filter((review) => review.outcome === "NO_CHANGE" && utcMidnight(review.completedAt) >= published);
+  const latest = counted.reduce<Date | null>((best, review) => (!best || review.completedAt > best ? review.completedAt : best), null);
+  const baseOn = latest ? utcMidnight(latest) : published;
+  const nextOn = addMonths(baseOn, input.cadenceMonths);
+  const leadDays = Math.min(REVIEW_LEAD_DAYS, Math.floor((nextOn.getTime() - baseOn.getTime()) / DAY / 2));
+  const opensOn = new Date(nextOn.getTime() - leadDays * DAY);
+  const today = utcMidnight(now);
+  const daysLeft = Math.round((nextOn.getTime() - today.getTime()) / DAY);
+  const inRevision = input.reviews.some((review) => review.outcome === "REVISE" && review.versionId === current.id);
+  const state: ReviewState = inRevision ? "IN_REVISION" : today > nextOn ? "OVERDUE" : today >= opensOn ? "DUE" : "SCHEDULED";
+  return { state, baseOn, nextOn, opensOn, daysLeft };
+}
+
+/** The readers who are covered and the count who are not, for the owner's lane and the register: `readers` are the active Users the audience covers. */
+export function acknowledgementCounts(
+  chain: { id: string }[],
+  readers: { id: string }[],
+  acknowledgements: { userId: string; versionId: string }[],
+): { readers: number; outstanding: number } {
+  let outstanding = 0;
+  for (const reader of readers) if (!coveringAcknowledgement(chain, acknowledgements.filter((ack) => ack.userId === reader.id))) outstanding += 1;
+  return { readers: readers.length, outstanding };
 }

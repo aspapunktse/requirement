@@ -213,19 +213,30 @@ function OrganizationBody({ organization, row, policies }: { organization: PageO
         <dt>Last updated</dt>
         <dd>{organization.updatedOn ? `${organization.updatedOn}${organization.updatedByName ? ` by ${organization.updatedByName}` : ""}` : <span className="cp-muted">Never</span>}</dd>
         <dt>Policies</dt>
-        <dd>
-          {policies.length === 0 ? (
-            <span className="cp-muted">None</span>
-          ) : (
-            policies.map((policy, index) => (
-              <span key={policy.id}>
-                {index > 0 && ", "}
-                <Link href={`/organization/policies/${policy.id}`}>{policy.title}</Link>
-              </span>
-            ))
-          )}
-        </dd>
+        <dd>{policies.length === 0 && <span className="cp-muted">None</span>}</dd>
       </dl>
+      {policies.length > 0 && (
+        <ul className="cp-policies" aria-label="Policies that implement this Control">
+          {policies.map((policy) => (
+            <li key={policy.id}>
+              <Link href={`/organization/policies?selected=${encodeURIComponent(policy.id)}`}>
+                <b>{policy.title}</b>
+              </Link>
+              <span className="cp-muted cp-small">
+                {policy.currentLabel ? `Version ${policy.currentLabel}${policy.publishedOn ? `, published ${policy.publishedOn}` : ""}` : "No version in force"} · owner {policy.ownerName}
+                {policy.ownerDeactivated ? " (deactivated)" : ""}
+                {policy.review?.state === "OVERDUE" ? " · review overdue" : policy.review?.state === "DUE" ? ` · review due ${policy.review.nextOn}` : policy.review?.nextOn ? ` · next review ${policy.review.nextOn}` : ""}
+                {policy.acknowledgements ? ` · ${policy.acknowledgements.readers - policy.acknowledgements.outstanding} of ${policy.acknowledgements.readers} acknowledged` : policy.mineOpen ? " · you have it to acknowledge" : ""}
+              </span>
+              {policy.documentUrl && (
+                <a href={policy.documentUrl} target="_blank" rel="noreferrer noopener" className="cp-small">
+                  Open the document
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       <p>
         <Link className="cp-more" href="/organization/controls">
           Open in Organization Control Implementations →

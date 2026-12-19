@@ -134,6 +134,7 @@ model User {
   organizationPolicyFilesUploaded     OrganizationPolicyVersionFile[]     @relation("OrganizationPolicyFileUploadedBy")
   // The policy versions this User acknowledged (#612). Past acknowledgements are never deleted.
   organizationPolicyAcknowledgements  OrganizationPolicyAcknowledgement[]
+  organizationPolicyReviews           OrganizationPolicyReview[]
   // Waiver Approvals this User requested and decided (#603). Not deletable while they hold one: the record names who asked and who decided.
   waiverApprovalsRequested            WaiverApproval[]                    @relation("WaiverApprovalRequester")
   waiverApprovalsDecided              WaiverApproval[]                    @relation("WaiverApprovalDecider")
@@ -2841,6 +2842,7 @@ enum OrganizationPolicyHistoryKind {
   VERSION_SUBMITTED
   VERSION_APPROVED
   VERSION_SENT_BACK
+  REVIEW_COMPLETED
 }
 
 // An Organization Policy (#610, part of #552; CONTEXT.md "Organization Policy"): a governing document the Organization keeps, owned
@@ -2864,6 +2866,7 @@ model OrganizationPolicy {
   controls      OrganizationPolicyControl[]
   versions      OrganizationPolicyVersion[]
   history       OrganizationPolicyHistory[]
+  reviews       OrganizationPolicyReview[]
 
   @@index([ownerId])
 }
@@ -2907,6 +2910,7 @@ model OrganizationPolicyVersion {
   publishedOn      DateTime?                           @db.Date
   file             OrganizationPolicyVersionFile?
   acknowledgements OrganizationPolicyAcknowledgement[]
+  reviews          OrganizationPolicyReview[]
   createdAt        DateTime                            @default(now())
   updatedAt        DateTime                            @updatedAt
 
@@ -2947,6 +2951,33 @@ model OrganizationPolicyAcknowledgement {
 
   @@unique([userId, versionId])
   @@index([versionId])
+}
+
+// What an owner decides when a review is completed (#613): NO_CHANGE keeps the current version and moves the next review date on by
+// the cadence from the completion day; REVISE starts a new draft from the current version, and the date moves on only when that
+// version is approved (its publication day becomes the new base).
+enum PolicyReviewOutcome {
+  NO_CHANGE
+  REVISE
+}
+
+// A completed owner review of a policy's current version (#613, slice 4 of #552): which version, the outcome, who completed it (the
+// owner, or a Compliance Manager or an Admin while the owner is deactivated), when and an optional note. Rows are never updated or
+// deleted. The next review date is derived on read from the latest NO_CHANGE review (or the current version's publication day) plus
+// the policy's cadence (`organization-policy-rules.ts`), never stored.
+model OrganizationPolicyReview {
+  id            String                    @id @default(cuid())
+  policyId      String
+  policy        OrganizationPolicy        @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  versionId     String
+  version       OrganizationPolicyVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  outcome       PolicyReviewOutcome
+  completedById String
+  completedBy   User                      @relation(fields: [completedById], references: [id], onDelete: Restrict)
+  completedAt   DateTime                  @default(now())
+  note          String?
+
+  @@index([policyId, completedAt])
 }
 
 // The policy's own history (#610): who created or changed the policy or a draft, when and what. Append-only, written in the same
