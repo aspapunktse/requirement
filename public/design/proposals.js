@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "business-continuity",
+    name: "Business continuity",
+    added: "2026-12-19",
+    question: "How does a service owner record what a critical business service depends on, how fast it must recover, and whether its recovery plan has been tested?",
+    proposals: [
+      {
+        id: "business-continuity-a",
+        label: "A",
+        title: "Business Service register",
+        href: "/design/business-continuity/proposal-a.html",
+        summary: "Written for the owner and the Compliance Manager: a register of every Business Service with tier, RTO, RPO and test state, stat cards that filter it, and the selected service open beside it in three sections (service and dependencies, versioned plan, exercises with sign-off and the follow-up Risk), plus the recovery role on the System's Profile.",
+      },
+      {
+        id: "business-continuity-b",
+        label: "B",
+        title: "Run an exercise",
+        href: "/design/business-continuity/proposal-b.html",
+        summary: "A guided walk for the service owner through one service (what must hold, the plan version, the result, the sign-off, the follow-up Risk) with the result drawn against the RTO and RPO targets while you type it, and the System's recovery role on a second tab.",
+      },
+      {
+        id: "business-continuity-c",
+        label: "C",
+        title: "Recovery map",
+        href: "/design/business-continuity/proposal-c.html",
+        summary: "Written for the System Owner and the Risk Owner: starts from the Systems, shows each System's recovery role on its Profile and the services that need it, draws a service's dependencies as a map with their recovery times, and has a sign-off queue for Risk Owners.",
+      },
+    ],
+  },
+  {
     id: "privacy-processing",
     name: "Privacy processing",
     added: "2026-12-19",

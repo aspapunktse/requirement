@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Business continuity: the recovery map</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="bc.css">
+<style>
+/* Proposal C: written for the System Owner and the Risk Owner. It starts from the Systems, not the services: pick a System to see its
+   recovery role on its Profile and every Business Service that needs it, then pick a service to see its dependencies drawn out
+   as a map with their recovery times, its plan, and the exercises with the sign-off and the follow-up Risk. A second tab is the
+   Risk Owner's queue of results waiting for sign-off. */
+.sys-l { list-style: none; margin: 0; padding: 0; }
+.sys-l li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); cursor: pointer; align-items: center; }
+.sys-l li:hover { background: var(--raised); }
+.sys-l li[aria-current="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.sys-l li small { grid-column: 1 / -1; color: var(--muted); }
+.svc-pick { display: grid; gap: 8px; }
+.svc-pick button { all: unset; box-sizing: border-box; cursor: pointer; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; display: grid; gap: 3px; background: var(--surface); }
+.svc-pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.svc-pick button:focus-visible { outline: 2px solid var(--accent); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Business continuity</p>
+      <h1 id="pageH">Recovery map</h1>
+      <p class="lede">Start from a System: its Profile shows its recovery role in every Business Service that needs it. Open a service to see what it depends on, how fast each part must recover, the versioned plan, and the exercises. The owner records a result, a Risk Owner who is not the owner signs it off, and a failed one opens a Risk on the primary System.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-map" role="tabpanel">
+      <div class="cols3">
+        <section class="card" aria-labelledby="sH"><div class="card-h"><h2 id="sH">Systems</h2><p>Recovery roles</p></div><ul class="sys-l" id="sysList"></ul></section>
+        <section class="card" aria-labelledby="pH"><div class="card-h"><h2 id="pH">System Profile</h2><p id="pSub"></p></div><div class="card-b stack-s"><div id="sysBox"></div><h3 class="h3">Business Services that need it</h3><div class="svc-pick" id="svcPick"></div></div></section>
+        <section class="card panel-sticky" aria-labelledby="vH"><div class="card-h"><h2 id="vH">Business Service</h2><p id="vSub"></p></div><div class="card-b" id="svc"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-queue" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>Waiting for sign-off</h2><p id="qSub"></p></div><div class="card-b stack-s" id="queue"></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div class="card-b" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="bc.js"></script>
+<script>
+(function () {
+  const B = BC, $ = (id) => document.getElementById(id), esc = B.esc;
+  let tab = 'map', sys = 'Payroll', sel = 'BS-1', part = 'map';
+  const PARTS = [['map', 'Map'], ['plan', 'Plan'], ['ex', 'Exercises']];
+  const svcsOf = (n) => B.rolesOf(n).map((r) => r.s);
+
+  // The service as a map: the service on the left, each dependency on the right with its recovery time as a bar.
+  function flow(s) {
+    const maxR = Math.max(...s.deps.map((d) => d.rto), s.rto);
+    return `<div class="flow"><div class="svc"><b>${esc(s.name)}</b><span class="muted-s">owner ${esc(s.owner)}</span>${B.targets(s).replace(/<div><span class="muted-s">Longest[\s\S]*?<\/div>/, '')}</div><div class="join"></div>
+      <ul class="dl">${s.deps.map((d) => { const over = d.rto > s.rto || d.rpo > s.rpo; return `<li class="${d.k === 'Vendor' ? 'vendor' : ''} ${over ? 'gap' : ''}"><span><b>${esc(d.name)}</b> <span class="muted-s">${d.k} \u00b7 ${esc(d.role.toLowerCase())}${d.name === s.primary ? ' \u00b7 primary' : ''}</span></span><span class="num">${B.hrs(d.rto)} <span class="muted-s">/ ${B.mins(d.rpo)}</span></span><div class="bar rt" style="grid-column:1/-1;height:6px"><i class="${over ? 'over' : ''}" style="width:${d.rto / maxR * 100}%"></i></div></li>`; }).join('')}</ul></div>
+      <div class="legend" style="margin-top:10px"><span><i style="border:1px solid var(--line)"></i>System</span><span><i style="border:1px dashed var(--line)"></i>Vendor</span><span><i style="background:var(--bad)"></i>Slower than the service</span></div>`;
+  }
+  function svcHtml() {
+    const s = B.byId(sel);
+    const seg = `<div class="seg" role="group" aria-label="Section">${PARTS.map(([k, l]) => `<button type="button" data-part="${k}" aria-pressed="${part === k}">${l}</button>`).join('')}</div>`;
+    let body;
+    if (part === 'map') body = `${flow(s)}${B.depNote(s)}<h3 class="h3">Impact assessment</h3>${B.impactBox(s)}<details class="sec"><summary>Change the dependencies</summary><div class="stack-s">${B.depTable(s, true)}${B.depForm(s)}</div></details>`;
+    else if (part === 'plan') body = `${B.planBox(s)}<details class="sec"><summary>New plan version</summary>${B.planForm(s)}</details>`;
+    else body = `<h3 class="h3">Follow-up Risks</h3>${B.followUp(s)}<h3 class="h3">Results</h3>${B.exList(s)}<details class="sec" ${B.isOwner(s) ? 'open' : ''}><summary>Record an exercise</summary>${B.recordForm(s)}</details>`;
+    return `<div class="stack-s"><div class="row">${B.tierChip(s)}${B.tChip(s)}<span class="chip plain done">plan v${esc(B.planNow(s).n)}</span></div>${seg}${body}</div>`;
+  }
+  function renderHead() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    const q = B.SV.reduce((n, s) => n + B.pendingSign(s).length, 0);
+    $('tabs').innerHTML = [['map', 'Map', ''], ['queue', 'Sign-off queue', q], ['tasks', 'My tasks', B.tasks().length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['map', 'queue', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function renderMap() {
+    $('sysList').innerHTML = Object.keys(B.SYSTEMS).map((n) => { const r = B.rolesOf(n), risks = B.RISKS.filter((x) => x.system === n && x.status === 'Open').length;
+      return `<li tabindex="0" data-sys="${esc(n)}" aria-current="${n === sys}"><b>${esc(n)}</b><span class="muted-s">${r.length ? B.plural(r.length, 'service') : 'no service'}</span><small>${esc(B.SYSTEMS[n].note)}${risks ? ' \u00b7 <span style="color:var(--bad);font-weight:700">' + B.plural(risks, 'open Risk') + '</span>' : ''}</small></li>`; }).join('');
+    $('pSub').textContent = sys;
+    $('sysBox').innerHTML = B.sysProfile(sys);
+    const ss = svcsOf(sys);
+    if (ss.length && !ss.some((s) => s.id === sel)) sel = ss[0].id;
+    $('svcPick').innerHTML = ss.length ? ss.map((s) => `<button type="button" data-svc="${s.id}" aria-pressed="${s.id === sel}"><span class="row"><b>${esc(s.name)}</b>${B.tierChip(s)}</span><span class="row">${B.tChip(s)}<span class="muted-s">${esc(B.rolesOf(sys).find((r) => r.s === s).d.role)}</span></span></button>`).join('') : '<p class="muted-s" style="margin:0">None. Pick another System.</p>';
+    $('vSub').textContent = sel;
+    $('svc').innerHTML = svcHtml();
+  }
+  function renderQueue() {
+    const items = B.SV.flatMap((s) => B.pendingSign(s).map((x) => [s, x]));
+    $('qSub').textContent = B.isRiskOwner() ? 'You sign off results you did not record and do not own' : 'Visible to everyone; only a Risk Owner who is not the owner signs off';
+    $('queue').innerHTML = items.length ? items.map(([s, x]) => `<div class="stack-s"><div class="row"><b>${esc(s.name)}</b>${B.tierChip(s)}<span class="muted-s">owner ${esc(s.owner)}</span></div>${B.exBox(s, x)}</div>`).join('') : `<div class="done-state">${Kit.CHECK}<h3>Queue is empty</h3><p>Every recorded result has been signed off.</p></div>`;
+  }
+  function render() {
+    renderHead(); renderMap(); renderQueue();
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label; $('tasks').innerHTML = B.tasksHtml();
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; render(); return; }
+    const y = e.target.closest('[data-sys]'); if (y) { sys = y.dataset.sys; part = 'map'; render(); return; }
+    const v = e.target.closest('[data-svc]'); if (v) { sel = v.dataset.svc; render(); return; }
+    const p = e.target.closest('[data-part]'); if (p) { part = p.dataset.part; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-sys]'); if (r) r.click(); } });
+  B.bind(document, render, (id) => { sel = id; sys = B.byId(id).primary; tab = 'map'; part = 'ex'; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => [
+      { group: 'Business continuity', label: 'Open the recovery map', icon: 'system', run: () => { tab = 'map'; render(); } },
+      { group: 'Business continuity', label: 'Results waiting for sign-off', icon: 'system', run: () => { tab = 'queue'; render(); } },
+      { group: 'Business continuity', label: 'My tasks', icon: 'system', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

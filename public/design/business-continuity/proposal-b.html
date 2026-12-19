@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Business continuity: run an exercise</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="bc.css">
+<style>
+/* Proposal B: written for the service owner. One service at a time, as a guided walk of an exercise: what must hold (the targets and
+   the dependencies), which plan version is tested, the result set against the targets while you type it, the sign-off,
+   and the follow-up Risk. The steps show who is next. */
+.cmp .legend { margin-top: 2px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Business continuity</p>
+      <h1 id="pageH">Run an exercise</h1>
+      <p class="lede">Pick a Business Service and walk it from what it must achieve to what the exercise showed. The result is set against the recovery time and recovery point you promised. You record it, a Risk Owner who is not you signs it off, and a failure opens a Risk on the primary System.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-walk" role="tabpanel">
+      <div class="row" style="margin-bottom:14px"><label class="muted-s">Business Service <select class="sel" id="svSel"></select></label><span id="head" class="row"></span></div>
+      <div class="guide">
+        <section class="card" aria-label="Steps"><ol class="steps" id="steps"></ol></section>
+        <section class="card" aria-labelledby="stH"><div class="card-h"><h2 id="stH"></h2><p id="stSub"></p></div><div class="card-b" id="step"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-system" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>The System's Profile</h2><p>What the System is to each service</p></div><div class="card-b stack-s"><label class="muted-s">System <select class="sel" id="sysSel"></select></label><div id="sysBox"></div></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div class="card-b" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="bc.js"></script>
+<script>
+(function () {
+  const B = BC, $ = (id) => document.getElementById(id), esc = B.esc;
+  let tab = 'walk', sel = 'BS-1', step = 1, sys = 'Payroll', exSel = null;
+  const STEPS = [['Service', 'What must hold'], ['Plan', 'The version to test'], ['Result', 'Record what happened'], ['Sign-off', 'A Risk Owner, not the owner'], ['Follow-up', 'The Risk on the primary System']];
+  const cur = () => B.byId(sel);
+  const exs = () => B.exSorted(cur());
+  const latest = () => (exSel && cur().ex.find((x) => x.id === exSel)) || exs()[0] || null;
+
+  // Where is this service in its exercise? Used for the step marks.
+  function done(i, s) {
+    const l = exs()[0];
+    if (i === 1) return false;
+    if (i === 2) return B.planExercised(s);
+    if (i === 3) return !!l;
+    if (i === 4) return !!(l && l.signoff);
+    if (i === 5) return !!(l && l.signoff && (l.result === 'pass' || l.risk));
+    return false;
+  }
+  // The result against the targets, as bars. The black mark is the target.
+  function compare(s, rto, rpo, label) {
+    const line = (name, val, tgt, f) => { const max = Math.max(val, tgt) * 1.25 || 1, over = val > tgt; return `<div class="line"><div class="top"><b>${name}</b><span>${label}: <b class="${over ? 'bad' : 'good'}">${f(val)}</b> \u00b7 target ${f(tgt)}${over ? ' \u00b7 <span style="color:var(--bad);font-weight:700">' + f(val - tgt) + ' over</span>' : ''}</span></div><div class="track"><i class="${over ? 'over' : ''}" style="width:${Math.min(100, val / max * 100)}%"></i><u style="left:${tgt / max * 100}%" title="Target"></u></div></div>`; };
+    return `<div class="cmp">${line('Recovery time', rto, s.rto, B.hrs)}${line('Recovery point (data lost)', rpo, s.rpo, B.mins)}<div class="legend"><span><i style="background:var(--ok)"></i>Within target</span><span><i style="background:var(--bad)"></i>Over target</span><span><i style="background:var(--ink);width:2px"></i>Target</span></div></div>`;
+  }
+  const stepHtml = {
+    1(s) { return `<div class="stack-s">${B.targets(s)}<p class="muted-s" style="margin:0">${esc(s.summary)}</p><h3 class="h3">Impact assessment</h3>${B.impactBox(s)}<h3 class="h3">Depends on</h3>${B.depTable(s, true)}${B.depNote(s)}<details class="sec"><summary>Add a dependency</summary>${B.depForm(s)}</details></div>`; },
+    2(s) { return `<div class="stack-s">${B.planBox(s)}<details class="sec"><summary>New plan version</summary>${B.planForm(s)}</details></div>`; },
+    3(s) {
+      const l = exs()[0];
+      return `<div class="stack-s">${l ? `<h3 class="h3">Latest result: ${esc(B.fmt(l.date))}</h3>${compare(s, l.rto, l.rpo, 'Reached')}` : '<div class="note bad"><b>Never exercised.</b> Record the first result below.</div>'}
+        <h3 class="h3">Record a new result</h3>${B.recordForm(s)}<div id="live" class="stack-s"></div></div>`;
+    },
+    4(s) { const x = latest(); return x ? `<div class="stack-s">${exs().length > 1 ? `<label class="muted-s">Result <select class="sel" id="exSel">${exs().map((q) => `<option value="${q.id}" ${q.id === x.id ? 'selected' : ''}>${esc(B.fmt(q.date))} ${esc(q.kind)}, ${q.result === 'pass' ? 'passed' : 'failed'}${q.signoff ? '' : ' (waiting)'}</option>`).join('')}</select></label>` : ''}${B.exBox(s, x)}</div>` : '<div class="note pause">Nothing to sign off yet. Record a result first.</div>'; },
+    5(s) { const x = latest(); return `<div class="stack-s">${x && x.result === 'fail' ? `<div class="note bad"><b>The ${esc(B.fmt(x.date))} exercise failed.</b> A Risk was opened on <b>${esc(s.primary)}</b> when the owner saved it, so the Risk Owner sees it with the rest of that System's Risks.</div>` : '<div class="note ok"><b>No failed result to follow up.</b> If an exercise fails, a Risk opens on ' + esc(s.primary) + ', the primary System.</div>'}${B.followUp(s)}<p class="muted-s" style="margin:0">The Risk is handled like any other Risk on ${esc(s.primary)}. A passing re-test does not close it by itself.</p></div>`; },
+  };
+  function renderHead() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('tabs').innerHTML = [['walk', 'Exercise', ''], ['system', 'From the System', ''], ['tasks', 'My tasks', B.tasks().length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['walk', 'system', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function renderWalk() {
+    const s = cur();
+    $('svSel').innerHTML = B.SV.map((q) => `<option value="${q.id}" ${q.id === sel ? 'selected' : ''}>${esc(q.name)} (${esc(q.owner)})</option>`).join('');
+    $('head').innerHTML = `${B.tierChip(s)}${B.tChip(s)}<span class="muted-s">owner ${esc(s.owner)}${B.isOwner(s) ? ' (you)' : ''}</span>`;
+    $('steps').innerHTML = STEPS.map(([t, d], i) => `<li><button type="button" data-step="${i + 1}" class="${done(i + 1, s) ? 'done' : ''}" ${step === i + 1 ? 'aria-current="step"' : ''}><span class="n">${done(i + 1, s) ? '\u2713' : i + 1}</span><span><b>${t}</b><small>${d}</small></span></button></li>`).join('');
+    $('stH').textContent = step + '. ' + STEPS[step - 1][0];
+    $('stSub').textContent = s.name;
+    $('step').innerHTML = stepHtml[step](s) + `<div class="actions row" style="margin-top:16px;justify-content:space-between"><button class="btn" type="button" data-go="-1" ${step === 1 ? 'disabled' : ''}>Back</button><button class="btn primary" type="button" data-go="1" ${step === 5 ? 'disabled' : ''}>Next: ${step < 5 ? STEPS[step][0] : ''}</button></div>`;
+    live();
+  }
+  function live() {
+    const f = document.querySelector('form[data-form="record"]'), box = $('live');
+    if (!f || !box) return;
+    const v = Object.fromEntries(new FormData(f).entries());
+    box.innerHTML = '<h3 class="h3">Against the targets, as you type</h3>' + compare(cur(), +v.rto || 0, +v.rpo || 0, 'You entered');
+  }
+  function renderSystem() {
+    $('sysSel').innerHTML = Object.keys(B.SYSTEMS).map((n) => `<option ${n === sys ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    $('sysBox').innerHTML = B.sysProfile(sys);
+  }
+  function render() {
+    renderHead(); renderWalk(); renderSystem();
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label; $('tasks').innerHTML = B.tasksHtml();
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; render(); return; }
+    const st = e.target.closest('[data-step]'); if (st) { step = +st.dataset.step; render(); return; }
+    const g = e.target.closest('[data-go]'); if (g && !g.disabled) { step = Math.max(1, Math.min(5, step + +g.dataset.go)); render(); }
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'svSel') { sel = e.target.value; exSel = null; renderWalk(); }
+    if (e.target.id === 'sysSel') { sys = e.target.value; renderSystem(); }
+    if (e.target.id === 'exSel') { exSel = e.target.value; renderWalk(); }
+  });
+  document.addEventListener('input', (e) => { if (e.target.closest('form[data-form="record"]')) live(); });
+  B.bind(document, () => { exSel = null; render(); }, (id) => { sel = id; exSel = null; tab = 'walk'; const s = B.byId(id); step = B.canSign(s, B.pendingSign(s)[0] || {}) ? 4 : 3; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Business continuity', label: 'Run an exercise', icon: 'system', run: () => { tab = 'walk'; render(); } },
+      { group: 'Business continuity', label: 'Recovery role seen from a System', icon: 'system', run: () => { tab = 'system'; render(); } },
+      { group: 'Business continuity', label: 'My tasks', icon: 'system', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

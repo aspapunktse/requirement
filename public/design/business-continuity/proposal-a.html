@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Business continuity: the service register</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="bc.css">
+<style>
+/* Proposal A: written for the owner and the Compliance Manager. One register of every Business Service with what each is worth
+   (tier, RTO, RPO), whether its plan has been tested, and the selected service open beside it in three sections:
+   the service and its dependencies, the plan, and the exercises with sign-off and the follow-up Risk. */
+.regs td .muted-s { display: block; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Business continuity</p>
+      <h1 id="pageH">Business Service register</h1>
+      <p class="lede">A Business Service has an owner, an impact assessment and the Systems and Vendors it depends on, each with a recovery time (RTO), a recovery point (RPO) and a recovery role. The owner records every exercise; a Risk Owner who is not the owner signs it off, and a failed exercise opens a Risk on the service's primary System.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-register" role="tabpanel">
+      <div class="stats" id="stats" role="group" aria-label="Filter the register"></div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card" aria-labelledby="qH"><div class="card-h"><h2 id="qH">Services</h2><p id="qSub"></p></div><div class="tbw" id="reg"></div></section>
+        <section class="card panel-sticky" aria-labelledby="dH">
+          <div class="card-h"><h2 id="dH">Service</h2><div class="seg" id="seg" role="group" aria-label="Section"></div></div>
+          <div class="card-b" id="detail"></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-system" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>System Profile</h2><p>Recovery role section</p></div><div class="card-b stack-s"><label class="muted-s">System <select class="sel" id="sysSel"></select></label><div id="sysBox"></div></div></section>
+        <section class="card"><div class="card-h"><h2>Where each System is needed</h2><p>Systems with a recovery role</p></div><div class="tbw" id="sysMap"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div class="card-b" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="bc.js"></script>
+<script>
+(function () {
+  const B = BC, $ = (id) => document.getElementById(id), esc = B.esc;
+  const FILTERS = [
+    ['never', 'Never tested', 'danger', 'No exercise has been recorded', (s) => B.testState(s) === 'never'],
+    ['stale', 'Overdue or failed', 'danger', 'Test older than ' + B.CADENCE + ' months, or the last one failed', (s) => ['overdue', 'failed'].includes(B.testState(s))],
+    ['wait', 'Awaiting sign-off', 'warn', 'A Risk Owner has not signed the result off', (s) => B.testState(s) === 'awaiting'],
+    ['ok', 'Tested', '', 'Passed, signed off and within the cadence', (s) => B.testState(s) === 'tested'],
+  ];
+  let tab = 'register', filter = null, sel = 'BS-1', sec = 'service', sys = 'Payroll';
+  const SECS = [['service', 'Service'], ['plan', 'Plan'], ['ex', 'Exercises']];
+  const shown = () => B.SV.filter((s) => !filter || FILTERS.find((f) => f[0] === filter)[4](s));
+
+  function renderHead() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('tabs').innerHTML = [['register', 'Register', B.SV.length], ['system', 'From the System', ''], ['tasks', 'My tasks', B.tasks().length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['register', 'system', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function detail() {
+    const s = B.byId(sel);
+    if (sec === 'service') return `<div class="stack-s"><div class="row"><b style="font-size:1.05rem">${esc(s.name)}</b>${B.tierChip(s)}${B.tChip(s)}</div><p class="muted-s" style="margin:0">${esc(s.summary)}</p>
+      ${B.targets(s)}<h3 class="h3">Impact assessment</h3>${B.impactBox(s)}<h3 class="h3">Depends on</h3>${B.depTable(s, true)}${B.depNote(s)}<details class="sec"><summary>Add a dependency</summary>${B.depForm(s)}</details></div>`;
+    if (sec === 'plan') return `<div class="stack-s"><div class="row"><b>${esc(s.name)}</b><span class="chip plain done">plan v${esc(B.planNow(s).n)}</span></div>${B.planBox(s)}<details class="sec"><summary>New plan version</summary>${B.planForm(s)}</details></div>`;
+    return `<div class="stack-s"><div class="row"><b>${esc(s.name)}</b>${B.tChip(s)}</div>
+      <div class="note ${B.testState(s) === 'tested' ? 'ok' : 'warn'}">${B.lastSigned(s) ? `<b>Next exercise due ${esc(B.fmt(B.nextDue(s)))}</b> (every ${B.CADENCE} months from the last signed-off result).` : '<b>Not due yet, not tested.</b> The cadence starts at the first signed-off result.'}</div>
+      <h3 class="h3">Follow-up Risks</h3>${B.followUp(s)}<h3 class="h3">Results</h3>${B.exList(s)}<details class="sec" ${B.isOwner(s) ? 'open' : ''}><summary>Record an exercise</summary>${B.recordForm(s)}</details></div>`;
+  }
+  function renderRegister() {
+    $('stats').innerHTML = FILTERS.map(([k, l, t, d, f]) =>
+      `<button type="button" class="card stat spot ${t}" data-f="${k}" aria-pressed="${filter === k}"><span class="k">${l}<em>${filter === k ? 'Showing' : 'Show'}</em></span><span class="v">${B.SV.filter(f).length}</span><span class="muted-s" style="grid-column:1/-1">${d}</span></button>`).join('');
+    $('qSub').textContent = filter ? 'Filtered: ' + FILTERS.find((f) => f[0] === filter)[1] : 'Every Business Service';
+    $('reg').innerHTML = `<table class="tb regs"><thead><tr><th>Service</th><th>Tier</th><th>RTO / RPO</th><th>Plan</th><th>Testing</th></tr></thead><tbody>${shown().map((s) => `<tr class="pick" tabindex="0" data-pick="${s.id}" ${sel === s.id ? 'aria-current="true" style="outline:2px solid var(--accent);outline-offset:-2px"' : ''}>
+      <td><b>${esc(s.name)}</b><span class="muted-s">${s.id} \u00b7 ${esc(s.owner)} \u00b7 ${s.deps.length} dependencies</span></td><td>${B.tierChip(s)}</td><td>${B.hrs(s.rto)} / ${B.mins(s.rpo)}</td><td>v${esc(B.planNow(s).n)}</td><td>${B.tChip(s)}${B.openRisk(s).length ? `<span class="muted-s">${B.openRisk(s).length} open Risk on ${esc(s.primary)}</span>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted-s">Nothing here.</td></tr>'}</tbody></table>`;
+    $('dSub') && ($('dSub').textContent = sel);
+    $('seg').innerHTML = SECS.map(([k, l]) => `<button type="button" data-sec="${k}" aria-pressed="${sec === k}">${l}</button>`).join('');
+    $('detail').innerHTML = detail();
+  }
+  function renderSystem() {
+    $('sysSel').innerHTML = Object.keys(B.SYSTEMS).map((n) => `<option ${n === sys ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    $('sysBox').innerHTML = B.sysProfile(sys);
+    $('sysMap').innerHTML = `<table class="tb"><thead><tr><th>System</th><th>Services</th></tr></thead><tbody>${Object.keys(B.SYSTEMS).map((n) => { const r = B.rolesOf(n); return `<tr class="pick" data-sys="${esc(n)}"><td>${esc(n)}</td><td>${r.length ? r.map(({ s, d }) => esc(s.name) + ' <span class="muted-s">(' + esc(d.role.toLowerCase()) + ')</span>').join(', ') : '<span class="nolink">none</span>'}</td></tr>`; }).join('')}</tbody></table>`;
+  }
+  function render() {
+    renderHead(); renderRegister(); renderSystem();
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label; $('tasks').innerHTML = B.tasksHtml(); Kit.countUp();
+  }
+  document.addEventListener('click', (e) => {
+    const f = e.target.closest('[data-f]'); if (f) { filter = filter === f.dataset.f ? null : f.dataset.f; render(); return; }
+    const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { sel = p.dataset.pick; render(); return; }
+    const sc = e.target.closest('[data-sec]'); if (sc) { sec = sc.dataset.sec; render(); return; }
+    const y = e.target.closest('[data-sys]'); if (y) { sys = y.dataset.sys; render(); }
+  });
+  document.addEventListener('change', (e) => { if (e.target.id === 'sysSel') { sys = e.target.value; renderSystem(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick]'); if (r) r.click(); } });
+  B.bind(document, render, (id) => { sel = id; tab = 'register'; filter = null; sec = 'ex'; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Business continuity', label: 'Open the Business Service register', icon: 'system', run: () => { tab = 'register'; render(); } },
+      { group: 'Business continuity', label: 'Recovery role seen from a System', icon: 'system', run: () => { tab = 'system'; render(); } },
+      { group: 'Business continuity', label: 'My tasks', icon: 'system', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
