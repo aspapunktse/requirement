@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Risk appetite: the heat map and register</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="ra.css">
+<style>
+/* Proposal A: written for the Risk Owner. One heat map of the 5x5 rubric (inherent or residual) above a register that lists
+   breaches first, with the selected Risk and its rating drawer beside them. Stat cards filter; a heat map cell filters too. */
+.mapbar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Risks &middot; Risk appetite</p>
+      <h1 id="pageH">Where is residual risk above our appetite?</h1>
+      <p class="lede">Every Risk is rated on one 5&times;5 rubric, before and after its mitigating Controls. A residual score above the Organization's threshold is a breach and goes to the Risk Owners and to the Business Risk Owners whose portfolio covers the System. Open a Risk to rate it.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span><span id="appChip" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-register" role="tabpanel">
+      <div class="stats" id="stats" role="group" aria-label="Filter the register"></div>
+      <div class="cols2" style="margin-top:16px">
+        <div class="stack">
+          <section class="card" aria-labelledby="mH"><div class="card-h"><h2 id="mH">Heat map</h2><p id="mSub"></p></div><div class="card-b">
+            <div class="mapbar"><span class="seg" role="group" aria-label="Which rating"><button type="button" data-kind="res" id="kRes">Residual</button><button type="button" data-kind="inh" id="kInh">Inherent</button></span><span class="muted-s" id="mHint"></span></div>
+            <div id="heat"></div></div></section>
+          <section class="card" aria-labelledby="qH"><div class="card-h"><h2 id="qH">Register</h2><p id="qSub"></p></div><div id="lanes" style="margin-top:12px"></div></section>
+        </div>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Risk</h2><p id="dSub"></p></div><div class="card-b"><div id="detail"></div></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-appetite" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Appetite</h2><p>One threshold for the Organization</p></div><div class="card-b" id="thr"></div></section>
+        <section class="card"><div class="card-h"><h2>The rubric</h2><p>Likelihood &times; impact</p></div><div class="card-b" id="rub"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div style="margin-top:10px" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="ra.js"></script>
+<script>
+(function () {
+  const R = RA, $ = (id) => document.getElementById(id), esc = R.esc;
+  const LANES = [
+    ['breach', 'Above appetite', 'var(--bad)', 'Residual score over the threshold', (k) => R.state(k) === 'breach'],
+    ['partial', 'Residual not rated', 'var(--gold)', 'Inherent rated, residual still to do', (k) => R.state(k) === 'partial'],
+    ['legacy', 'Legacy assessment', 'var(--faint)', 'Only the old severity, never rated', (k) => R.state(k) === 'legacy'],
+    ['within', 'Within appetite', 'var(--ok)', 'Residual at or below the threshold', (k) => R.state(k) === 'within'],
+  ];
+  let tab = 'register', filter = null, kind = 'res', cell = null, sel = 'R-103', editing = false;
+  const vis = () => R.visible();
+  const inCell = (k) => !cell || (k[kind] && k[kind].l + ',' + k[kind].i === cell);
+  const list = (key) => vis().filter((k) => LANES.find((l) => l[0] === key)[4](k) && inCell(k));
+
+  function renderHead() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('appChip').textContent = 'Appetite ' + R.S.threshold + ' of 25 \u00b7 rubric ' + R.RUBRIC.version;
+    $('tabs').innerHTML = [['register', 'Register', vis().length], ['appetite', 'Appetite and rubric', ''], ['tasks', 'My tasks', R.tasks().length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['register', 'appetite', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function renderRegister() {
+    $('stats').innerHTML = LANES.map(([k, l, c, d]) => {
+      const tone = k === 'breach' ? 'danger' : k === 'within' ? 'ok' : k === 'partial' ? 'warn' : '';
+      const n = vis().filter(LANES.find((x) => x[0] === k)[4]).length;
+      return `<button type="button" class="card stat spot ${tone}" data-lane="${k}" aria-pressed="${filter === k}"><span class="k">${l}<em>${filter === k ? 'Showing' : 'Show'}</em></span><span class="v">${n}</span><span class="muted-s" style="grid-column:1/-1">${d}</span></button>`;
+    }).join('');
+    $('kRes').setAttribute('aria-pressed', kind === 'res'); $('kInh').setAttribute('aria-pressed', kind === 'inh');
+    $('mSub').textContent = (kind === 'res' ? 'Residual' : 'Inherent') + ' ratings \u00b7 rubric ' + R.RUBRIC.version;
+    $('mHint').textContent = cell ? 'Showing one cell. Click it again to clear.' : 'Click a cell to list its Risks. Unrated Risks are not on the map.';
+    $('heat').innerHTML = R.heat(vis(), kind, cell);
+    $('qSub').textContent = (filter ? 'Filtered: ' + LANES.find((l) => l[0] === filter)[1] : 'Breaches first') + (cell ? ' \u00b7 cell ' + cell.replace(',', '\u00d7') : '') + ' \u00b7 ' + R.fmt(R.TODAY);
+    $('lanes').innerHTML = LANES.filter(([k]) => !filter || filter === k).map(([k, l, c]) => {
+      const rs = list(k).sort((a, b) => R.score(b.res) - R.score(a.res));
+      const body = rs.map((x) => `<li class="pick" tabindex="0" data-pick="${x.id}" aria-current="${sel === x.id}"><div><div class="t">${esc(x.title)}</div><div class="s">${x.id} \u00b7 ${R.where(x)} \u00b7 ${esc(x.owner)}</div></div><div class="side">${R.ratingLine(x)}${x.treat ? `<span class="muted-s">${esc(x.treat.kind)}, ${R.fmt(x.treat.on)}</span>` : ''}</div></li>`).join('');
+      return `<div class="lane-h"><i style="background:${c}"></i>${l}<small>${rs.length}</small></div>` + (rs.length ? `<ul class="rl">${body}</ul>` : '<p class="muted-s" style="padding:12px 18px">Nothing here.</p>');
+    }).join('');
+    const k = R.byId(sel), ok = k && vis().includes(k);
+    $('dSub').textContent = ok ? k.id : '';
+    if (!ok) { $('detail').innerHTML = '<p class="muted-s">Pick a Risk from the register or the map.</p>'; return; }
+    if (editing && R.canRate()) {
+      $('detail').innerHTML = `<div class="stack"><div><b>${esc(k.title)}</b><div class="muted-s">${k.id} \u00b7 ${R.where(k)}</div></div><div id="edit"></div></div>`;
+      R.editor($('edit'), k.id, { mode: 'form', onSave: () => { editing = false; render(); }, onCancel: () => { editing = false; render(); } });
+    } else {
+      $('detail').innerHTML = (R.canRate() ? `<div class="row" style="margin-bottom:12px"><button type="button" class="btn primary" data-rate>${k.res ? 'Re-rate this Risk' : k.inh ? 'Rate the residual' : 'Rate this Risk'}</button></div>` : '') + R.summaryHtml(k);
+    }
+  }
+  function renderAppetite() { $('thr').innerHTML = R.thresholdHtml(); $('rub').innerHTML = R.rubricHtml(); }
+  function renderTasks() {
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label;
+    $('tasks').innerHTML = R.tasksHtml();
+  }
+  function render() { renderHead(); renderRegister(); renderAppetite(); renderTasks(); Kit.countUp(); }
+  R.bindThreshold($('pane-appetite'), render);
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('#edit')) return;
+    const l = e.target.closest('[data-lane]'); if (l) { filter = filter === l.dataset.lane ? null : l.dataset.lane; tab = 'register'; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const kd = e.target.closest('[data-kind]'); if (kd) { kind = kd.dataset.kind; cell = null; render(); return; }
+    const d = e.target.closest('[data-risk]'); if (d) { sel = d.dataset.risk; editing = false; render(); return; }
+    const c = e.target.closest('[data-cell]'); if (c) { cell = cell === c.dataset.cell ? null : c.dataset.cell; render(); return; }
+    const p = e.target.closest('[data-pick],[data-task]'); if (p) { sel = p.dataset.pick || p.dataset.task; editing = false; tab = 'register'; filter = null; cell = null; render(); return; }
+    if (e.target.closest('[data-rate]')) { editing = true; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick],[data-task]'); if (r) r.click(); } });
+  addEventListener('appbar:role', () => { editing = false; if (!vis().includes(R.byId(sel))) sel = (vis()[0] || {}).id; render(); });
+  Appbar.mount({
+    current: 'risks',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Risk appetite', label: 'Open the heat map and register', icon: 'risk', run: () => { tab = 'register'; render(); } },
+      { group: 'Risk appetite', label: 'Appetite threshold and rubric', icon: 'risk', run: () => { tab = 'appetite'; render(); } },
+      { group: 'Risk appetite', label: 'My tasks: breaches', icon: 'risk', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
