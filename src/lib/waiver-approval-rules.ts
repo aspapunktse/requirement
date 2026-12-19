@@ -9,6 +9,8 @@ import { isReadOnlySystemRole } from "@/lib/system-permissions";
  * - Request: only the System's current owner (`ownerId`), and never a read-only System role. Not an Admin who isn't the owner.
  * - Decide: a Risk Owner or an Admin (product-owner decision on #550: a Business Risk Owner can't, even for a System in their
  *   portfolio), who is neither the original requester nor the System's current owner. The same rule at every severity in the pilot.
+ * - Term (#604): an approval runs from the decision through `min(requested expiry, chosen date, decision day + 90)`; the approver may
+ *   choose an earlier date with a recorded reason. A renewal is a request linked to a current approval; approving it supersedes that one.
  * - Expiry: the requested date is a UTC calendar date, today or later and at most 90 calendar days ahead of the request. An approval
  *   is valid through its `expiresOn` and expired when the next UTC day starts, derived on every read (`waiverIsCurrent`), never stored.
  */
@@ -17,6 +19,12 @@ export const WAIVER_DECIDER_ROLES: UserRole[] = ["RISK_OWNER", "ADMIN"];
 
 /** The furthest an owner may ask a waiver to run: calendar days after the day of the request. */
 export const MAX_WAIVER_REQUEST_DAYS = 90;
+
+/** The longest an approved term may run: calendar days after the day of the decision (#604). */
+export const MAX_WAIVER_TERM_DAYS = 90;
+
+/** The expiry reminder starts this many calendar days before the last valid day, or at once for a term shorter than that (#604). */
+export const WAIVER_REMINDER_DAYS = 30;
 
 const DAY_MS = 86_400_000;
 
@@ -68,6 +76,38 @@ export function requestedExpiryProblem(requested: Date, now: Date): string | nul
   return null;
 }
 
+/**
+ * The term an approval gets when decided on the UTC day of `now`: through `min(requested, decision day + 90)`, or through `chosen`
+ * when the approver picks an earlier date. A `chosen` date after either cap, or before the decision day, is a problem (the caller
+ * refuses with 400). `shortened` says the approver cut the term below what it would have been, which needs a recorded reason.
+ */
+export function approvedTerm(requestedExpiry: Date, chosen: Date | null, now: Date): { ok: true; expiresOn: Date; shortened: boolean } | { ok: false; problem: string } {
+  const today = utcCalendarDay(now).getTime();
+  const decisionCap = today + MAX_WAIVER_TERM_DAYS * DAY_MS;
+  const cap = Math.min(requestedExpiry.getTime(), decisionCap);
+  if (chosen === null) return { ok: true, expiresOn: new Date(cap), shortened: false };
+  if (chosen.getTime() < today) return { ok: false, problem: "The approved expiry can't be before the day of the decision" };
+  if (chosen.getTime() > requestedExpiry.getTime()) return { ok: false, problem: "The approved expiry can't be after the requested expiry" };
+  if (chosen.getTime() > decisionCap) return { ok: false, problem: `The approved expiry can be at most ${MAX_WAIVER_TERM_DAYS} days after the decision` };
+  return { ok: true, expiresOn: chosen, shortened: chosen.getTime() < cap };
+}
+
+/** The latest expiry an approver may choose on the UTC day of `now` for a request asking for `requestedExpiry`. */
+export function maxApprovedExpiry(requestedExpiry: Date, now: Date): Date {
+  return new Date(Math.min(requestedExpiry.getTime(), utcCalendarDay(now).getTime() + MAX_WAIVER_TERM_DAYS * DAY_MS));
+}
+
+/**
+ * Where an APPROVED row stands for the expiry reminder on the UTC day of `now`, derived on every read: null before the reminder
+ * window opens (more than 30 days before `expiresOn`), EXPIRING from then through the last valid day (`daysLeft` counts 0 on it),
+ * EXPIRED from the next UTC day (`daysAgo` counts 1 on it). A term shorter than 30 days is in the window from the start.
+ */
+export function waiverReminder(expiresOn: Date, now: Date): { kind: "EXPIRING"; daysLeft: number } | { kind: "EXPIRED"; daysAgo: number } | null {
+  const daysLeft = Math.round((expiresOn.getTime() - utcCalendarDay(now).getTime()) / DAY_MS);
+  if (daysLeft < 0) return { kind: "EXPIRED", daysAgo: -daysLeft };
+  return daysLeft <= WAIVER_REMINDER_DAYS ? { kind: "EXPIRING", daysLeft } : null;
+}
+
 /** May `user` request a Waiver Approval on a System? Only its current owner, and never a read-only System role. */
 export function canRequestWaiverApproval(user: { id: string; role: UserRole }, system: { ownerId: string }): boolean {
   return system.ownerId === user.id && !isReadOnlySystemRole(user);
@@ -94,6 +134,8 @@ export const requestWaiverApprovalSchema = z
     compensatingExplanation: z.string().trim().max(4000).nullish(),
     riskId: z.string().min(1).nullish(),
     controlAssessmentId: z.string().min(1).nullish(),
+    // The current approval of this Control that the request renews (#604).
+    renewsId: z.string().min(1).nullish(),
   })
   .strict()
   .superRefine((value, context) => {
@@ -105,10 +147,19 @@ export const requestWaiverApprovalSchema = z
 
 export type RequestWaiverApprovalInput = z.infer<typeof requestWaiverApprovalSchema>;
 
-/** The decision body: a written reason is required for both outcomes. */
+/**
+ * The decision body: a written reason is required for both outcomes. An approval may carry `expiresOn` (a date earlier than the
+ * requested expiry and the 90-day cap) with `termReason` for shortening; the caps are checked against the decision day in the write.
+ */
 export const decideWaiverApprovalSchema = z
   .object({
     decision: z.enum(["APPROVE", "REJECT"]),
     reason: text("A written reason"),
+    expiresOn: z.string().nullish(),
+    termReason: z.string().trim().max(4000, "The reason for shortening is too long").nullish(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (value.expiresOn && parseCalendarDate(value.expiresOn) === null) context.addIssue({ code: "custom", path: ["expiresOn"], message: "The approved expiry must be a calendar date (YYYY-MM-DD)" });
+    if (value.decision === "REJECT" && (value.expiresOn || value.termReason)) context.addIssue({ code: "custom", path: ["expiresOn"], message: "A rejection has no term" });
+  });

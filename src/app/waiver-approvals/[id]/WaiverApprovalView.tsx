@@ -43,7 +43,7 @@ export function WaiverApprovalView({ approval }: { approval: WaiverApprovalDetai
       </div>
       {approval.system.closed && <p className="mb-4 rounded-[var(--rg-radius-md)] border border-rg-line p-3 text-sm">This System is closed, so the request can&apos;t be decided.</p>}
 
-      {approval.canDecide && <WaiverDecisionForm approvalId={approval.id} controlCode={approval.control.code} />}
+      {approval.canDecide && <WaiverDecisionForm approvalId={approval.id} controlCode={approval.control.code} maxExpiry={approval.maxExpiry ?? approval.requestedExpiry} />}
 
       <dl className="flex flex-col gap-4 text-sm">
         <Field label="Rationale">{approval.rationale}</Field>
@@ -64,6 +64,25 @@ export function WaiverApprovalView({ approval }: { approval: WaiverApprovalDetai
           </>
         )}
         {approval.expiresOn && <Field label="Expires">Valid through {day(approval.expiresOn)} (UTC)</Field>}
+        {approval.termReason && <Field label="Term shortened because">{approval.termReason}</Field>}
+        {approval.renewsId && (
+          <Field label="Renews">
+            <Link className="underline" href={`/waiver-approvals/${approval.renewsId}`}>
+              The earlier approval
+            </Link>
+            {approval.status === "PENDING" && ": it stays in force until this renewal is approved."}
+            {approval.status === "APPROVED" && `: replaced by this renewal on ${approval.decidedAt ? formatDay(approval.decidedAt) : "the decision date"}.`}
+            {approval.status === "REJECTED" && ": this renewal was rejected, the earlier approval keeps its term."}
+            {approval.status === "SUPERSEDED" && ": replaced by this renewal when it was approved, and since superseded in turn."}
+          </Field>
+        )}
+        {approval.supersededById && (
+          <Field label="Superseded by">
+            <Link className="underline" href={`/waiver-approvals/${approval.supersededById}`}>
+              The renewal or approval that took over
+            </Link>
+          </Field>
+        )}
       </dl>
       <p className="mt-6 text-sm text-rg-muted">A Waiver Approval is a separate record: it doesn&apos;t change the Control&apos;s Assessment status or any Framework scoring.</p>
     </div>

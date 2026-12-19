@@ -2950,6 +2950,12 @@ model WaiverApproval {
   supersededById          String?                             @unique
   supersededBy            WaiverApproval?                     @relation("WaiverApprovalSuperseded", fields: [supersededById], references: [id], onDelete: SetNull)
   supersedes              WaiverApproval?                     @relation("WaiverApprovalSuperseded")
+  // Why the approver ended the term before the requested expiry or the 90-day cap (#604); null when the term wasn't shortened.
+  termReason              String?
+  // The current approval this request renews (#604); null for a first request or a fresh one after expiry. Approving it supersedes that row.
+  renewsId                String?
+  renews                  WaiverApproval?                     @relation("WaiverApprovalRenewal", fields: [renewsId], references: [id], onDelete: SetNull)
+  renewals                WaiverApproval[]                    @relation("WaiverApprovalRenewal")
   createdAt               DateTime                            @default(now())
   updatedAt               DateTime                            @updatedAt
 
@@ -2957,6 +2963,7 @@ model WaiverApproval {
   @@index([status])
   @@index([requestedById])
   @@index([decidedById])
+  @@index([renewsId])
 }
 
 // A Control named as compensating for a Waiver Approval (#603): another Control that applied to the same System when it was requested.

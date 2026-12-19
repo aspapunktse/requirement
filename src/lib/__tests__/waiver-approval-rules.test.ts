@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canDecideWaiverApproval, canRequestWaiverApproval, parseCalendarDate, requestedExpiryProblem, waiverIsCurrent, waiverState } from "../waiver-approval-rules";
+import { approvedTerm, maxApprovedExpiry, waiverReminder, canDecideWaiverApproval, canRequestWaiverApproval, parseCalendarDate, requestedExpiryProblem, waiverIsCurrent, waiverState } from "../waiver-approval-rules";
 
 const at = (iso: string) => new Date(iso);
 
@@ -43,5 +43,33 @@ describe("waiver approval rules (#603)", () => {
     expect(canDecideWaiverApproval({ id: "own", role: "RISK_OWNER" }, approval, system)).toBe(false);
     expect(canDecideWaiverApproval({ id: "b", role: "BUSINESS_RISK_OWNER" }, approval, system)).toBe(false);
     expect(canDecideWaiverApproval({ id: "v", role: "REVIEWER" }, approval, system)).toBe(false);
+  });
+
+  it("gives a term of min(requested, chosen, decision day + 90) and refuses a chosen date outside it (#604)", () => {
+    const now = at("2026-12-18T15:00:00.000Z");
+    const date = (value: string) => parseCalendarDate(value)!;
+    expect(approvedTerm(date("2027-01-10"), null, now)).toEqual({ ok: true, expiresOn: date("2027-01-10"), shortened: false });
+    // The 90-day cap binds when the requested date is later (a request carried over from before).
+    expect(approvedTerm(date("2027-06-01"), null, now)).toEqual({ ok: true, expiresOn: date("2027-03-18"), shortened: false });
+    expect(approvedTerm(date("2027-01-10"), date("2027-01-05"), now)).toEqual({ ok: true, expiresOn: date("2027-01-05"), shortened: true });
+    expect(approvedTerm(date("2027-01-10"), date("2027-01-10"), now)).toMatchObject({ ok: true, shortened: false });
+    expect(approvedTerm(date("2027-01-10"), date("2026-12-18"), now)).toMatchObject({ ok: true, shortened: true });
+    expect(approvedTerm(date("2027-01-10"), date("2026-12-17"), now)).toMatchObject({ ok: false });
+    expect(approvedTerm(date("2027-01-10"), date("2027-01-11"), now)).toMatchObject({ ok: false });
+    expect(approvedTerm(date("2027-06-01"), date("2027-03-19"), now)).toMatchObject({ ok: false, problem: expect.stringMatching(/90 days/) });
+    expect(approvedTerm(date("2027-06-01"), date("2027-03-18"), now)).toMatchObject({ ok: true, shortened: false });
+    expect(maxApprovedExpiry(date("2027-01-10"), now)).toEqual(date("2027-01-10"));
+    expect(maxApprovedExpiry(date("2027-06-01"), now)).toEqual(date("2027-03-18"));
+  });
+
+  it("starts the reminder 30 days before the last valid day, turns it into a follow-up the next UTC day (#604)", () => {
+    const expiresOn = parseCalendarDate("2027-02-15")!;
+    expect(waiverReminder(expiresOn, at("2027-01-15T23:59:59.999Z"))).toBeNull();
+    expect(waiverReminder(expiresOn, at("2027-01-16T00:00:00.000Z"))).toEqual({ kind: "EXPIRING", daysLeft: 30 });
+    expect(waiverReminder(expiresOn, at("2027-02-15T23:59:59.999Z"))).toEqual({ kind: "EXPIRING", daysLeft: 0 });
+    expect(waiverReminder(expiresOn, at("2027-02-16T00:00:00.000Z"))).toEqual({ kind: "EXPIRED", daysAgo: 1 });
+    expect(waiverReminder(expiresOn, at("2027-06-01T00:00:00.000Z"))).toMatchObject({ kind: "EXPIRED" });
+    // A term shorter than 30 days is in the window from the first day.
+    expect(waiverReminder(parseCalendarDate("2026-12-28")!, at("2026-12-18T00:00:00.000Z"))).toEqual({ kind: "EXPIRING", daysLeft: 10 });
   });
 });
