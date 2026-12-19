@@ -313,23 +313,7 @@ function SourceCallouts({ row, canEdit }: { row: AssessmentRow; canEdit: boolean
   );
 }
 
-export function ControlDrawer({
-  row,
-  stale = false,
-  systemId,
-  userRole,
-  currentUserId,
-  systemOwnerId,
-  readOnly,
-  editAccess,
-  sensitivityLevels,
-  onClose,
-  onSaved,
-  onEvidenceChanged,
-  onQueriesChanged,
-  onReset,
-  onRemoved,
-}: {
+type ControlDrawerProps = {
   row: AssessmentRow;
   /** A stale Assessment: the Control no longer applies to the System. */
   stale?: boolean;
@@ -350,9 +334,26 @@ export function ControlDrawer({
   onReset: (row: AssessmentRowApi) => void;
   /** Called once a stale Assessment has been removed (stale rows only). */
   onRemoved: () => void;
-}) {
+};
+
+export function ControlDrawer({
+  row,
+  stale = false,
+  systemId,
+  userRole,
+  currentUserId,
+  systemOwnerId,
+  readOnly,
+  editAccess,
+  sensitivityLevels,
+  onClose,
+  onSaved,
+  onEvidenceChanged,
+  onQueriesChanged,
+  onReset,
+  onRemoved,
+}: ControlDrawerProps) {
   const { control, assessment, effective } = row;
-  const isSystemOwner = currentUserId === systemOwnerId;
   const canWaive = canWaiveControl({ id: currentUserId, role: userRole }, { ownerId: systemOwnerId }, control);
   const titleId = useId();
   const asideRef = useRef<HTMLElement>(null);
@@ -362,25 +363,8 @@ export function ControlDrawer({
     closeNow.current = onClose;
   });
 
-  const [status, setStatus] = useState<ControlAssessmentStatus>(assessment?.status ?? "NOT_STARTED");
-  const [evidence, setEvidence] = useState(assessment?.evidence ?? "");
-  const [notes, setNotes] = useState(assessment?.notes ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-
-  // Reset the form when the Assessment changes (a save, a reload). Done during render, not in an effect: an
-  // effect also ran once after mount and could overwrite a status the user had already picked.
-  // Keyed by the values the form shows, so adding or removing Evidence (which replaces the Assessment object) doesn't wipe an unsaved edit.
-  const formKey = JSON.stringify([assessment?.status ?? "NOT_STARTED", assessment?.evidence ?? "", assessment?.notes ?? ""]);
-  // (With the form's own defaults, so the stub Assessment the first Evidence record creates looks the same as none at all.)
-  const [syncedAssessment, setSyncedAssessment] = useState(formKey);
-  if (formKey !== syncedAssessment) {
-    setSyncedAssessment(formKey);
-    setStatus(assessment?.status ?? "NOT_STARTED");
-    setEvidence(assessment?.evidence ?? "");
-    setNotes(assessment?.notes ?? "");
-  }
+  const editor = useAssessmentEditor({ assessment, controlId: control.id, systemId, editAccess, canWaive, onSaved });
+  const { saving } = editor;
 
   // Focus goes into the drawer, Escape closes it (unless something else, like the palette, has focus), and
   // the page behind stays put.
@@ -441,48 +425,6 @@ export function ControlDrawer({
       sources: effective.sources,
       own: assessment ? { status: assessment.status, personSet: (assessment.assessedById ?? null) !== null } : null,
     }) === null;
-
-  const waiveOnly = editAccess === "waive-only";
-  const currentStatus = assessment?.status ?? "NOT_STARTED";
-  // A waive-only editor (a Risk Owner who doesn't own the System) may only pick Waived / Not Applicable;
-  // the current status stays visible but unselectable.
-  const availableStatuses = STATUS_KEYS.filter((candidate) =>
-    waiveOnly
-      ? STATUSES_REQUIRING_WAIVE_ROLE.includes(candidate) || candidate === currentStatus
-      : canWaive || !STATUSES_REQUIRING_WAIVE_ROLE.includes(candidate) || candidate === currentStatus,
-  );
-  // Saving a Waived / Not Applicable status this user can't set (it was set by someone else) would only be
-  // refused, so leave Save disabled until they pick another.
-  const canSave = (!waiveOnly || STATUSES_REQUIRING_WAIVE_ROLE.includes(status)) && (canWaive || !STATUSES_REQUIRING_WAIVE_ROLE.includes(status));
-
-  async function handleSave() {
-    setError(null);
-    setSaved(false);
-    setSaving(true);
-    try {
-      const response = await fetch(`/api/systems/${systemId}/assessments/${control.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status,
-          // A waive-only editor can't touch evidence: leave it as it is.
-          evidence: waiveOnly ? undefined : evidence || null,
-          notes: notes || null,
-        }),
-      });
-      if (!response.ok) {
-        setError(await errorOf(response, "Failed to save assessment"));
-        return;
-      }
-      const body = await response.json();
-      onSaved(body.assessment);
-      setSaved(true);
-    } catch {
-      setError("Failed to save assessment");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   const shownStatus = rowStatus(row);
   const sourceKey = rowSourceKey(row);
@@ -548,158 +490,338 @@ export function ControlDrawer({
             </p>
           )}
 
-          {!canEdit ? (
-            (assessment?.evidence || assessment?.notes) && (
-              <dl className="sc-readonly">
-                {assessment?.evidence && (
-                  <div>
-                    <dt>Evidence note</dt>
-                    <dd>{assessment.evidence}</dd>
-                  </div>
-                )}
-                {assessment?.notes && (
-                  <div>
-                    <dt>Notes</dt>
-                    <dd>{assessment.notes}</dd>
-                  </div>
-                )}
-              </dl>
-            )
-          ) : (
-            <form
-              className="sc-dform"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (canSave && !saving) void handleSave();
-              }}
-            >
-              {error && (
-                <p role="alert" className="sc-err">
-                  {error}
-                </p>
-              )}
-
-              <label className="sc-field">
-                <span>Status</span>
-                <select
-                  aria-label={`Status for ${control.code}`}
-                  value={status}
-                  onChange={(event) => {
-                    setStatus(event.target.value as ControlAssessmentStatus);
-                    setSaved(false);
-                  }}
-                >
-                  {availableStatuses.map((candidate) => (
-                    <option
-                      key={candidate}
-                      value={candidate}
-                      disabled={waiveOnly ? !STATUSES_REQUIRING_WAIVE_ROLE.includes(candidate) : !canWaive && STATUSES_REQUIRING_WAIVE_ROLE.includes(candidate)}
-                    >
-                      {CONTROL_ASSESSMENT_STATUS_LABEL[candidate]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {!waiveOnly && (
-                <label className="sc-field">
-                  <span>Evidence note (optional)</span>
-                  <input
-                    aria-label={`Evidence for ${control.code}`}
-                    value={evidence}
-                    onChange={(event) => {
-                      setEvidence(event.target.value);
-                      setSaved(false);
-                    }}
-                  />
-                </label>
-              )}
-
-              <label className="sc-field">
-                <span>{STATUSES_REQUIRING_WAIVE_ROLE.includes(status) && control.mandatory ? "Justification (required)" : "Notes (optional)"}</span>
-                <textarea
-                  aria-label={`Notes for ${control.code}`}
-                  value={notes}
-                  rows={3}
-                  onChange={(event) => {
-                    setNotes(event.target.value);
-                    setSaved(false);
-                  }}
-                />
-              </label>
-
-              {lastSetBy && <p className="sc-faint">{lastSetBy}</p>}
-
-              <div className="sc-btnrow">
-                <button type="submit" className="hc-btn primary" disabled={saving || !canSave}>
-                  Save
-                </button>
-                <button type="button" className="hc-btn" onClick={onClose}>
-                  Cancel
-                </button>
-                {saved && (
-                  <span role="status" className="sc-saved">
-                    Saved
-                  </span>
-                )}
-              </div>
-            </form>
-          )}
-          {!canEdit && lastSetBy && <p className="sc-faint">{lastSetBy}</p>}
-
-          <EvidenceSection
-            systemId={systemId}
-            controlId={control.id}
-            controlCode={control.code}
-            validityMonths={control.evidenceValidityMonths ?? null}
-            items={assessment?.evidenceItems ?? []}
-            canEdit={!readOnly && editAccess === "full"}
-            onChange={onEvidenceChanged}
+          <AssessmentEditor
+            control={control}
+            assessment={assessment}
+            canEdit={canEdit}
+            editor={editor}
+            lastSetBy={lastSetBy}
+            onClose={onClose}
           />
 
-          {/* Fully inherited coverage: only a freshness summary of the source's Evidence; renewal is requested at the source (#579). */}
-          {!stale && effective && isInheritanceSource(effective.source) && !isSharedSource(effective.source) && (
-            <InheritedEvidenceFreshness systemId={systemId} controlId={control.id} controlCode={control.code} />
-          )}
-
-          {/* Also on a stale Assessment: its setup is kept, and a Compliance Manager must still be able to reassign or disable it (#579 adds pausing). */}
-          <EvidenceRenewalCard endpoint={`/api/systems/${systemId}/assessments/${control.id}/renewal`} controlCode={control.code} />
-
-          {!stale && canEdit && (
-            <SelfAssessmentQuestion
-              control={control}
-              assessment={assessment}
-              systemId={systemId}
-              userRole={userRole}
-              currentUserId={currentUserId}
-              systemOwnerId={systemOwnerId}
-              editAccess={editAccess}
-              onAnswered={onSaved}
-            />
-          )}
-
-          {canReset && effective && <ResetToInherited control={control} effective={effective} systemId={systemId} onReset={onReset} />}
-
-          {/* Only an applicable Control can be waived (#603); the section loads itself and shows the request form to the System's owner. */}
-          {!stale && <WaiverApprovalSection systemId={systemId} controlId={control.id} canRequest={!readOnly && isSystemOwner} assessmentStatus={row.assessment?.status ?? null} />}
-
-          <ControlQueries
-            queries={row.queries}
+          <ControlAssessmentSections
+            row={row}
+            stale={stale}
             systemId={systemId}
-            controlId={control.id}
             userRole={userRole}
-            isSystemOwner={isSystemOwner}
+            currentUserId={currentUserId}
+            systemOwnerId={systemOwnerId}
             readOnly={readOnly}
-            canManage={row.canManageQueries}
-            onChange={onQueriesChanged}
+            editAccess={editAccess}
+            canEdit={canEdit}
+            canReset={canReset}
+            onSaved={onSaved}
+            onEvidenceChanged={onEvidenceChanged}
+            onQueriesChanged={onQueriesChanged}
+            onReset={onReset}
+            onRemoved={onRemoved}
           />
-
-          {stale && !readOnly && assessment && isSystemOwnerOrAdmin({ id: currentUserId, role: userRole }, { ownerId: systemOwnerId }) && (
-            <RemoveStaleAssessment control={control} systemId={systemId} hasOpenQuery={row.queries.some((query) => !query.resolved)} onRemoved={onRemoved} />
-          )}
         </div>
       </aside>
     </div>,
     document.body,
+  );
+}
+
+function useAssessmentEditor({
+  assessment,
+  controlId,
+  systemId,
+  editAccess,
+  canWaive,
+  onSaved,
+}: {
+  assessment: Assessment;
+  controlId: string;
+  systemId: string;
+  editAccess: AssessmentEditAccess;
+  canWaive: boolean;
+  onSaved: ControlDrawerProps["onSaved"];
+}) {
+  const [status, setStatus] = useState<ControlAssessmentStatus>(assessment?.status ?? "NOT_STARTED");
+  const [evidence, setEvidence] = useState(assessment?.evidence ?? "");
+  const [notes, setNotes] = useState(assessment?.notes ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  // Reset the form when the Assessment changes (a save, a reload). Done during render, not in an effect: an
+  // effect also ran once after mount and could overwrite a status the user had already picked.
+  // Keyed by the values the form shows, so adding or removing Evidence (which replaces the Assessment object) doesn't wipe an unsaved edit.
+  const formKey = JSON.stringify([assessment?.status ?? "NOT_STARTED", assessment?.evidence ?? "", assessment?.notes ?? ""]);
+  // (With the form's own defaults, so the stub Assessment the first Evidence record creates looks the same as none at all.)
+  const [syncedAssessment, setSyncedAssessment] = useState(formKey);
+  if (formKey !== syncedAssessment) {
+    setSyncedAssessment(formKey);
+    setStatus(assessment?.status ?? "NOT_STARTED");
+    setEvidence(assessment?.evidence ?? "");
+    setNotes(assessment?.notes ?? "");
+  }
+
+  const waiveOnly = editAccess === "waive-only";
+  const currentStatus = assessment?.status ?? "NOT_STARTED";
+  // A waive-only editor (a Risk Owner who doesn't own the System) may only pick Waived / Not Applicable;
+  // the current status stays visible but unselectable.
+  const availableStatuses = STATUS_KEYS.filter((candidate) =>
+    waiveOnly
+      ? STATUSES_REQUIRING_WAIVE_ROLE.includes(candidate) || candidate === currentStatus
+      : canWaive || !STATUSES_REQUIRING_WAIVE_ROLE.includes(candidate) || candidate === currentStatus,
+  );
+  // Saving a Waived / Not Applicable status this user can't set (it was set by someone else) would only be
+  // refused, so leave Save disabled until they pick another.
+  const canSave = (!waiveOnly || STATUSES_REQUIRING_WAIVE_ROLE.includes(status)) && (canWaive || !STATUSES_REQUIRING_WAIVE_ROLE.includes(status));
+
+  async function handleSave() {
+    setError(null);
+    setSaved(false);
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/systems/${systemId}/assessments/${controlId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status,
+          // A waive-only editor can't touch evidence: leave it as it is.
+          evidence: waiveOnly ? undefined : evidence || null,
+          notes: notes || null,
+        }),
+      });
+      if (!response.ok) {
+        setError(await errorOf(response, "Failed to save assessment"));
+        return;
+      }
+      const body = await response.json();
+      onSaved(body.assessment);
+      setSaved(true);
+    } catch {
+      setError("Failed to save assessment");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return {
+    status,
+    setStatus,
+    evidence,
+    setEvidence,
+    notes,
+    setNotes,
+    error,
+    saving,
+    saved,
+    setSaved,
+    waiveOnly,
+    availableStatuses,
+    canWaive,
+    canSave,
+    handleSave,
+  };
+}
+
+function AssessmentEditor({
+  control,
+  assessment,
+  canEdit,
+  editor,
+  lastSetBy,
+  onClose,
+}: {
+  control: Control;
+  assessment: Assessment;
+  canEdit: boolean;
+  editor: ReturnType<typeof useAssessmentEditor>;
+  lastSetBy: string | null;
+  onClose: () => void;
+}) {
+  const {
+    status, setStatus, evidence, setEvidence, notes, setNotes, error, saving, saved, setSaved,
+    waiveOnly, availableStatuses, canWaive, canSave, handleSave,
+  } = editor;
+
+  return (
+    <>
+      {!canEdit ? (
+        (assessment?.evidence || assessment?.notes) && (
+          <dl className="sc-readonly">
+            {assessment?.evidence && (
+              <div>
+                <dt>Evidence note</dt>
+                <dd>{assessment.evidence}</dd>
+              </div>
+            )}
+            {assessment?.notes && (
+              <div>
+                <dt>Notes</dt>
+                <dd>{assessment.notes}</dd>
+              </div>
+            )}
+          </dl>
+        )
+      ) : (
+        <form
+          className="sc-dform"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canSave && !saving) void handleSave();
+          }}
+        >
+          {error && (
+            <p role="alert" className="sc-err">
+              {error}
+            </p>
+          )}
+
+          <label className="sc-field">
+            <span>Status</span>
+            <select
+              aria-label={`Status for ${control.code}`}
+              value={status}
+              onChange={(event) => {
+                setStatus(event.target.value as ControlAssessmentStatus);
+                setSaved(false);
+              }}
+            >
+              {availableStatuses.map((candidate) => (
+                <option
+                  key={candidate}
+                  value={candidate}
+                  disabled={waiveOnly ? !STATUSES_REQUIRING_WAIVE_ROLE.includes(candidate) : !canWaive && STATUSES_REQUIRING_WAIVE_ROLE.includes(candidate)}
+                >
+                  {CONTROL_ASSESSMENT_STATUS_LABEL[candidate]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {!waiveOnly && (
+            <label className="sc-field">
+              <span>Evidence note (optional)</span>
+              <input
+                aria-label={`Evidence for ${control.code}`}
+                value={evidence}
+                onChange={(event) => {
+                  setEvidence(event.target.value);
+                  setSaved(false);
+                }}
+              />
+            </label>
+          )}
+
+          <label className="sc-field">
+            <span>{STATUSES_REQUIRING_WAIVE_ROLE.includes(status) && control.mandatory ? "Justification (required)" : "Notes (optional)"}</span>
+            <textarea
+              aria-label={`Notes for ${control.code}`}
+              value={notes}
+              rows={3}
+              onChange={(event) => {
+                setNotes(event.target.value);
+                setSaved(false);
+              }}
+            />
+          </label>
+
+          {lastSetBy && <p className="sc-faint">{lastSetBy}</p>}
+
+          <div className="sc-btnrow">
+            <button type="submit" className="hc-btn primary" disabled={saving || !canSave}>
+              Save
+            </button>
+            <button type="button" className="hc-btn" onClick={onClose}>
+              Cancel
+            </button>
+            {saved && (
+              <span role="status" className="sc-saved">
+                Saved
+              </span>
+            )}
+          </div>
+        </form>
+      )}
+      {!canEdit && lastSetBy && <p className="sc-faint">{lastSetBy}</p>}
+    </>
+  );
+}
+
+function ControlAssessmentSections({
+  row,
+  stale,
+  systemId,
+  userRole,
+  currentUserId,
+  systemOwnerId,
+  readOnly,
+  editAccess,
+  canEdit,
+  canReset,
+  onSaved,
+  onEvidenceChanged,
+  onQueriesChanged,
+  onReset,
+  onRemoved,
+}: Pick<
+  ControlDrawerProps,
+  "row" | "stale" | "systemId" | "userRole" | "currentUserId" | "systemOwnerId" | "readOnly" |
+  "editAccess" | "onSaved" | "onEvidenceChanged" | "onQueriesChanged" | "onReset" | "onRemoved"
+> & {
+  canEdit: boolean;
+  canReset: boolean;
+}) {
+  const { control, assessment, effective } = row;
+  const isSystemOwner = currentUserId === systemOwnerId;
+
+  return (
+    <>
+      <EvidenceSection
+        systemId={systemId}
+        controlId={control.id}
+        controlCode={control.code}
+        validityMonths={control.evidenceValidityMonths ?? null}
+        items={assessment?.evidenceItems ?? []}
+        canEdit={!readOnly && editAccess === "full"}
+        onChange={onEvidenceChanged}
+      />
+
+      {/* Fully inherited coverage: only a freshness summary of the source's Evidence; renewal is requested at the source (#579). */}
+      {!stale && effective && isInheritanceSource(effective.source) && !isSharedSource(effective.source) && (
+        <InheritedEvidenceFreshness systemId={systemId} controlId={control.id} controlCode={control.code} />
+      )}
+
+      {/* Also on a stale Assessment: its setup is kept, and a Compliance Manager must still be able to reassign or disable it (#579 adds pausing). */}
+      <EvidenceRenewalCard endpoint={`/api/systems/${systemId}/assessments/${control.id}/renewal`} controlCode={control.code} />
+
+      {!stale && canEdit && (
+        <SelfAssessmentQuestion
+          control={control}
+          assessment={assessment}
+          systemId={systemId}
+          userRole={userRole}
+          currentUserId={currentUserId}
+          systemOwnerId={systemOwnerId}
+          editAccess={editAccess}
+          onAnswered={onSaved}
+        />
+      )}
+
+      {canReset && effective && <ResetToInherited control={control} effective={effective} systemId={systemId} onReset={onReset} />}
+
+      {/* Only an applicable Control can be waived (#603); the section loads itself and shows the request form to the System's owner. */}
+      {!stale && <WaiverApprovalSection systemId={systemId} controlId={control.id} canRequest={!readOnly && isSystemOwner} assessmentStatus={row.assessment?.status ?? null} />}
+
+      <ControlQueries
+        queries={row.queries}
+        systemId={systemId}
+        controlId={control.id}
+        userRole={userRole}
+        isSystemOwner={isSystemOwner}
+        readOnly={readOnly}
+        canManage={row.canManageQueries}
+        onChange={onQueriesChanged}
+      />
+
+      {stale && !readOnly && assessment && isSystemOwnerOrAdmin({ id: currentUserId, role: userRole }, { ownerId: systemOwnerId }) && (
+        <RemoveStaleAssessment control={control} systemId={systemId} hasOpenQuery={row.queries.some((query) => !query.resolved)} onRemoved={onRemoved} />
+      )}
+    </>
   );
 }
