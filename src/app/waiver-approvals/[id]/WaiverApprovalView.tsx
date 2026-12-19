@@ -70,13 +70,16 @@ export function WaiverApprovalView({ approval }: { approval: WaiverApprovalDetai
             <Link className="underline" href={`/waiver-approvals/${approval.renewsId}`}>
               The earlier approval
             </Link>
-            : it stays in force until this renewal is approved.
+            {approval.status === "PENDING" && ": it stays in force until this renewal is approved."}
+            {approval.status === "APPROVED" && `: replaced by this renewal on ${approval.decidedAt ? formatDay(approval.decidedAt) : "the decision date"}.`}
+            {approval.status === "REJECTED" && ": this renewal was rejected, the earlier approval keeps its term."}
+            {approval.status === "SUPERSEDED" && ": replaced by this renewal when it was approved, and since superseded in turn."}
           </Field>
         )}
         {approval.supersededById && (
-          <Field label="Replaced by">
+          <Field label="Superseded by">
             <Link className="underline" href={`/waiver-approvals/${approval.supersededById}`}>
-              The approval that took over
+              The renewal or approval that took over
             </Link>
           </Field>
         )}

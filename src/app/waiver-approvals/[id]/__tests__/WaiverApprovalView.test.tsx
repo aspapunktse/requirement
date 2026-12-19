@@ -70,6 +70,22 @@ describe("WaiverApprovalView (#603)", () => {
     expect(screen.getByText("Patch lands earlier")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "The earlier approval" })).toHaveAttribute("href", "/waiver-approvals/w0");
     rerender(<WaiverApprovalView approval={{ ...base, status: "SUPERSEDED", state: "SUPERSEDED", expiresOn: "2027-01-05", supersededById: "w2" }} />);
-    expect(screen.getByRole("link", { name: "The approval that took over" })).toHaveAttribute("href", "/waiver-approvals/w2");
+    expect(screen.getByRole("link", { name: "The renewal or approval that took over" })).toHaveAttribute("href", "/waiver-approvals/w2");
+  });
+
+  it.each([
+    ["PENDING", /stays in force until this renewal is approved/],
+    ["APPROVED", /replaced by this renewal on 2 Dec 2026/],
+    ["REJECTED", /this renewal was rejected, the earlier approval keeps its term/],
+  ] as const)("words the Renews line by the renewal's status: %s (#604)", (status, text) => {
+    render(<WaiverApprovalView approval={{ ...base, status, state: status, renewsId: "w0", decidedAt: "2026-12-02T09:00:00.000Z", decidedBy: { id: "u2", name: "Rita Risk" }, decisionReason: "ok", expiresOn: status === "APPROVED" ? "2027-01-05" : null }} />);
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "The earlier approval" })).toHaveAttribute("href", "/waiver-approvals/w0");
+  });
+
+  it("shows Superseded by, linking the renewal, on the earlier record", () => {
+    render(<WaiverApprovalView approval={{ ...base, status: "SUPERSEDED", state: "SUPERSEDED", expiresOn: "2027-01-05", supersededById: "w2" }} />);
+    expect(screen.getByText("Superseded by")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /took over/ })).toHaveAttribute("href", "/waiver-approvals/w2");
   });
 });
