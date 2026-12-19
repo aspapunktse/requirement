@@ -90,7 +90,8 @@
       <div><div class="row"><h3 class="sub-h grow">Register export</h3><button class="btn" type="button" data-toggle="export">${exportOpen ? 'Hide' : 'Show'} the export</button></div>${exportOpen ? V.exportHtml() : '<p class="muted-s">The whole processing register as a CSV. What you get depends on your scope.</p>'}</div>`;
   }
   function renderStep() {
-    const a = cur();
+    let a = cur();
+    if (!a || !V.canSee(a)) { a = V.visible()[0]; if (!a) return; sel = a.id; }
     $('sH').textContent = (step + 1) + '. ' + STEPS[step][0];
     $('sSub').textContent = a.name;
     $('step').innerHTML = body(a) + `<div class="navrow"><button class="btn" type="button" data-nav="-1" ${step === 0 ? 'disabled' : ''}>Back</button><button class="btn primary" type="button" data-nav="1" ${step === 3 ? 'disabled' : ''}>Next: ${step < 3 ? STEPS[step + 1][0] : ''}</button></div>`;
@@ -109,7 +110,7 @@
   Appbar.mount({
     current: 'systems',
     proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
-    items: () => V.A.map((a) => ({ group: 'Processing activities', label: a.name, sub: V.oneLine(a), icon: 'system', run: () => { sel = a.id; step = 0; render(); } })),
+    items: () => V.visible().map((a) => ({ group: 'Processing activities', label: a.name, sub: V.oneLine(a), icon: 'system', run: () => { if (!V.canSee(a)) return; sel = a.id; step = 0; render(); } })),
   });
   render();
 })();
