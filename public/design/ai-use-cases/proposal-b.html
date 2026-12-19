@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>AI use cases: one use case, step by step</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="ai.css">
+<style>
+/* Proposal B: written for the use case owner. Pick one use case (or start a new one) and follow it through five steps:
+   describe it, classify it, the group's review, keep it current, and where it sits on the System. The steps carry the same
+   rules as the register, but each one explains what happens next in plain words. */
+.guide { display: grid; grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.guide > * { min-width: 0; }
+@media (max-width: 900px) { .guide { grid-template-columns: 1fr; } }
+.steps { list-style: none; margin: 0; padding: 8px 10px 14px; display: grid; gap: 2px; }
+.steps button { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 10px; cursor: pointer; }
+.steps button:hover { background: var(--raised); }
+.steps button:focus-visible { outline: 2px solid var(--accent); }
+.steps button[aria-current="step"] { background: var(--accent-soft); }
+.steps .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: .78rem; font-weight: 750; border: 1.5px solid var(--line); color: var(--muted); }
+.steps [aria-current="step"] .n { border-color: var(--accent); color: var(--accent); }
+.steps .done .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.steps .wait .n { border-style: dashed; border-color: var(--gold-ink); color: var(--gold-ink); }
+.steps b { display: block; font-size: .88rem; } .steps small { color: var(--muted); font-size: .76rem; }
+.nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.sib { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); font-size: .86rem; }
+.sib:last-child { border-bottom: 0; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; AI use cases</p>
+      <h1 id="pageH">One use case, step by step</h1>
+      <p class="lede">Describe what the AI does, say how risky it is under the EU AI Act, let the Review Group decide, and keep it current. If you later change the model, the data or the tier, the use case goes back for a new decision; any other edit is only logged. None of it touches the System&rsquo;s ATO.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span><span id="groupChip" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="guide">
+    <div class="stack">
+      <section class="card" aria-labelledby="lH">
+        <div class="card-h"><h2 id="lH">Use cases</h2><p id="lSub"></p></div>
+        <div style="margin-top:10px" id="list"></div>
+        <div class="card-b" style="padding-top:12px"><button type="button" class="btn primary" data-new>New use case</button></div>
+      </section>
+      <section class="card" aria-labelledby="stH" id="stepsCard">
+        <div class="card-h"><h2 id="stH">Steps</h2><p id="stSub"></p></div>
+        <ol class="steps" id="steps"></ol>
+      </section>
+    </div>
+    <section class="card" aria-labelledby="cH"><div class="card-h"><h2 id="cH">Step</h2><p id="cSub"></p></div><div class="card-b stack" id="content"></div></section>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="ai.js"></script>
+<script>
+(function () {
+  const A = AI, $ = (id) => document.getElementById(id), esc = A.esc;
+  const STEPS = [['Describe it', 'System, data, model, oversight'], ['Classify it', 'EU AI Act risk tier'], ['Review', 'The group decides, with a reason'], ['Keep it current', 'Changes and what they trigger'], ['On the System', 'Beside the System, not in its ATO']];
+  let sel = 'AIU-5', step = 1, creating = false;
+  const mineFirst = () => A.S.ucs.slice().sort((a, b) => (A.canEdit(b) - A.canEdit(a)));
+  const stepState = (u, i) => {
+    if (i === 3) return u.status === 'pending' ? 'wait' : 'done';
+    return 'done';
+  };
+
+  function renderList() {
+    const l = mineFirst();
+    $('lSub').textContent = A.S.ucs.filter((u) => A.canEdit(u)).length + ' you can edit';
+    $('list').innerHTML = `<ul class="rl">${l.map((u) => `<li class="pick" tabindex="0" data-pick="${u.id}" aria-current="${!creating && sel === u.id}"><div><div class="t">${esc(u.title)}</div><div class="s">${esc(A.sysName(u.sys))} \u00b7 ${esc(u.owner)}${A.canEdit(u) ? ' \u00b7 yours to edit' : ''}</div></div><div class="side">${A.stateChip(u)}</div></li>`).join('')}</ul>`;
+  }
+  function renderSteps() {
+    const card = $('stepsCard');
+    if (creating) { card.hidden = true; return; }
+    card.hidden = false;
+    const u = A.byId(sel);
+    $('stSub').textContent = u.id;
+    $('steps').innerHTML = STEPS.map(([t, s], i) => {
+      const k = i + 1, cls = stepState(u, k) === 'wait' ? 'wait' : k < step ? 'done' : '';
+      return `<li><button type="button" data-step="${k}" ${step === k ? 'aria-current="step"' : ''} class="${cls}"><span class="n">${k < step && cls !== 'wait' ? '\u2713' : k}</span><span><b>${t}</b><small>${s}</small></span></button></li>`;
+    }).join('');
+  }
+  function nav(u, k) {
+    return `<div class="nav">${k > 1 ? `<button type="button" class="btn" data-step="${k - 1}">Back</button>` : '<span></span>'}${k < 5 ? `<button type="button" class="btn primary" data-step="${k + 1}">Next: ${STEPS[k][0].toLowerCase()}</button>` : ''}</div>`;
+  }
+  function stepBody(u) {
+    switch (step) {
+      case 1: return `<p class="muted-s" style="margin:0">What is recorded about ${esc(u.title)}. Several use cases can share ${esc(A.sysName(u.sys))}; this is one of ${A.sysUcs(u.sys).length}.</p>${A.summary(u)}
+        ${A.canEdit(u) ? '<p class="muted-s" style="margin:0">To change something, go to <button type="button" class="btn ghost" data-step="4" style="padding:2px 6px">Keep it current</button>.</p>' : ''}${nav(u, 1)}`;
+      case 2: return `<p class="muted-s" style="margin:0">The risk tier follows the EU AI Act. It decides how much evidence the group looks for. ${u.tier === 'prohibited' ? 'A prohibited use case can only be rejected.' : 'Changing the tier sends an approved use case back for review.'}</p>
+        <div class="opts">${A.TIERS.map((t) => `<label class="opt"><span class="row"><input type="radio" disabled ${t.k === u.tier ? 'checked' : ''}> <b>${esc(t.label)}</b></span><span class="d">${esc(t.d)}</span></label>`).join('')}</div>${nav(u, 2)}`;
+      case 3: return `<div class="note"><b>Who decides.</b> ${esc(A.S.group)}, named in the App Setting. Its members: ${esc(A.members().join(', '))}.</div>
+        <div class="stack" style="gap:10px">${A.reviewPanel(u) || ''}</div>
+        <details class="sec"><summary>Which group is this?<small>App Setting</small></summary>${A.groupSetting()}</details>${nav(u, 3)}`;
+      case 4: return `<p class="muted-s" style="margin:0">Edit the use case here. The box under the form says, before you save, whether the change needs a new decision.</p>
+        ${A.editForm(u, { cards: true })}
+        <details class="sec" open><summary>History<small>${u.hist.length} entries, newest first</small></summary>${A.history(u)}</details>${nav(u, 4)}`;
+      default: {
+        const sib = A.sysUcs(u.sys);
+        return `${A.atoBox(u.sys)}
+        <div><h3 style="margin:0 0 8px;font-size:.88rem">Use cases on ${esc(A.sysName(u.sys))}</h3><div style="border:1px solid var(--line);border-radius:12px;overflow:hidden">${sib.map((x) => `<div class="sib"><span><b>${esc(x.title)}</b>${x.id === u.id ? ' <span class="muted-s">(this one)</span>' : ''}</span>${A.tierChip(x.tier)}${A.stateChip(x)}</div>`).join('')}</div></div>
+        ${nav(u, 5)}`;
+      }
+    }
+  }
+  function renderContent() {
+    if (creating) {
+      $('cH').textContent = 'New use case'; $('cSub').textContent = 'Describe it, pick the tier, send it';
+      $('content').innerHTML = `<p class="muted-s" style="margin:0">Fill in the record and choose the tier. It goes to the ${esc(A.S.group)} when you register it; until that group decides it is pending. <button type="button" class="btn ghost" data-cancel>Cancel</button></p>${A.newForm({ cards: true })}`;
+      return;
+    }
+    const u = A.byId(sel);
+    $('cH').textContent = STEPS[step - 1][0]; $('cSub').textContent = `Step ${step} of 5 \u00b7 ${u.title}`;
+    $('content').innerHTML = `<div class="row"><b style="font-size:1.05rem">${esc(u.title)}</b>${A.tierChip(u.tier)}${A.stateChip(u)}</div>${stepBody(u)}`;
+  }
+  function render() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('groupChip').textContent = 'Decided by: ' + A.S.group;
+    renderList(); renderSteps(); renderContent(); A.showFormImpacts();
+  }
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-new]')) { creating = true; render(); return; }
+    if (e.target.closest('[data-cancel]')) { creating = false; render(); return; }
+    const s = e.target.closest('[data-step]'); if (s) { step = +s.dataset.step; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { sel = p.dataset.pick; creating = false; step = 1; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick]'); if (r) r.click(); } });
+  A.bind((id) => { if (id) { sel = id; creating = false; } render(); }, (id) => { sel = id; creating = false; step = 3; render(); });
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'AI use cases', label: 'Register an AI use case', icon: 'system', run: () => { creating = true; render(); } },
+      { group: 'AI use cases', label: 'Go to the review step', icon: 'system', run: () => { creating = false; step = 3; render(); } },
+      { group: 'AI use cases', label: 'Go to keep it current', icon: 'system', run: () => { creating = false; step = 4; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

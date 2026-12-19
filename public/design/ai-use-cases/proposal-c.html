@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>AI use cases: from the System</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="ai.css">
+<style>
+/* Proposal C: written for the System Owner and the group member, starting from the System. Pick a System and see its use cases
+   as cards beside its ATO box (which the use cases never change). The review queue is a separate tab where a group member
+   decides each waiting use case in place, and the rules (who decides, what triggers a new review) sit on a third tab. */
+.split { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.split > * { min-width: 0; }
+@media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+.sysrow { padding: 12px 16px; border-bottom: 1px solid var(--line-soft); display: grid; gap: 6px; cursor: pointer; }
+.sysrow:hover { background: var(--raised); }
+.sysrow[aria-current="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.sysrow .t { font-weight: 700; }
+.ucs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.ucs > * { min-width: 0; }
+.uc { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; background: var(--surface); cursor: pointer; align-content: start; }
+.uc:hover { border-color: var(--accent); }
+.uc[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.uc.bad { border-style: dashed; }
+.uc .t { font-weight: 700; }
+.uc p { margin: 0; font-size: .82rem; color: var(--muted); }
+.qcard { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; background: var(--surface); }
+.trig { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.trig td, .trig th { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); text-align: left; }
+.trig th { font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--raised); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Systems &middot; AI use cases</p>
+      <h1 id="pageH">AI use cases on your Systems</h1>
+      <p class="lede">Start from a System: see every AI use case on it, its risk tier and the group&rsquo;s decision, beside the ATO it already has. The decision is information for the System page and never blocks the ATO. A System Owner registers and edits use cases; the AI Review Group decides them from the review queue.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span><span id="groupChip" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-systems" role="tabpanel">
+      <div class="split">
+        <section class="card" aria-labelledby="sH"><div class="card-h"><h2 id="sH">Systems</h2><p id="sSub"></p></div><div id="sysList" style="margin-top:10px"></div></section>
+        <div class="stack">
+          <section class="card" aria-labelledby="sdH"><div class="card-h"><h2 id="sdH">System</h2><p id="sdSub"></p></div><div class="card-b stack" id="sysHead"></div></section>
+          <section class="card" aria-labelledby="udH"><div class="card-h"><h2 id="udH">Use case</h2><p id="udSub"></p></div><div class="card-b" id="drawer"></div></section>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-queue" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>Review queue</h2><p id="qSub"></p></div><div class="card-b stack" id="queue"></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-rules" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Who decides</h2><p>App Setting, Admin only</p></div><div class="card-b" id="groupBox"></div></section>
+        <section class="card"><div class="card-h"><h2>What sends a use case back</h2><p>Reassessment</p></div><div class="card-b stack" id="rules"></div></section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="ai.js"></script>
+<script>
+(function () {
+  const A = AI, $ = (id) => document.getElementById(id), esc = A.esc;
+  let tab = 'systems', sysSel = 'SYS-18', sel = null, adding = false;
+
+  function renderHead() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('groupChip').textContent = 'Decided by: ' + A.S.group;
+    const q = A.S.ucs.filter((u) => u.status === 'pending').length;
+    $('tabs').innerHTML = [['systems', 'Systems', A.SYSTEMS.length], ['queue', 'Review queue', q], ['rules', 'Rules and group', '']].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['systems', 'queue', 'rules'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function renderSystems() {
+    $('sSub').textContent = A.SYSTEMS.length + ' with AI use cases or without';
+    $('sysList').innerHTML = A.SYSTEMS.map((s) => {
+      const l = A.sysUcs(s.id), w = l.filter((u) => u.status === 'pending').length;
+      return `<div class="sysrow" tabindex="0" data-sys="${s.id}" aria-current="${sysSel === s.id}"><div class="row"><span class="t grow">${esc(s.name)}</span>${A.atoChip(s)}</div>
+        <div class="muted-s">${s.id} \u00b7 owner ${esc(s.owner)} \u00b7 ${A.plural(l.length, 'use case')}${w ? ', ' + w + ' waiting' : ''}</div>${l.length ? A.tierMix(l) : ''}</div>`;
+    }).join('');
+    const s = A.sysOf(sysSel), l = A.sysUcs(sysSel);
+    $('sdSub').textContent = s.id;
+    $('sysHead').innerHTML = `<div class="row"><b style="font-size:1.1rem">${esc(s.name)}</b>${A.atoChip(s)}<span class="muted-s">owner ${esc(s.owner)}</span></div>
+      ${A.atoBox(s.id, false)}
+      <div class="row"><span class="muted-s grow">${A.plural(l.length, 'AI use case')} on this System. Several can share it; each is decided on its own.</span>${A.canCreate() ? '<button type="button" class="btn primary" data-add>Register a use case on this System</button>' : ''}</div>
+      ${l.length ? `<div class="ucs">${l.map((u) => `<div class="uc ${u.status === 'rejected' ? 'bad' : ''}" tabindex="0" data-pick="${u.id}" aria-current="${!adding && sel === u.id}"><div class="row"><span class="t grow">${esc(u.title)}</span></div>
+        <div class="row">${A.tierChip(u.tier)}${A.stateChip(u)}</div><p>${esc(u.intended)}</p><p><b>${esc(u.owner)}</b> \u00b7 ${esc(u.model)}</p></div>`).join('')}</div>` : '<p class="muted-s">No AI use cases on this System yet.</p>'}`;
+    const u = A.byId(sel);
+    if (adding) { $('udSub').textContent = 'New on ' + s.name; $('drawer').innerHTML = `<div class="stack"><button type="button" class="btn ghost" data-cancel style="justify-self:start">Cancel</button>${A.newForm({ sys: s.id, sysLocked: true })}</div>`; return; }
+    if (!u || u.sys !== sysSel) { $('udSub').textContent = ''; $('drawer').innerHTML = '<p class="muted-s">Pick a use case above to see its decision, change it or read its history.</p>'; return; }
+    $('udSub').textContent = u.id;
+    $('drawer').innerHTML = `<div class="stack"><div class="row"><b style="font-size:1.05rem">${esc(u.title)}</b>${A.tierChip(u.tier)}${A.stateChip(u)}</div>
+      <div class="stack" style="gap:10px">${A.reviewPanel(u)}</div>
+      <details class="sec" open><summary>The use case</summary>${A.summary(u)}</details>
+      <details class="sec"><summary>Change it<small>model, data and tier send it back</small></summary>${A.editForm(u)}</details>
+      <details class="sec"><summary>History<small>${u.hist.length} entries</small></summary>${A.history(u)}</details></div>`;
+  }
+  function renderQueue() {
+    const q = A.S.ucs.filter((u) => u.status === 'pending').sort((a, b) => b.why.length - a.why.length);
+    $('qSub').textContent = q.length + ' waiting \u00b7 ' + (A.isMember() ? 'you are in ' + A.S.group : 'you are not in ' + A.S.group);
+    $('queue').innerHTML = q.length ? q.map((u) => `<article class="qcard"><div class="row"><b style="font-size:1rem" class="grow">${esc(u.title)}</b>${A.tierChip(u.tier)}${A.stateChip(u)}</div>
+      <div class="muted-s">${u.id} \u00b7 on <a class="lk" href="#" data-goto="${u.id}" style="color:var(--accent);font-weight:650">${esc(A.sysName(u.sys))}</a> \u00b7 owner ${esc(u.owner)}</div>
+      <details class="sec"><summary>What is recorded</summary>${A.summary(u)}</details>
+      <div class="stack" style="gap:10px">${A.reviewPanel(u)}</div></article>`).join('')
+      : `<div class="done-state">${Kit.CHECK}<h3>The queue is empty</h3><p>Every AI use case has a decision from the ${esc(A.S.group)}.</p></div>`;
+  }
+  function renderRules() {
+    $('groupBox').innerHTML = A.groupSetting();
+    $('rules').innerHTML = `<table class="trig"><thead><tr><th>If this changes</th><th>An approved use case</th></tr></thead><tbody>
+      ${A.MATERIAL.map((m) => `<tr><td>${esc(m[1][0].toUpperCase() + m[1].slice(1))}</td><td><span class="chip s-back">Goes back to pending review</span></td></tr>`).join('')}
+      ${['Name', 'Intended use', 'Human oversight', 'Owner'].map((x) => `<tr><td>${x}</td><td><span class="chip plain">Only logged</span></td></tr>`).join('')}</tbody></table>
+      <div class="note"><b>ATO.</b> None of this changes a System\u2019s ATO. The decision and tier show on the System page next to it.</div>
+      <div class="note">A <b>prohibited</b> use case can be recorded so it is in the inventory, but it can only be rejected.</div>`;
+  }
+  function render() { renderHead(); renderSystems(); renderQueue(); renderRules(); A.showFormImpacts(); }
+  document.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); const u = A.byId(g.dataset.goto); sysSel = u.sys; sel = u.id; adding = false; tab = 'systems'; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    if (e.target.closest('[data-add]')) { adding = true; render(); return; }
+    if (e.target.closest('[data-cancel]')) { adding = false; render(); return; }
+    const s = e.target.closest('[data-sys]'); if (s) { sysSel = s.dataset.sys; sel = null; adding = false; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { sel = p.dataset.pick; adding = false; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-pick],[data-sys]'); if (r) r.click(); } });
+  A.bind((id) => { if (id) { const u = A.byId(id); if (u && tab === 'systems') { sel = id; sysSel = u.sys; adding = false; } } render(); },
+    (id) => { const u = A.byId(id); sysSel = u.sys; sel = id; adding = false; tab = 'systems'; render(); });
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => [
+      { group: 'AI use cases', label: 'AI use cases on the Systems', icon: 'system', run: () => { tab = 'systems'; render(); } },
+      { group: 'AI use cases', label: 'AI use case review queue', icon: 'system', run: () => { tab = 'queue'; render(); } },
+      { group: 'AI use cases', label: 'AI Review Group and reassessment rules', icon: 'system', run: () => { tab = 'rules'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
