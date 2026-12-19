@@ -92,3 +92,5 @@ dialog.pdf .paper .foot { border-top: 1px solid #cfd4da; padding-top: 8px; color
 dialog.pdf .paper .trend .ln { stroke: #1f5fbf; } dialog.pdf .paper .trend .dt { fill: #1f5fbf; }
 dialog.pdf .paper .trend text { fill: #566; } dialog.pdf .paper .trend .gl { stroke: #dde1e5; }
 dialog.pdf .scroll { overflow: auto; max-height: calc(92vh - 62px); }
+.stack { grid-template-columns: minmax(0, 1fr); }
+.stack > *, .cols2 > * { min-width: 0; }
