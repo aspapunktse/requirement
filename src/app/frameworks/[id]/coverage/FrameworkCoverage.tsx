@@ -335,6 +335,11 @@ export function FrameworkCoverage({ view }: { view: CoverageView }) {
               </span>
             )}
             {(framework.isBase || framework.reviewGroup) && <span className="fc-tag">{framework.isBase ? "Base Review Step" : framework.reviewGroup}</span>}
+            {framework.waiverCounts && (
+              <span className="fc-tag" title="Waiver Approvals on this Framework's mapped Controls, on the Systems you can see that have it in scope. They are reported beside the coverage and never change a score.">
+                Waiver Approvals: {framework.waiverCounts.pending} pending, {framework.waiverCounts.current} current, {framework.waiverCounts.expired} expired
+              </span>
+            )}
           </div>
           <FrameworkOwnerLine view={view} mutate={mutate} pending={pending} />
           <p className="hc-lede">

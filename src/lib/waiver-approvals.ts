@@ -241,7 +241,7 @@ export async function revokeWaiverApproval(actor: Actor, approvalId: string, sys
   }
 }
 
-const DETAIL_SELECT = {
+export const DETAIL_SELECT = {
   id: true,
   systemId: true,
   controlId: true,
@@ -271,10 +271,10 @@ const DETAIL_SELECT = {
   compensatingControls: { select: { control: { select: { id: true, code: true, title: true } } } },
 } satisfies Prisma.WaiverApprovalSelect;
 
-type DetailRow = Prisma.WaiverApprovalGetPayload<{ select: typeof DETAIL_SELECT }>;
+export type DetailRow = Prisma.WaiverApprovalGetPayload<{ select: typeof DETAIL_SELECT }>;
 
 /** One Waiver Approval as the page and the API show it, with what the reader may do with it. */
-function toDetail(row: DetailRow, actor: Actor, now: Date) {
+export function toDetail(row: DetailRow, actor: Actor, now: Date) {
   const closed = row.system.evaluationClosedAt !== null;
   return {
     id: row.id,
@@ -306,6 +306,9 @@ function toDetail(row: DetailRow, actor: Actor, now: Date) {
     endCauseLabel: row.endCause ? WAIVER_END_CAUSE_LABEL[row.endCause] : null,
     // For a pending request: the latest expiry the approver may choose today (the requested date or 90 days from now, whichever is sooner).
     maxExpiry: row.status === "PENDING" ? maxApprovedExpiry(row.requestedExpiry, now).toISOString().slice(0, 10) : null,
+    // May the reader file a request or a renewal on this Control now (#606): the System's current owner, on an open System. Whether a
+    // request is already pending or a current approval stands is the server's call when the request arrives.
+    canRequest: !closed && canRequestWaiverApproval(actor, row.system),
     canDecide: row.status === "PENDING" && !closed && canDecideWaiverApproval(actor, row, row.system),
     canWithdraw: row.status === "PENDING" && !closed && canWithdrawWaiverApproval(actor, row.system),
     canRevoke: waiverIsCurrent(row, now) && !closed && canRevokeWaiverApproval(actor, row.system),

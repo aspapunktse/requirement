@@ -6,6 +6,7 @@ import { EFFECTIVE_SCOPE_SELECT, withEffectiveScope } from "@/lib/effective-fram
 import { visibleSystemsWhere } from "@/lib/system-visibility";
 import { deriveStatusesFromData, readFrameworkDerivationDataWhere, type DerivationDb } from "@/lib/requirement-status";
 import { compliancePercentage, deriveRequirementStatus, type DerivedRequirementStatus } from "@/lib/requirement-status-rules";
+import { readWaiverReport } from "@/lib/waiver-approval-report";
 import { resolveImplementedByOrganization } from "@/lib/effective-status";
 import {
   canWriteJustifications,
@@ -13,6 +14,7 @@ import {
   type BoundaryStatement,
   type BoundaryStatementSection,
   type StatementStatus,
+  type StatementWaiverEntry,
 } from "@/lib/boundary-statement-rules";
 
 export * from "@/lib/boundary-statement-rules";
@@ -27,7 +29,7 @@ export async function loadBoundaryStatement(boundaryId: string, user: { id: stri
   return prisma.$transaction((tx) => readBoundaryStatement(boundaryId, user, tx), READ_SNAPSHOT);
 }
 
-export async function readBoundaryStatement(boundaryId: string, user: { id: string; role: UserRole }, tx: Prisma.TransactionClient): Promise<BoundaryStatement | null> {
+export async function readBoundaryStatement(boundaryId: string, user: { id: string; role: UserRole }, tx: Prisma.TransactionClient, now = new Date()): Promise<BoundaryStatement | null> {
   const boundary = await tx.complianceBoundary.findUnique({
     where: { id: boundaryId },
     select: {
@@ -93,6 +95,17 @@ export async function readBoundaryStatement(boundaryId: string, user: { id: stri
     const { bySystem } = await deriveStatusesFromData(data, classified, db);
     const rowsBySystem = classified.map((system) => new Map((bySystem.get(system.id) ?? []).map((row) => [row.requirementId, row.status])));
 
+    // Waiver Approvals beside the status (#606): only the counted Systems the acting user may see are read, so a hidden System adds
+    // nothing, not even to a count. Reported next to the status and the percentage, never into either.
+    const controlIds = [...new Set(data.requirements.flatMap((requirement) => requirement.controls.map((control) => control.id)))];
+    const waiver = await readWaiverReport(tx, systems.map((system) => system.id), controlIds, now);
+    const waiverByControl = new Map<string, StatementWaiverEntry[]>();
+    for (const state of waiver.states) {
+      const systemIndexOfState = systemIndex.get(state.systemId);
+      if (systemIndexOfState === undefined) continue;
+      waiverByControl.set(state.controlId, [...(waiverByControl.get(state.controlId) ?? []), { systemIndex: systemIndexOfState, controlCode: "", state: state.state, expiresOn: state.expiresOn, approvalId: state.approvalId }]);
+    }
+
     let met = 0;
     let applicable = 0;
     const rows = data.requirements.map((requirement) => {
@@ -122,9 +135,12 @@ export async function readBoundaryStatement(boundaryId: string, user: { id: stri
         organizationStatus,
         organizationOnly: requirement.controls.length > 0 && organizational.length === requirement.controls.length,
         storedJustification: storedByRequirement.get(requirement.id) ?? null,
+        waivers: requirement.controls
+          .flatMap((control) => (waiverByControl.get(control.id) ?? []).map((entry) => ({ ...entry, controlCode: control.code })))
+          .sort((a, b) => a.controlCode.localeCompare(b.controlCode, "en", { numeric: true }) || a.systemIndex - b.systemIndex),
       });
     });
-    sections.push({ framework, rows, met, applicable, percentage: compliancePercentage({ MET: met, applicable }) });
+    sections.push({ framework, rows, met, applicable, percentage: compliancePercentage({ MET: met, applicable }), waiverCounts: waiver.counts });
   }
   return { ...base, systems, sections };
 }

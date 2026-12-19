@@ -1,6 +1,8 @@
 import type { UserRole } from "@prisma/client";
 import { normalizeExclusionJustification } from "@/lib/statement-of-applicability-rules";
 import type { DerivedRequirementStatus } from "@/lib/requirement-status-rules";
+import type { WaiverCounts } from "@/lib/waiver-approval-lanes";
+import type { WaiverState } from "@/lib/waiver-approval-rules";
 
 export { normalizeExclusionJustification };
 
@@ -23,6 +25,20 @@ export type StatementStatus = Exclude<DerivedRequirementStatus, "NOT_APPLICABLE"
 /** The status of one counted System for one Requirement (Not Applicable included, for the drill-down). */
 export type StatementSystemStatus = [systemIndex: number, status: DerivedRequirementStatus];
 
+/**
+ * The Waiver Approval of one Control on one counted System the acting user may see (#606), beside the Requirement's status: the state of
+ * the record that stands for it, or NONE for a Waived Assessment with no time-limited approval. It never feeds the status or the percentage.
+ */
+export type StatementWaiverEntry = {
+  /** Index into `BoundaryStatement.systems`. */
+  systemIndex: number;
+  controlCode: string;
+  state: WaiverState | "NONE";
+  /** `YYYY-MM-DD`, the last valid UTC day; null unless an approval. */
+  expiresOn: string | null;
+  approvalId: string | null;
+};
+
 export type BoundaryStatementRow = {
   requirementId: string;
   code: string;
@@ -42,6 +58,8 @@ export type BoundaryStatementRow = {
   systemStatuses: StatementSystemStatus[];
   /** Counted Systems whose status is not listed, because the acting user may not see the System (counted in x of y, never named). */
   hiddenSystemCount: number;
+  /** The Waiver Approval state of each Control mapped to the Requirement, on each counted System the acting user may see. */
+  waivers: StatementWaiverEntry[];
   /** The authored text, only while the Requirement is excluded (a kept text is not presented as the reason of an included one). */
   justification: string | null;
   justificationMissing: boolean;
@@ -54,6 +72,8 @@ export type BoundaryStatementSection = {
   met: number;
   applicable: number;
   percentage: number | null;
+  /** Pending, current and expired Waiver Approvals on the Framework's Controls, over the counted Systems the acting user may see; never in `percentage`. */
+  waiverCounts: WaiverCounts;
 };
 
 export type BoundaryStatement = {
@@ -91,6 +111,7 @@ export function deriveStatementRow(input: {
   organizationStatus: StatementStatus | null;
   organizationOnly: boolean;
   storedJustification: string | null;
+  waivers?: StatementWaiverEntry[];
 }): BoundaryStatementRow {
   const { perSystem, organizationStatus } = input;
   const applicable = perSystem.filter((status): status is StatementStatus => status !== "NOT_APPLICABLE");
@@ -114,6 +135,7 @@ export function deriveStatementRow(input: {
     appliesToCount: applicable.length,
     systemStatuses,
     hiddenSystemCount: perSystem.length - systemStatuses.length,
+    waivers: input.waivers ?? [],
     justification: included ? null : text,
     justificationMissing: !included && text === null,
   };

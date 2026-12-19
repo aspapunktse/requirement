@@ -1,3 +1,4 @@
+import type { WaiverCounts } from "@/lib/waiver-approval-lanes";
 import type { MappingRelationship, UserRole } from "@prisma/client";
 import type { CoverageState } from "@/lib/coverage-state";
 import type { SignOffStatus } from "@/lib/mapping-relationship";
@@ -64,6 +65,11 @@ export type CoverageFramework = {
   owner: { id: string; name: string } | null;
   /** Systems the acting user can see that have the Framework in scope; null for a Draft (it reaches no System). */
   systems: number | null;
+  /**
+   * Pending, current and expired Waiver Approvals on this Framework's mapped Controls, over the Systems the acting user can see that
+   * have it in scope (#606); null for a Draft. Reported beside the coverage and never part of it or of any compliance figure.
+   */
+  waiverCounts: WaiverCounts | null;
 };
 
 /** One Control mapped to the Framework, and whether its owner marked it first round for the Framework (#319). */

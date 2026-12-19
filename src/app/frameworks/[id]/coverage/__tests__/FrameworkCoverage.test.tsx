@@ -81,7 +81,7 @@ const view = (over: Partial<CoverageView> = {}): CoverageView => ({
   role: "COMPLIANCE_MANAGER",
   roleLabel: "Compliance Manager",
   canCurate: true,
-  framework: { id: "f1", name: "Test Act", version: "2022", status: "PUBLISHED", isBase: false, strict: true, reviewGroup: "Network Review", owner: null, systems: 3 },
+  framework: { id: "f1", name: "Test Act", version: "2022", status: "PUBLISHED", isBase: false, strict: true, reviewGroup: "Network Review", owner: null, systems: 3, waiverCounts: { pending: 1, current: 2, expired: 3 } },
   frameworks: [
     { id: "f1", label: "Test Act:2022", status: "PUBLISHED" },
     { id: "f2", label: "Other Act:1", status: "DRAFT" },
@@ -154,7 +154,7 @@ describe("hero", () => {
   });
 
   it("marks the base Framework and a Draft", () => {
-    renderLedger({ framework: { ...view().framework, isBase: true, status: "DRAFT", strict: false, reviewGroup: null, systems: null } });
+    renderLedger({ framework: { ...view().framework, isBase: true, status: "DRAFT", strict: false, reviewGroup: null, systems: null, waiverCounts: null } });
     expect(screen.getByText("Base Framework")).toBeInTheDocument();
     expect(screen.getByText("Base Review Step")).toBeInTheDocument();
     expect(screen.getByText("Draft", { selector: "span" })).toBeInTheDocument();
@@ -515,7 +515,7 @@ describe("the Requirement drawer", () => {
     await openDrawerOf("A.5.1");
     expect(within(drawer()).getByText(/Derived live on the 3 Systems you can see that have Test Act:2022 in scope/)).toBeInTheDocument();
     cleanup();
-    renderLedger({ framework: { ...view().framework, status: "DRAFT", systems: null } });
+    renderLedger({ framework: { ...view().framework, status: "DRAFT", systems: null, waiverCounts: null } });
     await openDrawerOf("A.5.1");
     expect(within(drawer()).getByText("Test Act:2022 is a Draft, so this Requirement reaches no System until it is published.")).toBeInTheDocument();
   });

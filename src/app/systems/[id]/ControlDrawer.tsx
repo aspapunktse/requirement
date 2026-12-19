@@ -681,7 +681,7 @@ export function ControlDrawer({
           {canReset && effective && <ResetToInherited control={control} effective={effective} systemId={systemId} onReset={onReset} />}
 
           {/* Only an applicable Control can be waived (#603); the section loads itself and shows the request form to the System's owner. */}
-          {!stale && <WaiverApprovalSection systemId={systemId} controlId={control.id} canRequest={!readOnly && isSystemOwner} />}
+          {!stale && <WaiverApprovalSection systemId={systemId} controlId={control.id} canRequest={!readOnly && isSystemOwner} assessmentStatus={row.assessment?.status ?? null} />}
 
           <ControlQueries
             queries={row.queries}

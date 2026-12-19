@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { waiverStateText } from "@/lib/waiver-approval-lanes";
 import { frameworkLabel } from "@/lib/framework-label";
 import { exportHref } from "@/lib/boundary-statement-export";
 import { formatCompliancePercentage, DERIVED_STATUS_LABEL } from "@/lib/requirement-status-rules";
@@ -105,6 +106,12 @@ export function StatementPanel({ statement, headingId = "cb-statement-h", number
                       {included} included, {section.rows.length - included} excluded
                     </span>
                     <span className="cb-tag fw">{formatCompliancePercentage(section.percentage)}</span>
+                    <span
+                      className="cb-tag"
+                      title="Waiver Approvals on this Framework's Controls, on the counted Systems you can see. They are reported beside the statuses and never change them or the percentage."
+                    >
+                      Waiver Approvals: {section.waiverCounts.pending} pending, {section.waiverCounts.current} current, {section.waiverCounts.expired} expired
+                    </span>
                     <span className="cb-grow" />
                     <ExportLinks boundaryId={boundary.id} frameworkId={section.framework.id} csvLabel="Export section (CSV)" printLabel="Print section" />
                   </header>
@@ -223,6 +230,24 @@ function Drilldown({ row, statement }: { row: BoundaryStatementRow; statement: B
                     <Link href={`/systems/${system.id}`}>{system.name}</Link>
                     <span className="cb-grow" />
                     <span className="cb-tag">{DERIVED_STATUS_LABEL[status]}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {row.waivers.length > 0 && (
+            <ul className="cb-members" aria-label="Waiver Approvals">
+              {row.waivers.map((entry) => {
+                const system = statement.systems[entry.systemIndex];
+                return (
+                  <li key={`${entry.controlCode}:${system.id}`} className="cb-member">
+                    <span>
+                      {entry.controlCode} on <Link href={`/systems/${system.id}`}>{system.name}</Link>
+                    </span>
+                    <span className="cb-grow" />
+                    <span className="cb-tag" title="The Waiver Approval beside the status; it doesn't change it">
+                      Waiver Approval: {waiverStateText(entry.state, entry.expiresOn)}
+                    </span>
                   </li>
                 );
               })}
