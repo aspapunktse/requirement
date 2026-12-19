@@ -28,6 +28,19 @@ const json = (response: Response) => response.json();
 const policyIds: string[] = [];
 
 const URL_V1 = "https://docs.example.test/aup/v1";
+/** A version approved and published yesterday (slice 2, #611, records who approved it, the number and the dates; the database requires them). */
+const APPROVED_V1 = () => ({
+  state: "APPROVED" as const,
+  documentUrl: URL_V1,
+  revision: "MAJOR" as const,
+  versionMajor: 1,
+  versionMinor: 0,
+  submittedById: users.admin,
+  submittedAt: new Date(Date.now() - 2 * 86_400_000),
+  approvedById: users.cm,
+  approvedAt: new Date(Date.now() - 86_400_000),
+  publishedOn: new Date(Date.UTC(2026, 0, 1)),
+});
 
 async function create(who: string, body: Record<string, unknown> = {}) {
   const response = await POST(
@@ -378,13 +391,13 @@ describe("reading", { timeout: 30_000 }, () => {
 
   it("will show an approved policy to its readers only (the rule slice 2 relies on)", async () => {
     const approved = (await create("admin", { title: `Test 610 Approved ${suffix}`, readers: { audience: "ROLES", roles: ["VIEWER"] } })).id;
-    await prisma.organizationPolicyVersion.create({ data: { policyId: approved, state: "APPROVED", documentUrl: URL_V1, authorId: users.admin } });
+    await prisma.organizationPolicyVersion.create({ data: { policyId: approved, ...APPROVED_V1(), authorId: users.admin } });
     expect((await get("viewer", approved)).status).toBe(200);
     expect((await get("auditor", approved)).status).toBe(404);
     const { policy } = await json(await get("viewer", approved));
     expect(policy).toMatchObject({ draft: null, history: [], canEditDraft: false, canEdit: false });
     const everyone = (await create("admin", { title: `Test 610 Approved All ${suffix}`, readers: { audience: "ALL_USERS" } })).id;
-    await prisma.organizationPolicyVersion.create({ data: { policyId: everyone, state: "APPROVED", documentUrl: URL_V1, authorId: users.admin } });
+    await prisma.organizationPolicyVersion.create({ data: { policyId: everyone, ...APPROVED_V1(), authorId: users.admin } });
     expect((await get("auditor", everyone)).status).toBe(200);
   });
 });
@@ -398,7 +411,7 @@ describe("the Policies line of a Control's page", { timeout: 30_000 }, () => {
     expect((await loadControlPageView(as("cm", "COMPLIANCE_MANAGER"), code))?.policies).toEqual([{ id, title }]);
     expect((await loadControlPageView(as("owner", "SYSTEM_OWNER"), code))?.policies).toEqual([{ id, title }]);
     expect((await loadControlPageView(as("viewer", "VIEWER"), code))?.policies).toEqual([]);
-    await prisma.organizationPolicyVersion.create({ data: { policyId: id, state: "APPROVED", documentUrl: URL_V1, authorId: users.admin } });
+    await prisma.organizationPolicyVersion.create({ data: { policyId: id, ...APPROVED_V1(), authorId: users.admin } });
     expect((await loadControlPageView(as("viewer", "VIEWER"), code))?.policies).toEqual([{ id, title }]);
   });
 });

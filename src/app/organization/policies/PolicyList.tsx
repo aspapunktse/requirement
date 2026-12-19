@@ -52,6 +52,7 @@ export function PolicyList({ policies, choices }: { policies: PolicyListRow[]; c
                   <th>Policy</th>
                   <th>Owner</th>
                   <th>Controls</th>
+                  <th>Version</th>
                   <th>Readers</th>
                   <th>Review every</th>
                 </tr>
@@ -60,12 +61,14 @@ export function PolicyList({ policies, choices }: { policies: PolicyListRow[]; c
                 {policies.map((policy) => (
                   <tr key={policy.id}>
                     <td>
-                      <Link href={`/organization/policies/${policy.id}`}>{policy.title}</Link> {policy.hasDraft && <span className="pl-tag">Draft</span>}
+                      <Link href={`/organization/policies/${policy.id}`}>{policy.title}</Link> {policy.hasDraft && <span className="pl-tag">Draft</span>}{" "}
+                      {policy.awaitingApproval && <span className="pl-tag">Awaiting approval</span>}
                     </td>
                     <td>
                       {policy.owner.name} {policy.owner.deactivated && <span className="pl-tag">deactivated</span>}
                     </td>
                     <td>{policy.controls.map((control) => control.code).join(", ")}</td>
+                    <td>{policy.currentLabel ?? "—"}</td>
                     <td>{policy.readersLabel}</td>
                     <td>{policy.cadenceMonths} months</td>
                   </tr>

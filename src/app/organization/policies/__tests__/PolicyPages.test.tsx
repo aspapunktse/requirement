@@ -33,10 +33,12 @@ const row = (over: Partial<PolicyListRow> = {}): PolicyListRow => ({
   controls: [choices.controls[0]],
   hasApprovedVersion: false,
   hasDraft: false,
+  currentLabel: null,
+  awaitingApproval: false,
   updatedAt: "2026-12-18T10:00:00.000Z",
   ...over,
 });
-const view = (over: Partial<PolicyView> = {}): PolicyView => ({ ...row(), canEdit: true, canEditDraft: true, draft: null, history: [], ...over });
+const view = (over: Partial<PolicyView> = {}): PolicyView => ({ ...row(), canEdit: true, canEditDraft: true, draft: null, current: null, submitted: null, approved: [], history: [], ...over });
 
 function stubFetch(status: number, body: unknown) {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status }));
@@ -132,7 +134,7 @@ describe("DraftForm (#610)", () => {
     unmount();
 
     const patch = stubFetch(200, { changed: true });
-    render(<DraftForm policyId="p1" draft={{ id: "d1", documentUrl: "https://docs.example/aup-v2", summary: null, authorName: "Olive", createdAt: "", updatedAt: "" }} onDone={onDone} />);
+    render(<DraftForm policyId="p1" draft={{ id: "d1", documentUrl: "https://docs.example/aup-v2", summary: null, authorName: "Olive", createdAt: "", updatedAt: "", copy: null, returnReason: null }} onDone={onDone} />);
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(patch).toHaveBeenCalled());
     expect((patch.mock.calls[0] as unknown as [string, RequestInit])[1].method).toBe("PATCH");

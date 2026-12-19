@@ -116,22 +116,26 @@ model User {
   entraObjectId        String?
 
   // Vendors this User created or retired (#561); deleting the User keeps the Vendor and clears who did it.
-  vendorsCreated                 Vendor[]                    @relation("VendorCreatedBy")
-  vendorsRetired                 Vendor[]                    @relation("VendorRetiredBy")
+  vendorsCreated                      Vendor[]                        @relation("VendorCreatedBy")
+  vendorsRetired                      Vendor[]                        @relation("VendorRetiredBy")
   // Vendor review programmes and reviews this User owns or reviews (#568). Not deletable while they hold one: reassign first.
-  vendorReviewProgrammesOwned    VendorReviewProgramme[]     @relation("VendorReviewProgrammeOwner")
-  vendorReviewProgrammesReviewed VendorReviewProgramme[]     @relation("VendorReviewProgrammeReviewer")
-  vendorReviewsOwned             VendorReview[]              @relation("VendorReviewOwner")
-  vendorReviewsReviewed          VendorReview[]              @relation("VendorReviewReviewer")
-  vendorReviewsEscalatedToMe     VendorReview[]              @relation("VendorReviewEscalatedTo")
-  vendorReviewFollowUps          VendorReviewFollowUp[]      @relation("VendorReviewFollowUpOwner")
+  vendorReviewProgrammesOwned         VendorReviewProgramme[]         @relation("VendorReviewProgrammeOwner")
+  vendorReviewProgrammesReviewed      VendorReviewProgramme[]         @relation("VendorReviewProgrammeReviewer")
+  vendorReviewsOwned                  VendorReview[]                  @relation("VendorReviewOwner")
+  vendorReviewsReviewed               VendorReview[]                  @relation("VendorReviewReviewer")
+  vendorReviewsEscalatedToMe          VendorReview[]                  @relation("VendorReviewEscalatedTo")
+  vendorReviewFollowUps               VendorReviewFollowUp[]          @relation("VendorReviewFollowUpOwner")
   // Organization Policies this User owns and the policy versions they wrote (#610). Not deletable while they hold one: reassign first.
-  organizationPoliciesOwned      OrganizationPolicy[]        @relation("OrganizationPolicyOwner")
-  organizationPolicyVersions     OrganizationPolicyVersion[] @relation("OrganizationPolicyVersionAuthor")
+  organizationPoliciesOwned           OrganizationPolicy[]            @relation("OrganizationPolicyOwner")
+  organizationPolicyVersions          OrganizationPolicyVersion[]     @relation("OrganizationPolicyVersionAuthor")
+  // Policy versions this User submitted and approved, and the retained copies they uploaded (#611).
+  organizationPolicyVersionsSubmitted OrganizationPolicyVersion[]     @relation("OrganizationPolicyVersionSubmitter")
+  organizationPolicyVersionsApproved  OrganizationPolicyVersion[]     @relation("OrganizationPolicyVersionApprover")
+  organizationPolicyFilesUploaded     OrganizationPolicyVersionFile[] @relation("OrganizationPolicyFileUploadedBy")
   // Waiver Approvals this User requested and decided (#603). Not deletable while they hold one: the record names who asked and who decided.
-  waiverApprovalsRequested       WaiverApproval[]            @relation("WaiverApprovalRequester")
-  waiverApprovalsDecided         WaiverApproval[]            @relation("WaiverApprovalDecider")
-  waiverApprovalsEnded           WaiverApproval[]            @relation("WaiverApprovalEnder")
+  waiverApprovalsRequested            WaiverApproval[]                @relation("WaiverApprovalRequester")
+  waiverApprovalsDecided              WaiverApproval[]                @relation("WaiverApprovalDecider")
+  waiverApprovalsEnded                WaiverApproval[]                @relation("WaiverApprovalEnder")
 
   statSnapshots                      StatSnapshot[]
   appSettingsChanged                 AppSetting[]                        @relation("AppSettingUpdatedBy")
@@ -2811,11 +2815,18 @@ enum PolicyAudience {
   ROLES
 }
 
-// A Policy Version's state (#610). Slice 1 only creates DRAFT; SUBMITTED and APPROVED belong to the approval slice (#611).
+// A Policy Version's state (#610, #611). DRAFT is editable; SUBMITTED waits for an Admin's decision and is read-only; APPROVED is
+// immutable. An Admin who sends a SUBMITTED version back makes it a DRAFT again.
 enum PolicyVersionState {
   DRAFT
   SUBMITTED
   APPROVED
+}
+
+// What the approver decides a version is (#611): a major revision asks every reader for a fresh acknowledgement (#612), a minor one doesn't.
+enum PolicyRevision {
+  MAJOR
+  MINOR
 }
 
 enum OrganizationPolicyHistoryKind {
@@ -2823,6 +2834,11 @@ enum OrganizationPolicyHistoryKind {
   POLICY_UPDATED
   DRAFT_CREATED
   DRAFT_UPDATED
+  DRAFT_COPY_ATTACHED
+  DRAFT_COPY_REMOVED
+  VERSION_SUBMITTED
+  VERSION_APPROVED
+  VERSION_SENT_BACK
 }
 
 // An Organization Policy (#610, part of #552; CONTEXT.md "Organization Policy"): a governing document the Organization keeps, owned
@@ -2860,23 +2876,58 @@ model OrganizationPolicyControl {
   @@index([controlId])
 }
 
-// A version of a policy (#610). A DRAFT holds the version-specific link to the document system and a summary of what changed; at
-// most one draft per policy (a partial unique index written by hand in the migration). The approval slice (#611) adds the retained
-// copy, approver, major/minor, number and dates, and an approved version never changes.
+// A version of a policy (#610, #611). A DRAFT holds the version-specific link to the document system, a summary of what changed and
+// the retained copy (`file`); at most one DRAFT and at most one SUBMITTED per policy (partial unique indexes written by hand in the
+// migrations). Submitting records `submittedById` (the version's author for the approval rule: the approver is a different Admin).
+// Approving records `revision` (the approver's MAJOR or MINOR), the number (`versionMajor`.`versionMinor`, sequential per policy),
+// `approvedById`, `approvedAt` and `publishedOn` (a UTC calendar day, never before the approval day). An APPROVED version never
+// changes: the API refuses every write to it. A version is current from `publishedOn` until a later one is. Sending a version back
+// makes it a DRAFT again with `returnReason`, and clears the submission.
 model OrganizationPolicyVersion {
-  id          String             @id @default(cuid())
-  policyId    String
-  policy      OrganizationPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
-  state       PolicyVersionState @default(DRAFT)
-  documentUrl String
-  summary     String?
-  authorId    String
-  author      User               @relation("OrganizationPolicyVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
+  id            String                         @id @default(cuid())
+  policyId      String
+  policy        OrganizationPolicy             @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  state         PolicyVersionState             @default(DRAFT)
+  documentUrl   String
+  summary       String?
+  authorId      String
+  author        User                           @relation("OrganizationPolicyVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  submittedById String?
+  submittedBy   User?                          @relation("OrganizationPolicyVersionSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  submittedAt   DateTime?
+  returnReason  String?
+  revision      PolicyRevision?
+  versionMajor  Int?
+  versionMinor  Int?
+  approvedById  String?
+  approvedBy    User?                          @relation("OrganizationPolicyVersionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt    DateTime?
+  publishedOn   DateTime?                      @db.Date
+  file          OrganizationPolicyVersionFile?
+  createdAt     DateTime                       @default(now())
+  updatedAt     DateTime                       @updatedAt
 
   @@index([policyId, state])
   @@index([authorId])
+  @@index([submittedById])
+  @@index([approvedById])
+}
+
+// The retained copy of a policy version (#611): the file the approved text is frozen in, stored like a Document Requirement's file
+// (same size and type rules, `system-document-file.ts`). One per version; attached to the draft, read-only once submitted.
+model OrganizationPolicyVersionFile {
+  id           String                    @id @default(cuid())
+  versionId    String                    @unique
+  version      OrganizationPolicyVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  fileName     String
+  contentType  String
+  size         Int
+  data         Bytes
+  // Hex SHA-256 of `data`, set on upload.
+  sha256       String
+  uploadedAt   DateTime                  @default(now())
+  uploadedById String?
+  uploadedBy   User?                     @relation("OrganizationPolicyFileUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
 }
 
 // The policy's own history (#610): who created or changed the policy or a draft, when and what. Append-only, written in the same

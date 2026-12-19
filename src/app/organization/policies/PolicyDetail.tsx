@@ -4,11 +4,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { PolicyView } from "@/lib/organization-policies";
+import { DecisionForm } from "./DecisionForm";
+import { DraftCopy } from "./DraftCopy";
 import { DraftForm } from "./DraftForm";
 import { PolicyForm } from "./PolicyForm";
+import { SubmitDraft } from "./SubmitDraft";
+import { VersionDetails } from "./VersionDetails";
 import type { PolicyChoices } from "./policy-types";
 
-/** One policy (#610): its details, an edit form for Admins and Compliance Managers, the draft for those who can edit it, and its history. */
+/**
+ * One policy (#610, #611): its details, an edit form for Admins and Compliance Managers, the current version for every reader and,
+ * for those who can edit the draft, the draft (with its retained copy and the submit button), the version waiting for an Admin's
+ * decision (with the decision form for an Admin who didn't submit it), the approved versions and the history.
+ */
 export function PolicyDetail({ policy, choices }: { policy: PolicyView; choices: PolicyChoices | null }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -71,15 +79,72 @@ export function PolicyDetail({ policy, choices }: { policy: PolicyView; choices:
         </div>
       </section>
 
-      {policy.canEditDraft && (
+      {policy.current && (
+        <section className="hc-card" aria-labelledby="pl-current-h">
+          <div className="hc-card-h">
+            <h2 id="pl-current-h">Current version</h2>
+          </div>
+          <div className="pl-body">
+            <VersionDetails policyId={policy.id} version={policy.current} />
+          </div>
+        </section>
+      )}
+
+      {policy.canEditDraft && policy.submitted && (
+        <section className="hc-card" aria-labelledby="pl-submitted-h">
+          <div className="hc-card-h">
+            <h2 id="pl-submitted-h">Waiting for approval</h2>
+          </div>
+          <div className="pl-body">
+            <VersionDetails policyId={policy.id} version={policy.submitted} />
+            {policy.submitted.canDecide ? (
+              <DecisionForm policyId={policy.id} versionId={policy.submitted.id} onDone={() => router.refresh()} />
+            ) : (
+              <p className="muted">An Admin other than the one who submitted this version approves it or sends it back. It can&apos;t be edited meanwhile.</p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {policy.canEditDraft && !(policy.submitted && !policy.draft) && (
         <section className="hc-card" aria-labelledby="pl-draft-h">
           <div className="hc-card-h">
             <h2 id="pl-draft-h">Draft version</h2>
           </div>
           <div className="pl-body">
             {!policy.draft && <p className="muted">There is no draft. Start one with the link to the new version of the document.</p>}
-            <DraftForm key={policy.draft?.updatedAt ?? "none"} policyId={policy.id} draft={policy.draft} onDone={() => router.refresh()} />
-            {policy.draft && <p className="muted">Started by {policy.draft.authorName}. A draft stays editable until it is submitted for approval.</p>}
+            {policy.draft?.returnReason && (
+              <p className="pl-returned" role="status">
+                Sent back by an Admin: {policy.draft.returnReason}
+              </p>
+            )}
+            {/* Keyed on the saved text, not updatedAt: attaching or removing the copy also bumps updatedAt, and a remount then would drop unsaved edits. */}
+            <DraftForm key={policy.draft ? `${policy.draft.id}|${policy.draft.documentUrl}|${policy.draft.summary ?? ""}` : "none"} policyId={policy.id} draft={policy.draft} onDone={() => router.refresh()} />
+            {policy.draft && (
+              <>
+                <DraftCopy policyId={policy.id} versionId={policy.draft.id} copy={policy.draft.copy} onDone={() => router.refresh()} />
+                <SubmitDraft policyId={policy.id} draft={policy.draft} onDone={() => router.refresh()} />
+                <p className="muted">Started by {policy.draft.authorName}. A draft stays editable until it is submitted for approval.</p>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
+      {policy.canEditDraft && policy.approved.length > 0 && (
+        <section className="hc-card" aria-labelledby="pl-versions-h">
+          <div className="hc-card-h">
+            <h2 id="pl-versions-h">Approved versions</h2>
+          </div>
+          <div className="pl-body">
+            {policy.approved.map((version) => (
+              <details key={version.id} open={version.status === "SCHEDULED"}>
+                <summary>
+                  {version.label} · {version.publishedOn} · {version.status === "CURRENT" ? "current" : version.status === "SCHEDULED" ? "not yet in force" : "replaced"}
+                </summary>
+                <VersionDetails policyId={policy.id} version={version} />
+              </details>
+            ))}
           </div>
         </section>
       )}

@@ -6,14 +6,22 @@ import {
   audienceLabel,
   canEditPolicyDraft,
   canManagePolicies,
+  addMonths,
+  canDecidePolicyVersion,
   canReadPolicy,
+  dayOf,
+  decisionSchema,
+  isPublished,
+  nextReviewOn,
+  nextVersionNumber,
+  versionLabel,
   draftCreateSchema,
   policyCreateSchema,
   policyEditSchema,
 } from "../organization-policy-rules";
 
 const user = (role: UserRole, id = "u1") => ({ id, role });
-const policy = (over: Partial<Parameters<typeof canReadPolicy>[1]> = {}) => ({ ownerId: "owner", audience: "ALL_USERS" as const, audienceRoles: [] as UserRole[], hasApprovedVersion: false, ...over });
+const policy = (over: Partial<Parameters<typeof canReadPolicy>[1]> = {}) => ({ ownerId: "owner", audience: "ALL_USERS" as const, audienceRoles: [] as UserRole[], hasCurrentVersion: false, ...over });
 const valid = { title: "AUP", ownerId: "u1", controlIds: ["c1"], readers: { audience: "ALL_USERS" } };
 
 describe("Organization Policy rules (#610)", () => {
@@ -39,8 +47,8 @@ describe("Organization Policy rules (#610)", () => {
   });
 
   it("shows an approved policy to all Users, or to the chosen roles", () => {
-    expect(canReadPolicy(user("INTERNAL_AUDITOR"), policy({ hasApprovedVersion: true }))).toBe(true);
-    const p = policy({ hasApprovedVersion: true, audience: "ROLES", audienceRoles: ["VIEWER"] });
+    expect(canReadPolicy(user("INTERNAL_AUDITOR"), policy({ hasCurrentVersion: true }))).toBe(true);
+    const p = policy({ hasCurrentVersion: true, audience: "ROLES", audienceRoles: ["VIEWER"] });
     expect(canReadPolicy(user("VIEWER"), p)).toBe(true);
     expect(canReadPolicy(user("REVIEWER"), p)).toBe(false);
   });
@@ -69,5 +77,47 @@ describe("Organization Policy rules (#610)", () => {
   it("names the readers", () => {
     expect(audienceLabel("ALL_USERS", [])).toBe("All active Users");
     expect(audienceLabel("ROLES", ["VIEWER", "ADMIN"])).toBe("Admin, Viewer");
+  });
+});
+
+describe("approval rules (#611)", () => {
+  it("lets an Admin who is not the author decide, and nobody else", () => {
+    expect(canDecidePolicyVersion({ id: "a2", role: "ADMIN" }, { submittedById: "a1" })).toBe(true);
+    expect(canDecidePolicyVersion({ id: "a1", role: "ADMIN" }, { submittedById: "a1" })).toBe(false);
+    for (const role of ["COMPLIANCE_MANAGER", "SYSTEM_OWNER", "RISK_OWNER", "VIEWER"] as const) expect(canDecidePolicyVersion({ id: "x", role }, { submittedById: "a1" })).toBe(false);
+  });
+
+  it("numbers the next version: 1.0 first whatever it is marked, then major and minor", () => {
+    expect(nextVersionNumber([], "MINOR")).toEqual({ major: 1, minor: 0 });
+    expect(nextVersionNumber([], "MAJOR")).toEqual({ major: 1, minor: 0 });
+    expect(nextVersionNumber([{ major: 1, minor: 0 }], "MINOR")).toEqual({ major: 1, minor: 1 });
+    expect(nextVersionNumber([{ major: 1, minor: 0 }, { major: 1, minor: 3 }], "MAJOR")).toEqual({ major: 2, minor: 0 });
+    expect(nextVersionNumber([{ major: 1, minor: 3 }, { major: 2, minor: 0 }], "MINOR")).toEqual({ major: 2, minor: 1 });
+    expect(versionLabel(2, 1)).toBe("2.1");
+  });
+
+  it("adds months to a day, clamping to the end of a shorter month", () => {
+    const at = (iso: string, months: number) => dayOf(addMonths(new Date(`${iso}T00:00:00Z`), months));
+    expect(at("2026-12-19", 12)).toBe("2027-12-19");
+    expect(at("2026-12-19", 1)).toBe("2027-01-19");
+    expect(at("2026-01-31", 1)).toBe("2026-02-28");
+    expect(at("2027-12-31", 2)).toBe("2028-02-29");
+    expect(at("2026-12-19", 120)).toBe("2036-12-19");
+    expect(dayOf(nextReviewOn(new Date("2026-06-15T00:00:00Z"), 6))).toBe("2026-12-15");
+  });
+
+  it("compares publication days, not instants", () => {
+    expect(isPublished(new Date("2026-12-19T00:00:00Z"), new Date("2026-12-19T23:59:00Z"))).toBe(true);
+    expect(isPublished(new Date("2026-12-20T00:00:00Z"), new Date("2026-12-19T23:59:00Z"))).toBe(false);
+  });
+
+  it("validates a decision", () => {
+    expect(decisionSchema.safeParse({ decision: "APPROVE", revision: "MINOR", publishedOn: "2027-01-05" }).success).toBe(true);
+    expect(decisionSchema.safeParse({ decision: "APPROVE", revision: "MINOR" }).success).toBe(true);
+    expect(decisionSchema.safeParse({ decision: "APPROVE" }).success).toBe(false);
+    expect(decisionSchema.safeParse({ decision: "APPROVE", revision: "MAJOR", publishedOn: "2027-13-45" }).success).toBe(false);
+    expect(decisionSchema.safeParse({ decision: "SEND_BACK", reason: "  Why  " })).toMatchObject({ success: true, data: { reason: "Why" } });
+    expect(decisionSchema.safeParse({ decision: "SEND_BACK", reason: " " }).success).toBe(false);
+    expect(decisionSchema.safeParse({ decision: "SEND_BACK" }).success).toBe(false);
   });
 });

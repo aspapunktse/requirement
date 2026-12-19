@@ -50,15 +50,15 @@ export function canEditPolicyDraft(user: { id: string; role: UserRole }, policy:
 }
 
 /**
- * Who may read a policy at all. Before a version is approved only the owner, Compliance Managers and Admins can; once one is
- * (slice 2) the policy's readers can too: every User for "all", or those whose role is chosen.
+ * Who may read a policy at all. Before a version is current (approved, and its publication day reached) only the owner,
+ * Compliance Managers and Admins can; once one is, the policy's readers can too: every User for "all", or those whose role is chosen.
  */
 export function canReadPolicy(
   user: { id: string; role: UserRole },
-  policy: { ownerId: string; audience: PolicyAudience; audienceRoles: UserRole[]; hasApprovedVersion: boolean },
+  policy: { ownerId: string; audience: PolicyAudience; audienceRoles: UserRole[]; hasCurrentVersion: boolean },
 ): boolean {
   if (canEditPolicyDraft(user, policy)) return true;
-  if (!policy.hasApprovedVersion) return false;
+  if (!policy.hasCurrentVersion) return false;
   return policy.audience === "ALL_USERS" || policy.audienceRoles.includes(user.role);
 }
 
@@ -131,6 +131,88 @@ export const draftCreateSchema = z.object({ documentUrl, summary: summary.option
 export const draftEditSchema = z
   .object({ documentUrl: documentUrl.optional(), summary: summary.optional() })
   .refine((data) => data.documentUrl !== undefined || data.summary !== undefined, { message: "Provide at least one detail to change" });
+
+// ---- approval (#611) ----
+
+export const POLICY_REASON_MAX = 2000;
+/** How far ahead a publication day may be set: a guard against a typo, not a policy choice. */
+export const MAX_PUBLICATION_DAYS_AHEAD = 366;
+
+/** Who submits a draft for approval: the same people who edit it. */
+export const canSubmitPolicyVersion = canEditPolicyDraft;
+
+/**
+ * Who decides a submitted version: an Admin who is not its author. The author is the User who submitted it. (A deactivated Admin
+ * never gets here: every route refuses a deactivated User.)
+ */
+export function canDecidePolicyVersion(user: { id: string; role: UserRole }, version: { submittedById: string | null }): boolean {
+  return user.role === "ADMIN" && version.submittedById !== user.id;
+}
+
+/** The UTC calendar day of an instant, as YYYY-MM-DD. */
+export const dayOf = (at: Date) => at.toISOString().slice(0, 10);
+
+const day = z
+  .string({ message: "The publication date must be a day" })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "The publication date must be a day written YYYY-MM-DD")
+  .refine((value) => {
+    const parsed = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && dayOf(parsed) === value;
+  }, "The publication date must be a real day");
+
+/**
+ * `POST /api/organization/policies/[id]/versions/[versionId]/decision`: approve (marking the version MAJOR or MINOR, optionally
+ * setting a later publication day) or send it back to draft with a reason.
+ */
+export const decisionSchema = z.discriminatedUnion(
+  "decision",
+  [
+    z.object({
+      decision: z.literal("APPROVE"),
+      revision: z.enum(["MAJOR", "MINOR"], { message: "Mark the version as a major or a minor revision" }),
+      publishedOn: day.optional(),
+    }),
+    z.object({
+      decision: z.literal("SEND_BACK"),
+      reason: z
+        .string({ message: "A reason is required to send a version back" })
+        .trim()
+        .min(1, "A reason is required to send a version back")
+        .max(POLICY_REASON_MAX, `The reason can be at most ${POLICY_REASON_MAX} characters`),
+    }),
+  ],
+  { message: "Decide to approve or to send the version back" },
+);
+
+export type DecisionInput = z.infer<typeof decisionSchema>;
+
+/**
+ * The number the next approved version gets, from the numbers already approved on the policy. The first is 1.0 whatever it is
+ * marked. After that a MAJOR revision starts the next whole number (2.0) and a MINOR one adds to the latest major (1.1, 1.2).
+ */
+export function nextVersionNumber(existing: { major: number; minor: number }[], revision: "MAJOR" | "MINOR"): { major: number; minor: number } {
+  if (existing.length === 0) return { major: 1, minor: 0 };
+  const major = Math.max(...existing.map((v) => v.major));
+  if (revision === "MAJOR") return { major: major + 1, minor: 0 };
+  return { major, minor: Math.max(...existing.filter((v) => v.major === major).map((v) => v.minor)) + 1 };
+}
+
+export const versionLabel = (major: number, minor: number) => `${major}.${minor}`;
+
+/** Adds whole months to a UTC day, clamping to the end of a shorter month (31 Jan plus 1 month is 28 or 29 Feb). */
+export function addMonths(from: Date, months: number): Date {
+  const total = from.getUTCMonth() + months;
+  const year = from.getUTCFullYear() + Math.floor(total / 12);
+  const month = total % 12;
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(from.getUTCDate(), last)));
+}
+
+/** When the owner next reviews a version: its publication day plus the policy's cadence (slice 4 raises the review task from it). */
+export const nextReviewOn = (publishedOn: Date, cadenceMonths: number): Date => addMonths(publishedOn, cadenceMonths);
+
+/** Whether an approved version is in force on `now`'s UTC day. */
+export const isPublished = (publishedOn: Date, now: Date) => dayOf(publishedOn) <= dayOf(now);
 
 export type PolicyCreateInput = z.infer<typeof policyCreateSchema>;
 export type PolicyEditInput = z.infer<typeof policyEditSchema>;
