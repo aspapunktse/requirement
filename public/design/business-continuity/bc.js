@@ -297,5 +297,5 @@
     });
   }
 
-  window.BC = { esc, fmt, hrs, mins, plural, days, TODAY, SV, SYSTEMS, RISKS, byId, me, key, isOwner, isRiskOwner, canSign, planNow, lastEx, lastSigned, nextDue, pendingSign, testState, TS, tChip, tierChip, openRisk, depIssues, rolesOf, targets, impactBox, depTable, depNote, depForm, planBox, planForm, exBox, exList, recordForm, followUp, sysProfile, tasks, tasksHtml, resChip, exSorted, bind, num, CADENCE };
+  window.BC = { esc, fmt, hrs, mins, plural, days, TODAY, SV, SYSTEMS, RISKS, byId, me, key, isOwner, isRiskOwner, canSign, planNow, planExercised, lastEx, lastSigned, nextDue, pendingSign, testState, TS, tChip, tierChip, openRisk, depIssues, rolesOf, targets, impactBox, depTable, depNote, depForm, planBox, planForm, exBox, exList, recordForm, followUp, sysProfile, tasks, tasksHtml, resChip, exSorted, bind, num, CADENCE };
 })();
