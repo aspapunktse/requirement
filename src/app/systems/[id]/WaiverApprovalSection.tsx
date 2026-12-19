@@ -13,7 +13,7 @@ import { MAX_WAIVER_REQUEST_DAYS, WAIVER_STATE_LABEL, type WaiverState } from "@
  */
 
 type Item = { id: string; state: WaiverState; requestedAt: string; requestedBy: { name: string }; requestedExpiry: string; expiresOn: string | null };
-type Options = { compensatingControls: { id: string; code: string; title: string }[]; risks: { id: string; title: string }[]; waivedAssessmentId: string | null; hasPending: boolean };
+type Options = { compensatingControls: { id: string; code: string; title: string }[]; risks: { id: string; title: string }[]; waivedAssessmentId: string | null; hasPending: boolean; currentApprovalId: string | null };
 type Loaded = { items: Item[]; options: Options | null } | { error: string };
 
 const TONE = { PENDING: "accent", APPROVED: "success", EXPIRED: "warn", REJECTED: "danger", SUPERSEDED: "neutral" } as const;
@@ -40,6 +40,8 @@ async function load(systemId: string, controlId: string): Promise<Loaded> {
 const inputClass = "w-full rounded-[var(--rg-radius-md)] border border-rg-line bg-rg-surface px-2.5 py-1.5 text-sm";
 
 function RequestForm({ systemId, controlId, options, onDone }: { systemId: string; controlId: string; options: Options; onDone: () => void }) {
+  // While an approval is current, the request is its renewal (#604): the earlier term stands until the renewal is approved.
+  const renewsId = options.currentApprovalId;
   const [rationale, setRationale] = useState("");
   const [residualExposure, setResidualExposure] = useState("");
   const [requestedExpiry, setRequestedExpiry] = useState("");
@@ -66,6 +68,7 @@ function RequestForm({ systemId, controlId, options, onDone }: { systemId: strin
           compensatingExplanation: explanation || null,
           riskId: riskId || null,
           controlAssessmentId: linkAssessment ? options.waivedAssessmentId : null,
+          ...(renewsId && { renewsId }),
         }),
       });
       if (!response.ok) {
@@ -82,7 +85,7 @@ function RequestForm({ systemId, controlId, options, onDone }: { systemId: strin
 
   return (
     <form
-      aria-label="Request a Waiver Approval"
+      aria-label={renewsId ? "Request a renewal" : "Request a Waiver Approval"}
       className="sc-dform"
       onSubmit={(event) => {
         event.preventDefault();
@@ -140,7 +143,7 @@ function RequestForm({ systemId, controlId, options, onDone }: { systemId: strin
       )}
       <div className="sc-btnrow">
         <button type="submit" className="hc-btn primary" disabled={busy}>
-          Send request
+          {renewsId ? "Send renewal request" : "Send request"}
         </button>
       </div>
     </form>
@@ -194,10 +197,10 @@ export function WaiverApprovalSection({ systemId, controlId, canRequest }: { sys
       )}
       {options && !options.hasPending && (open ? <RequestForm systemId={systemId} controlId={controlId} options={options} onDone={() => void reload()} /> : (
         <button type="button" className="hc-btn" onClick={() => setOpen(true)}>
-          Request a waiver approval
+          {options.currentApprovalId ? "Request a renewal" : "Request a waiver approval"}
         </button>
       ))}
-      {options?.hasPending && <p className="sc-faint">A request is waiting for a decision.</p>}
+      {options?.hasPending && <p className="sc-faint">A request is waiting for a decision.{options.currentApprovalId ? " The current approval stands until it is approved." : ""}</p>}
       <p className="sc-faint">A Waiver Approval is a separate, time-limited decision. It doesn&apos;t change this Control&apos;s status or any Framework scoring.</p>
     </section>
   );

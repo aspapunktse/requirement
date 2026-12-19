@@ -26,6 +26,10 @@ const base: WaiverApprovalDetail = {
   decidedAt: null,
   decisionReason: null,
   expiresOn: null,
+  termReason: null,
+  renewsId: null,
+  supersededById: null,
+  maxExpiry: "2027-01-10",
   canDecide: false,
 };
 
@@ -55,5 +59,17 @@ describe("WaiverApprovalView (#603)", () => {
     expect(screen.getByText(/Approved by Rita Risk/)).toBeInTheDocument();
     expect(screen.getByText("Adequate cover")).toBeInTheDocument();
     expect(screen.getByText(/Valid through 10 Jan 2027/)).toBeInTheDocument();
+  });
+
+  it("shows the shortened term's reason and the links between a renewal and the approval it replaces (#604)", () => {
+    const { rerender } = render(
+      <WaiverApprovalView
+        approval={{ ...base, status: "APPROVED", state: "APPROVED", decidedBy: { id: "u2", name: "Rita Risk" }, decidedAt: "2026-12-02T09:00:00.000Z", decisionReason: "ok", expiresOn: "2027-01-05", termReason: "Patch lands earlier", renewsId: "w0" }}
+      />,
+    );
+    expect(screen.getByText("Patch lands earlier")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "The earlier approval" })).toHaveAttribute("href", "/waiver-approvals/w0");
+    rerender(<WaiverApprovalView approval={{ ...base, status: "SUPERSEDED", state: "SUPERSEDED", expiresOn: "2027-01-05", supersededById: "w2" }} />);
+    expect(screen.getByRole("link", { name: "The approval that took over" })).toHaveAttribute("href", "/waiver-approvals/w2");
   });
 });
