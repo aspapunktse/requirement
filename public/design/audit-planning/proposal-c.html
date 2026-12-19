@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Audit planning: from score to signed Workpaper in six steps</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="audit.css">
+<style>
+/* Proposal C: written for whoever has to act next, an Internal Auditor planning for the first time, an Admin asked to approve,
+   or the second Internal Auditor asked to sign off. The page is six steps in the order the work happens; each says what it is,
+   what you do and what happens next, and shows which step is waiting on whom. The areas are a plain list inside the steps. */
+.who { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--raised); display: grid; gap: 4px; }
+.who b { font-size: .9rem; }
+.next { border-left: 3px solid var(--accent); padding: 6px 12px; background: var(--accent-soft); border-radius: 0 10px 10px 0; font-size: .86rem; }
+.steps .wt { font-size: .72rem; font-weight: 700; color: var(--gold-ink); }
+.rk { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); font-size: .86rem; }
+.rk:last-child { border-bottom: 0; }
+.rk .r { font-weight: 760; color: var(--muted); text-align: center; }
+.rk.out { color: var(--muted); background: var(--raised); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Internal Audits &middot; Audit Plan</p>
+      <h1 id="pageH">Plan the audits, step by step</h1>
+      <p class="lede">Six steps from the score to the pack an external auditor receives. Each step says what you do, who is waiting on you, and what happens next. The plan is only ever approved by an Admin, and a Workpaper only ever signed off by an Internal Auditor who did not prepare it.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span><span id="planChip"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="gate"></div>
+    <div class="tabpane card-b" id="pane-guide" role="tabpanel">
+      <div class="row" style="margin-bottom:12px"><span id="yearSel"></span><span id="capSel"></span></div>
+      <div class="guide">
+        <section class="card" style="min-width:0"><div class="card-h"><h2>Steps</h2><p id="stepsSub"></p></div><ul class="steps" id="steps"></ul></section>
+        <section class="card" style="min-width:0" aria-labelledby="sH"><div class="card-h"><h2 id="sH"></h2><p id="sSub"></p></div><div class="card-b stack" id="stepBox"></div></section>
+      </div>
+    </div>
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div class="card-b" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="audit.js"></script>
+<script>
+(function () {
+  const A = AP, $ = (id) => document.getElementById(id), esc = A.esc;
+  let tab = 'guide', step = 1, sel = null;
+  const TABS = [['guide', 'The six steps'], ['tasks', 'My tasks']];
+  const rk = () => Appbar.role().key;
+
+  // Which steps are done, and who each one waits on, from the plan's state.
+  function state(p, s) {
+    const apr = p.status === 'approved';
+    return [
+      { t: 'Score the areas', d: 'Three facts, one formula', st: 'done' },
+      { t: 'Review and override', d: s.ovr ? plural(s.ovr, 'override') + ' with a reason' : 'Optional, always with a reason', st: apr || p.status === 'submitted' ? 'done' : 'now', w: p.status === 'draft' || p.status === 'returned' ? 'Internal Auditor' : '' },
+      { t: 'Admin approval', d: { draft: 'Not sent yet', returned: 'Sent back', submitted: 'With an Admin', approved: 'Approved and frozen' }[p.status], st: apr ? 'done' : p.status === 'submitted' ? 'now' : 'todo', w: p.status === 'submitted' ? 'Admin' : '' },
+      { t: 'Run the audits', d: apr ? s.closed + ' of ' + s.n + ' closed' + (s.behind ? ', ' + s.behind + ' behind' : '') : 'Starts once approved', st: !apr ? 'todo' : s.closed === s.n ? 'done' : 'now' },
+      { t: 'Workpapers and sign-off', d: s.wpAll ? s.wpSigned + ' of ' + s.wpAll + ' signed off' : 'None yet', st: s.wpAll && s.wpSigned === s.n ? 'done' : s.wpAll ? 'now' : 'todo', w: s.wpReview ? 'second Internal Auditor' : '' },
+      { t: 'Export for the external auditor', d: s.wpSigned ? plural(s.wpSigned, 'Workpaper') + ' ready' : 'Nothing signed off yet', st: apr && s.wpSigned ? 'now' : 'todo' },
+    ];
+  }
+  const plural = A.plural;
+  const pickSel = (p, only) => `<label class="muted-s">Area <select class="sel" data-sel>${A.ranked(p).filter((e) => e.inPlan && (!only || only(e))).map((e) => `<option value="${e.id}" ${sel === e.id ? 'selected' : ''}>#${e.rank} ${esc(e.name)}</option>`).join('')}</select></label>`;
+
+  function yourPart(p) {
+    const k = rk(), m = { INTERNAL_AUDITOR: 'You are an Internal Auditor: you build the plan, override ranks with a reason, start the audits, prepare Workpapers and sign off the ones you did not prepare. You export the pack.', ADMIN: 'You are an Admin: you approve the plan or send it back with a reason. Workpapers are private to Internal Auditors, so you do not see them.' }[k];
+    return `<div class="who"><b>Your part</b><span class="muted-s">${m}</span></div>`;
+  }
+  function body(p, s) {
+    const order = A.ranked(p);
+    if (step === 1) return `${yourPart(p)}<div class="next"><b>What this is.</b> Every System, Compliance Boundary and Organization Control is scored the same way, so the order is not a matter of opinion. The first ${p.capacity} are in the plan.</div>${A.explain()}
+      <div class="tbw" style="border:1px solid var(--line);border-radius:12px;overflow:hidden">${order.map((e, i) => (i === p.capacity ? `<div class="rk out" style="grid-template-columns:1fr;text-align:center;font-size:.74rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-top:2px dashed var(--line)">Below the line</div>` : '') + `<div class="rk ${e.inPlan ? '' : 'out'}"><span class="r">${e.rank}</span><span><b>${esc(e.name)}</b><br>${A.kindTag(e)} ${A.ovrTag(e)}<br><span class="muted-s">Criticality ${e.crit}, ${plural(e.nc, 'Nonconformity', 'Nonconformities')}, ${A.parts(e, p.asOf || A.TODAY).never ? 'never audited' : A.parts(e, p.asOf || A.TODAY).m + ' months since the last audit'}</span></span><span style="text-align:right"><span class="score">${A.score(e, p)}</span><br>${A.sbar(e, p)}</span></div>`).join('')}</div>`;
+    if (step === 2) { const e = A.entry(sel) || order[0]; return `<div class="next"><b>What you do.</b> Move an area up or down only when you know something the score does not, and write down why. The reason is kept with the plan and the approver reads it.</div>
+      ${s.ovr ? `<div><h3 style="margin:0 0 6px;font-size:.88rem">Overrides so far</h3><ul class="refs">${p.entries.filter((x) => x.ovr).map((x) => `<li><span><b>${esc(x.name)}</b>: score rank ${x.scoreRank} &rarr; ${x.ovr.rank}</span><small>${esc(x.ovr.reason)} (${esc(x.ovr.by)}, ${A.fmt(x.ovr.on)})</small></li>`).join('')}</ul></div>` : '<p class="muted-s" style="margin:0">No overrides: the plan follows the score.</p>'}
+      <div class="stack" style="gap:10px"><h3 style="margin:0;font-size:.88rem">Override an area</h3><label class="muted-s">Area <select class="sel" data-sel>${order.map((x) => `<option value="${x.id}" ${e.id === x.id ? 'selected' : ''}>#${x.rank} ${esc(x.name)}</option>`).join('')}</select></label>${A.overrideHtml(e, p)}</div>
+      <div class="next"><b>What happens next.</b> When the order is right, the plan goes to an Admin in step 3.</div>`; }
+    if (step === 3) return `<div class="next"><b>What happens next.</b> ${{ draft: 'You send the plan to an Admin. It is frozen while they decide.', returned: 'Fix what the Admin asked for and send it again.', submitted: 'An Admin approves it, which freezes scores and ranks, or sends it back with a reason.', approved: 'Audits now start and close against the frozen plan. It does not change during the year.' }[p.status]}</div>${A.approvalHtml(p)}<div><h3 style="margin:0 0 6px;font-size:.88rem">History</h3>${A.historyHtml(p)}</div>`;
+    if (step === 4) { const e = A.entry(sel) && A.entry(sel).inPlan ? A.entry(sel) : order[0]; return `${A.progressHtml(p)}<div class="stack" style="gap:10px"><h3 style="margin:0;font-size:.88rem">Start or link an Internal Audit</h3>${pickSel(p)}<div class="row">${A.auChip(e)}<span class="muted-s">${esc(e.kind)} \u00b7 planned ${esc(A.qOf(p, e))} ${p.year}</span></div>${A.auditHtml(e, p)}</div>`; }
+    if (step === 5) { const e = A.entry(sel) && A.entry(sel).inPlan && A.entry(sel).audit ? A.entry(sel) : order.find((x) => x.inPlan && x.audit); return !e ? '<div class="note">No area in the plan has an Internal Audit yet. Workpapers belong to an audit.</div>' : `<div class="next"><b>What happens next.</b> The preparer sends the Workpaper for sign-off. A second Internal Auditor, never the preparer, signs it off or returns it with a reason. A signed-off Workpaper is read-only.</div><div class="stack" style="gap:10px">${A.isAud() ? pickSel(p, (x) => x.audit) : ''}${A.workpaperHtml(e, p)}</div>`; }
+    return `<div class="next"><b>What this is.</b> External auditors do not get a login. You build a pack from the approved plan and the signed-off Workpapers, and it is logged.</div>${A.exportHtml(p)}`;
+  }
+  function render() {
+    const p = A.plan(), s = (A.ranked(p), A.stats(p)), st = state(p, s);
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person; $('planChip').innerHTML = A.planChip(p);
+    $('tabs').innerHTML = TABS.map(([k, l]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${k === 'tasks' ? `<span class="n">${A.tasks(rk()).length}</span>` : ''}</button>`).join('');
+    const ok = A.canSee() || tab === 'tasks';
+    TABS.forEach(([k]) => { $('pane-' + k).hidden = tab !== k || !ok; });
+    $('gate').innerHTML = ok ? '' : A.denied();
+    $('yearSel').innerHTML = A.yearSelect(); $('capSel').innerHTML = A.capSelect(p);
+    const order = A.ranked(p); if (!sel || !p.entries.some((e) => e.id === sel)) sel = order[0].id;
+    $('stepsSub').textContent = 'Audit Plan ' + p.year;
+    $('steps').innerHTML = st.map((x, i) => `<li><button type="button" data-step="${i + 1}" class="${x.st === 'done' ? 'done' : ''}" ${step === i + 1 ? 'aria-current="step"' : ''}><span class="n">${x.st === 'done' ? '&#10003;' : i + 1}</span><span><b>${x.t}</b><small>${esc(x.d)}</small>${x.w ? `<span class="wt">Waiting on: ${x.w}</span>` : ''}</span></button></li>`).join('');
+    $('sH').textContent = 'Step ' + step + ': ' + st[step - 1].t; $('sSub').textContent = 'Audit Plan ' + p.year;
+    $('stepBox').innerHTML = body(p, s);
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label; $('tasks').innerHTML = A.tasksHtml(rk());
+  }
+  document.addEventListener('click', (ev) => {
+    const tb = ev.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const sb = ev.target.closest('[data-step]'); if (sb) { step = +sb.dataset.step; render(); }
+  });
+  document.addEventListener('change', (ev) => { if (ev.target.matches('select[data-sel]')) { sel = ev.target.value; render(); } });
+  A.init(render, (y, id) => { tab = 'guide'; if (id) { sel = id; const x = A.entry(id); step = x.wp ? 5 : A.plan().status === 'approved' ? 4 : 2; } else step = 3; render(); });
+  addEventListener('appbar:role', () => { render(); });
+  Appbar.mount({
+    current: 'audits',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => ['Score the areas', 'Review and override', 'Admin approval', 'Run the audits', 'Workpapers and sign-off', 'Export for the external auditor'].map((l, i) => ({ group: 'Audit planning', label: 'Step ' + (i + 1) + ': ' + l, icon: 'audit', run: () => { tab = 'guide'; step = i + 1; render(); } })),
+  });
+  // Open on the step that is waiting: the Admin on the approval, everyone else on the first open step.
+  { const p = A.plan(); A.ranked(p); step = rk() === 'ADMIN' && p.status === 'submitted' ? 3 : p.status === 'approved' ? 4 : 1; }
+  render();
+})();
+</script>
+</body>
+</html>
