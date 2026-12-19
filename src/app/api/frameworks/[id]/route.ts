@@ -8,6 +8,7 @@ import { authenticate, authorize } from "@/lib/api-authz";
 import { ROLES_ALLOWED_TO_MANAGE_REQUIREMENT_DATABASE } from "@/lib/catalog";
 import { authorizeFrameworkCuration } from "@/lib/framework-curation";
 import { canBeControlOwner, CONTROL_OWNER_REFUSAL } from "@/lib/system-permissions";
+import { endWaiverApprovalsOutOfScope, systemsWithOpenWaiverApprovals } from "@/lib/waiver-approval-scope";
 import {
   BASE_FRAMEWORK_ERRORS,
   checkBaseFrameworkInvariant,
@@ -162,7 +163,14 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/framew
   }
 
   try {
-    const framework = await prisma.framework.update({ where: { id }, data: changes });
+    // Making a Framework base (or not) moves what applies to every System: a Control that stops applying ends its Waiver Approval and
+    // resolves its pending request, in the same transaction as the flag (#605).
+    const baseFlagChanged = parsed.data.isBase !== undefined && parsed.data.isBase !== existing.isBase;
+    const framework = await prisma.$transaction(async (tx) => {
+      const updated = await tx.framework.update({ where: { id }, data: changes });
+      if (baseFlagChanged) await endWaiverApprovalsOutOfScope(tx, await systemsWithOpenWaiverApprovals(tx), new Date());
+      return updated;
+    });
     // Making a Framework base (or not) moves Controls between the base step and a group's remit (#199).
     if (parsed.data.isBase !== undefined && parsed.data.isBase !== existing.isBase) await reconcileAllReviewSteps();
     return NextResponse.json({ framework });

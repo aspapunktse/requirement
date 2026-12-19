@@ -10,6 +10,7 @@ import { lockSystem } from "@/lib/system-lock";
 import { recordProviderChange, recordProvidersChange } from "@/lib/provider-inheritance";
 import { isSystemOwnerOrAdmin } from "@/lib/system-permissions";
 import { declinesForRemoval } from "@/lib/framework-suggestions-data";
+import { endWaiverApprovalsOutOfScope } from "@/lib/waiver-approval-scope";
 
 /**
  * Who may declare or undeclare a System's Framework Scope: ADMIN, or the
@@ -220,6 +221,8 @@ export async function finishScopeChange(
   const { added, deleteOp, createOp } = diffApplicabilityOps(systemId, before.applicable, newApplicable, tx, actorId);
   const removed = (await deleteOp).count;
   await createOp;
+  // A Control that left the effective scope ends its Waiver Approval and resolves its pending request, in this transaction (#605).
+  await endWaiverApprovalsOutOfScope(tx, [systemId], new Date());
   const changed = added > 0 || diffApplicability(before.applicable, newApplicable).noLongerApplicableIds.length > 0;
   if (changed || options.logUnchanged) {
     await logChangeEvent(systemId, "CLASSIFICATION_CHANGED", options.describe(added, removed), actorId, tx);

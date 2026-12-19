@@ -6,6 +6,7 @@ import { logChangeEvent } from "@/lib/change-events";
 import { reconcileReviewSteps } from "@/lib/review-steps";
 import { readClassification, startOrWidenChangeReview } from "@/lib/change-review";
 import { recordProviderChange } from "@/lib/provider-inheritance";
+import { endWaiverApprovalsOutOfScope } from "@/lib/waiver-approval-scope";
 import { isSystemOwnerOrAdmin } from "@/lib/system-permissions";
 import {
   assertMeetsInformationTypeFloor,
@@ -162,6 +163,8 @@ async function applyClassificationChange(
     });
     const removed = await deleteOp;
     await createOp;
+    // A Control that stopped applying ends its Waiver Approval and resolves its pending request, in this transaction (#605).
+    await endWaiverApprovalsOutOfScope(tx, [system.id], new Date());
 
     // A request that only declares types has no classification recompute to report: just the types event.
     if (!onlyTypes) {

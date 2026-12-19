@@ -6,6 +6,7 @@ import { SYSTEM_ACTOR } from "@/lib/change-events";
 import { systemsInScopeOf } from "@/lib/framework-scope";
 import { reconcileAllReviewSteps } from "@/lib/review-steps";
 import { recordAssessmentsCreated } from "@/lib/status-history";
+import { endWaiverApprovalsOutOfScope } from "@/lib/waiver-approval-scope";
 import { EFFECTIVE_SCOPE_SELECT, systemsWithFrameworkInScope, withEffectiveScope } from "@/lib/effective-framework-scope";
 
 /**
@@ -208,6 +209,21 @@ async function recomputeApplicability(pending: PendingRecompute, trigger: string
   // create on skipDuplicates, so a concurrent edit can only make them a little high.
   const batches: SystemPlan[][] = [];
   for (let i = 0; i < plans.length; i += WRITE_BATCH) batches.push(plans.slice(i, i + WRITE_BATCH));
+  // Waiver Approvals (#605): a Control that stopped applying ends the System's approval and resolves its pending request. The check
+  // belongs to every examined System with one on a Control of the scope, planned or not (a touched Assessment kept as stale plans
+  // nothing), so it also heals a System an earlier failed recompute left behind. A planned System's check runs in its batch's transaction.
+  const plannedIds = new Set(plans.map((p) => p.systemId));
+  const withWaivers = await prisma.waiverApproval.findMany({
+    where: { systemId: { in: systems.map((s) => s.id) }, controlId: { in: scope.controlIds }, status: { in: ["PENDING", "APPROVED"] } },
+    select: { systemId: true },
+    distinct: ["systemId"],
+  });
+  const unplanned = withWaivers.map((row) => row.systemId).filter((id) => !plannedIds.has(id));
+  const waiverBatches: string[][] = [];
+  for (let i = 0; i < unplanned.length; i += WRITE_BATCH) waiverBatches.push(unplanned.slice(i, i + WRITE_BATCH));
+  await inChunks(waiverBatches, async (ids) => {
+    await prisma.$transaction((tx) => endWaiverApprovalsOutOfScope(tx, ids, new Date(), { controlIds: scope.controlIds }), { timeout: 60_000, maxWait: 30_000 });
+  });
   await inChunks(batches, async (batch) => {
     const deletes = batch.filter((p) => p.toDelete.length > 0);
     const creates = batch.flatMap((p) => p.toCreate.map((controlId) => ({ systemId: p.systemId, controlId })));
@@ -227,6 +243,7 @@ async function recomputeApplicability(pending: PendingRecompute, trigger: string
         const created = await tx.controlAssessment.createManyAndReturn({ data: creates, skipDuplicates: true, select: { id: true, systemId: true, controlId: true, status: true } });
         await recordAssessmentsCreated(tx, created, SYSTEM_ACTOR);
       }
+      await endWaiverApprovalsOutOfScope(tx, batch.map((p) => p.systemId), new Date(), { controlIds: scope.controlIds });
       await tx.changeEvent.createMany({
         data: batch.map((p) => ({
           systemId: p.systemId,

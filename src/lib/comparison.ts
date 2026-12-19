@@ -11,6 +11,7 @@ import { isNotTopScorer, outcomeSnapshotSchema, type CandidateFigures, type Cont
 import { readLiveMarkingsByFramework } from "@/lib/first-round";
 import { readStagedEvaluationEnabled } from "@/lib/app-settings";
 import { listOwnerCandidates } from "@/lib/system-owner";
+import { endWaiverApprovalsOutOfScope } from "@/lib/waiver-approval-scope";
 import { FULL_VISIBILITY_ROLES, visibleSystemsWhere } from "@/lib/system-visibility";
 import { canBeSystemOwner, canCreateSystem, isSystemOwnerOrAdmin, NEW_OWNER_REFUSAL } from "@/lib/system-permissions";
 import { VENDOR_NAME_SELECT, effectiveVendorName } from "@/lib/vendor-rules";
@@ -802,6 +803,8 @@ async function closeAsNotSelected(tx: Tx, actor: Actor, comparison: { id: string
       data: { status: "NOT_SELECTED", evaluationClosedAt: new Date() },
     });
     if (closed.count !== 1) throw refuse(409, `"${system.name}" is no longer in evaluation, so it can't be closed as Not selected`);
+    // The System closes: its current Waiver Approvals end and its pending requests are resolved, in this transaction (#605).
+    await endWaiverApprovalsOutOfScope(tx, [id], new Date());
     await logChangeEvent(id, "SYSTEM_NOT_SELECTED", `Closed as Not selected after the Comparison "${comparison.name}"`, actor.id, tx);
   }
 }
