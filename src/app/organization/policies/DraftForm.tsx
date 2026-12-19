@@ -5,7 +5,7 @@ import type { PolicyDraftView } from "@/lib/organization-policies";
 
 /**
  * The policy's one draft version (#610): the version-specific link to the document system (required) and a summary of what
- * changed. Creates the draft when there is none, edits it otherwise; the draft stays editable until it is submitted (slice 2).
+ * changed. Creates the draft when there is none, edits it otherwise; the draft stays editable until it is submitted (#611).
  */
 export function DraftForm({ policyId, draft, onDone }: { policyId: string; draft: PolicyDraftView | null; onDone: () => void }) {
   const [documentUrl, setDocumentUrl] = useState(draft?.documentUrl ?? "");

@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import type { PolicyAudience, PolicyVersionState, UserRole, OrganizationPolicyHistoryKind } from "@prisma/client";
+import type { PolicyAudience, PolicyRevision, PolicyVersionState, UserRole, OrganizationPolicyHistoryKind } from "@prisma/client";
 import { ACTIVE_USER, DEACTIVATED_ASSIGNEE_ERROR } from "@/lib/active-user";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
@@ -8,7 +8,12 @@ import {
   audienceLabel,
   canEditPolicyDraft,
   canManagePolicies,
+  canDecidePolicyVersion,
   canReadPolicy,
+  dayOf,
+  isPublished,
+  nextReviewOn,
+  versionLabel,
   type DraftCreateInput,
   type DraftEditInput,
   type PolicyCreateInput,
@@ -20,15 +25,16 @@ import {
  * editing its one draft. Every write and its history row (OrganizationPolicyHistory, ADR 0019) commit in one transaction with every
  * query on `tx`. A write first locks the policy row `FOR UPDATE`, so two edits, or two draft creations, run one after the other
  * (the partial unique index on the draft is the database's own backstop). Never a Change Event: a policy touches no System,
- * Control status, Organization Control Implementation or score.
+ * Control status, Organization Control Implementation or score. The retained copy, submission and Admin decision (#611) are in
+ * `organization-policy-approval.ts`; this file holds the reads they share and the helpers they use.
  */
 
-type Actor = { id: string; name?: string; role: UserRole };
-type Db = Prisma.TransactionClient;
+export type Actor = { id: string; name?: string; role: UserRole };
+export type Db = Prisma.TransactionClient;
 
 export type PolicyResult<T> = ({ ok: true } & T) | { ok: false; status: number; error: string };
 
-class Refusal extends Error {
+export class Refusal extends Error {
   constructor(
     readonly status: number,
     message: string,
@@ -39,7 +45,40 @@ class Refusal extends Error {
 
 export type PolicyOwnerView = { id: string; name: string; deactivated: boolean };
 export type PolicyControlView = { id: string; code: string; title: string };
-export type PolicyDraftView = { id: string; documentUrl: string; summary: string | null; authorName: string; createdAt: string; updatedAt: string };
+/** The retained copy as the page shows it (never its bytes). */
+export type PolicyCopyView = { fileName: string; size: number; contentType: string; uploadedAt: string };
+export type PolicyDraftView = {
+  id: string;
+  documentUrl: string;
+  summary: string | null;
+  authorName: string;
+  createdAt: string;
+  updatedAt: string;
+  copy: PolicyCopyView | null;
+  /** Why an Admin sent this version back, until it is submitted again. */
+  returnReason: string | null;
+};
+/** Where a submitted or approved version stands: waiting for a decision, in force, approved for a later publication day, or replaced. */
+export type PolicyVersionStatus = "AWAITING" | "CURRENT" | "SCHEDULED" | "SUPERSEDED";
+/** A submitted or approved version (#611). The days are YYYY-MM-DD (UTC), the instants ISO strings. */
+export type PolicyVersionView = {
+  id: string;
+  status: PolicyVersionStatus;
+  /** "1.0", "1.1", "2.0"; null while the version waits for a decision. */
+  label: string | null;
+  revision: PolicyRevision | null;
+  documentUrl: string;
+  summary: string | null;
+  submittedByName: string | null;
+  submittedAt: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  publishedOn: string | null;
+  nextReviewOn: string | null;
+  copy: PolicyCopyView | null;
+  /** True for an Admin other than the one who submitted it, while it waits. */
+  canDecide: boolean;
+};
 export type PolicyHistoryView = { id: string; kind: OrganizationPolicyHistoryKind; detail: string; actorName: string; createdAt: string };
 
 /** A policy as the list shows it. */
@@ -54,29 +93,50 @@ export type PolicyListRow = {
   controls: PolicyControlView[];
   hasApprovedVersion: boolean;
   hasDraft: boolean;
+  /** The current version's number ("1.0"), or null when none is in force. Shown to everyone who can read the policy. */
+  currentLabel: string | null;
+  /** A version waits for an Admin's decision: shown only to those who can edit the draft. */
+  awaitingApproval: boolean;
   updatedAt: string;
 };
 
-/** One policy's page: the list row plus, for those who can edit its draft, the draft and the history. */
+/**
+ * One policy's page: the list row plus the current version (for every reader) and, for those who can edit its draft, the draft, the
+ * version awaiting a decision, every approved version and the history.
+ */
 export type PolicyView = PolicyListRow & {
   canEdit: boolean;
   canEditDraft: boolean;
   draft: PolicyDraftView | null;
+  current: PolicyVersionView | null;
+  submitted: PolicyVersionView | null;
+  /** Every approved version, newest first, the current one included. */
+  approved: PolicyVersionView[];
   history: PolicyHistoryView[];
 };
 
 const POLICY_INCLUDE = {
   owner: { select: { id: true, name: true, deactivatedAt: true } },
   controls: { select: { control: { select: { id: true, code: true, title: true } } } },
-  versions: { select: { id: true, state: true } },
+  versions: { select: { id: true, state: true, publishedOn: true, versionMajor: true, versionMinor: true } },
 } satisfies Prisma.OrganizationPolicyInclude;
 
 type PolicyRow = Prisma.OrganizationPolicyGetPayload<{ include: typeof POLICY_INCLUDE }>;
 
 const collator = new Intl.Collator("en", { numeric: true });
 
-function listRowOf(policy: PolicyRow): PolicyListRow {
+type VersionStub = PolicyRow["versions"][number];
+
+/** The version in force on `now`'s UTC day: the highest-numbered approved version whose publication day has come. */
+export function currentOf(versions: VersionStub[], now: Date): VersionStub | null {
+  const published = versions.filter((v) => v.state === "APPROVED" && v.publishedOn && v.versionMajor !== null && v.versionMinor !== null && isPublished(v.publishedOn, now));
+  published.sort((a, b) => b.versionMajor! - a.versionMajor! || b.versionMinor! - a.versionMinor!);
+  return published[0] ?? null;
+}
+
+function listRowOf(policy: PolicyRow, now: Date): PolicyListRow {
   const states = (state: PolicyVersionState) => policy.versions.some((version) => version.state === state);
+  const current = currentOf(policy.versions, now);
   return {
     id: policy.id,
     title: policy.title,
@@ -88,47 +148,110 @@ function listRowOf(policy: PolicyRow): PolicyListRow {
     controls: policy.controls.map((link) => link.control).sort((a, b) => collator.compare(a.code, b.code)),
     hasApprovedVersion: states("APPROVED"),
     hasDraft: states("DRAFT"),
+    currentLabel: current ? versionLabel(current.versionMajor!, current.versionMinor!) : null,
+    awaitingApproval: states("SUBMITTED"),
     updatedAt: policy.updatedAt.toISOString(),
   };
 }
 
-const readable = (user: Actor, policy: PolicyRow) =>
-  canReadPolicy(user, { ownerId: policy.ownerId, audience: policy.audience, audienceRoles: policy.audienceRoles, hasApprovedVersion: policy.versions.some((v) => v.state === "APPROVED") });
+const readable = (user: Actor, policy: PolicyRow, now: Date) =>
+  canReadPolicy(user, { ownerId: policy.ownerId, audience: policy.audience, audienceRoles: policy.audienceRoles, hasCurrentVersion: currentOf(policy.versions, now) !== null });
 
 /** The policies the User may read, by title. The draft flag is shown only to those who can edit the draft. */
-export async function listPolicies(user: Actor): Promise<PolicyListRow[]> {
+export async function listPolicies(user: Actor, now = new Date()): Promise<PolicyListRow[]> {
   return prisma.$transaction(async (tx) => {
     const policies = await tx.organizationPolicy.findMany({ include: POLICY_INCLUDE });
     return policies
-      .filter((policy) => readable(user, policy))
+      .filter((policy) => readable(user, policy, now))
       .map((policy) => {
-        const row = listRowOf(policy);
-        return canEditPolicyDraft(user, policy) ? row : { ...row, hasDraft: false };
+        const row = listRowOf(policy, now);
+        return canEditPolicyDraft(user, policy) ? row : { ...row, hasDraft: false, awaitingApproval: false };
       })
       .sort((a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : 1));
   }, READ_SNAPSHOT);
 }
 
 /** One policy, or null when none has this id or the User may not read it (a policy they can't read does not exist for them). */
-export async function loadPolicyView(user: Actor, id: string): Promise<PolicyView | null> {
+export async function loadPolicyView(user: Actor, id: string, now = new Date()): Promise<PolicyView | null> {
   return prisma.$transaction(async (tx) => {
     const policy = await tx.organizationPolicy.findUnique({ where: { id }, include: POLICY_INCLUDE });
-    if (!policy || !readable(user, policy)) return null;
+    if (!policy || !readable(user, policy, now)) return null;
     const editsDraft = canEditPolicyDraft(user, policy);
+    const rows = await tx.organizationPolicyVersion.findMany({
+      where: { policyId: id },
+      include: {
+        author: { select: { name: true } },
+        submittedBy: { select: { name: true } },
+        approvedBy: { select: { name: true } },
+        file: { select: { fileName: true, size: true, contentType: true, uploadedAt: true } },
+      },
+    });
+    const copyOf = (row: (typeof rows)[number]): PolicyCopyView | null =>
+      row.file ? { fileName: row.file.fileName, size: row.file.size, contentType: row.file.contentType, uploadedAt: row.file.uploadedAt.toISOString() } : null;
+    const current = currentOf(policy.versions, now);
+    const viewOf = (row: (typeof rows)[number]): PolicyVersionView => {
+      const approved = row.state === "APPROVED";
+      const published = approved && row.publishedOn;
+      return {
+        id: row.id,
+        status: !approved ? "AWAITING" : current?.id === row.id ? "CURRENT" : published && isPublished(row.publishedOn!, now) ? "SUPERSEDED" : "SCHEDULED",
+        label: approved ? versionLabel(row.versionMajor!, row.versionMinor!) : null,
+        revision: row.revision,
+        documentUrl: row.documentUrl,
+        summary: row.summary,
+        submittedByName: row.submittedBy?.name ?? null,
+        submittedAt: row.submittedAt?.toISOString() ?? null,
+        approvedByName: row.approvedBy?.name ?? null,
+        approvedAt: row.approvedAt?.toISOString() ?? null,
+        publishedOn: published ? dayOf(row.publishedOn!) : null,
+        nextReviewOn: published ? dayOf(nextReviewOn(row.publishedOn!, policy.cadenceMonths)) : null,
+        copy: copyOf(row),
+        canDecide: row.state === "SUBMITTED" && canDecidePolicyVersion(user, row),
+      };
+    };
     let draft: PolicyDraftView | null = null;
+    let submitted: PolicyVersionView | null = null;
+    let approved: PolicyVersionView[] = [];
     let history: PolicyHistoryView[] = [];
     if (editsDraft) {
-      const row = await tx.organizationPolicyVersion.findFirst({ where: { policyId: id, state: "DRAFT" }, include: { author: { select: { name: true } } } });
-      draft = row
-        ? { id: row.id, documentUrl: row.documentUrl, summary: row.summary, authorName: row.author.name, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() }
+      const draftRow = rows.find((row) => row.state === "DRAFT");
+      draft = draftRow
+        ? {
+            id: draftRow.id,
+            documentUrl: draftRow.documentUrl,
+            summary: draftRow.summary,
+            authorName: draftRow.author.name,
+            createdAt: draftRow.createdAt.toISOString(),
+            updatedAt: draftRow.updatedAt.toISOString(),
+            copy: copyOf(draftRow),
+            returnReason: draftRow.returnReason,
+          }
         : null;
-      const rows = await tx.organizationPolicyHistory.findMany({ where: { policyId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
-      const actors = await tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.actorId))] } }, select: { id: true, name: true } });
+      const submittedRow = rows.find((row) => row.state === "SUBMITTED");
+      submitted = submittedRow ? viewOf(submittedRow) : null;
+      approved = rows
+        .filter((row) => row.state === "APPROVED")
+        .sort((a, b) => b.versionMajor! - a.versionMajor! || b.versionMinor! - a.versionMinor!)
+        .map(viewOf);
+      const entries = await tx.organizationPolicyHistory.findMany({ where: { policyId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+      const actors = await tx.user.findMany({ where: { id: { in: [...new Set(entries.map((r) => r.actorId))] } }, select: { id: true, name: true } });
       const nameOf = new Map(actors.map((actor) => [actor.id, actor.name]));
-      history = rows.map((r) => ({ id: r.id, kind: r.kind, detail: r.detail, actorName: nameOf.get(r.actorId) ?? "Unknown", createdAt: r.createdAt.toISOString() }));
+      history = entries.map((r) => ({ id: r.id, kind: r.kind, detail: r.detail, actorName: nameOf.get(r.actorId) ?? "Unknown", createdAt: r.createdAt.toISOString() }));
     }
-    const row = listRowOf(policy);
-    return { ...row, hasDraft: editsDraft && row.hasDraft, canEdit: canManagePolicies(user), canEditDraft: editsDraft, draft, history };
+    const currentRow = current ? rows.find((row) => row.id === current.id) : undefined;
+    const row = listRowOf(policy, now);
+    return {
+      ...row,
+      hasDraft: editsDraft && row.hasDraft,
+      awaitingApproval: editsDraft && row.awaitingApproval,
+      canEdit: canManagePolicies(user),
+      canEditDraft: editsDraft,
+      draft,
+      current: currentRow ? viewOf(currentRow) : null,
+      submitted,
+      approved,
+      history,
+    };
   }, READ_SNAPSHOT);
 }
 
@@ -136,7 +259,7 @@ export async function loadPolicyView(user: Actor, id: string): Promise<PolicyVie
 export async function listPoliciesLinkedToControl(tx: Db, user: Actor, controlId: string): Promise<{ id: string; title: string }[]> {
   const policies = await tx.organizationPolicy.findMany({ where: { controls: { some: { controlId } } }, include: POLICY_INCLUDE });
   return policies
-    .filter((policy) => readable(user, policy))
+    .filter((policy) => readable(user, policy, new Date()))
     .map((policy) => ({ id: policy.id, title: policy.title }))
     .sort((a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : 1));
 }
@@ -152,11 +275,11 @@ export async function loadPolicyFormChoices(): Promise<{ users: { id: string; na
 
 // ---- writes ----
 
-async function lockPolicy(tx: Db, id: string) {
+export async function lockPolicy(tx: Db, id: string) {
   await tx.$queryRaw`SELECT "id" FROM "OrganizationPolicy" WHERE "id" = ${id} FOR UPDATE`;
 }
 
-async function appendHistory(tx: Db, policyId: string, kind: OrganizationPolicyHistoryKind, detail: string, actorId: string, versionId?: string) {
+export async function appendHistory(tx: Db, policyId: string, kind: OrganizationPolicyHistoryKind, detail: string, actorId: string, versionId?: string) {
   await tx.organizationPolicyHistory.create({ data: { policyId, versionId: versionId ?? null, kind, detail, actorId } });
 }
 
@@ -175,16 +298,16 @@ async function requireOrganizationalControls(tx: Db, ids: string[]) {
   return found;
 }
 
-const DRAFT_FORBIDDEN = "Only the policy's owner, a Compliance Manager or an Admin can edit its draft";
+export const DRAFT_FORBIDDEN = "Only the policy's owner, a Compliance Manager or an Admin can edit its draft";
 const readersText = (audience: PolicyAudience, roles: UserRole[]) => audienceLabel(audience, roles);
 const monthsText = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
 
-async function run<T>(work: () => Promise<T>): Promise<PolicyResult<{ value: T }>> {
+export async function run<T>(work: () => Promise<T>): Promise<PolicyResult<{ value: T }>> {
   try {
     return { ok: true, value: await work() };
   } catch (error) {
     if (error instanceof Refusal) return { ok: false, status: error.status, error: error.message };
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { ok: false, status: 409, error: "This policy already has a draft" };
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { ok: false, status: 409, error: "This policy already has a draft or a version waiting for approval" };
     throw error;
   }
 }
@@ -286,7 +409,7 @@ export async function updatePolicy(actor: Actor, id: string, input: PolicyEditIn
 }
 
 /** Locks the policy and checks the actor may edit its draft: 404 for a manager on a missing policy, 403 otherwise. */
-async function lockEditablePolicy(tx: Db, actor: Actor, id: string) {
+export async function lockEditablePolicy(tx: Db, actor: Actor, id: string) {
   await lockPolicy(tx, id);
   const policy = await tx.organizationPolicy.findUnique({ where: { id }, select: { id: true, ownerId: true } });
   if (!policy) throw new Refusal(canManagePolicies(actor) ? 404 : 403, canManagePolicies(actor) ? "Policy not found" : DRAFT_FORBIDDEN);
@@ -300,6 +423,7 @@ export async function createDraft(actor: Actor, policyId: string, input: DraftCr
     prisma.$transaction(async (tx) => {
       await lockEditablePolicy(tx, actor, policyId);
       if (await tx.organizationPolicyVersion.findFirst({ where: { policyId, state: "DRAFT" }, select: { id: true } })) throw new Refusal(409, "This policy already has a draft");
+      if (await tx.organizationPolicyVersion.findFirst({ where: { policyId, state: "SUBMITTED" }, select: { id: true } })) throw new Refusal(409, "A version of this policy is waiting for approval");
       const draft = await tx.organizationPolicyVersion.create({ data: { policyId, state: "DRAFT", documentUrl: input.documentUrl, summary: input.summary ?? null, authorId: actor.id } });
       await appendHistory(tx, policyId, "DRAFT_CREATED", `Started a draft version linked to ${input.documentUrl}${input.summary ? `; summary: ${input.summary}` : ""}`, actor.id, draft.id);
       return draft.id;

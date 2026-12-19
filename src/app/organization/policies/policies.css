@@ -1,4 +1,4 @@
-/* Organization Policies (#610): a plain list, form and draft form on the Home look (`src/app/home/home.css`). The full design follows #613. */
+/* Organization Policies (#610, #611): a plain list, form and draft form on the Home look (`src/app/home/home.css`). The full design follows #613. */
 
 .pl .muted { color: var(--rg-muted); }
 .pl .pl-body { padding: 0 16px 16px; display: grid; gap: 12px; }
@@ -19,3 +19,9 @@
 .pl .pl-about dd { margin: 0; overflow-wrap: anywhere; }
 .pl ul.pl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .pl .pl-wide { overflow-wrap: anywhere; }
+.pl .pl-returned { margin: 0; padding: 8px 12px; border: 1px solid var(--rg-line); border-left: 3px solid var(--rg-danger); border-radius: 10px; }
+.pl .pl-copy, .pl .pl-submit { display: grid; gap: 8px; }
+.pl .pl-copy p, .pl .pl-submit p { margin: 0; }
+.pl details { border: 1px solid var(--rg-line); border-radius: 10px; padding: 8px 12px; }
+.pl details summary { cursor: pointer; font-weight: 650; }
+.pl details[open] summary { margin-bottom: 12px; }
