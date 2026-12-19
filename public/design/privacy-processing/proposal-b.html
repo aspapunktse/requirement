@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Privacy processing: one case at a time</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="privacy.css">
+<style>
+/* Proposal B: a case file. The Privacy Review Group member takes one activity through four steps (the activity, screening,
+   DPIA, where it shows) with a short queue of cases beside the steps. The independence check is the headline of the two decision steps. */
+.who { display: grid; gap: 10px; }
+.who h3 { margin: 0; font-size: .9rem; }
+.queue { list-style: none; margin: 0; padding: 0 10px 12px; display: grid; gap: 2px; }
+.queue button { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; cursor: pointer; font-size: .86rem; }
+.queue button:hover { background: var(--raised); }
+.queue button:focus-visible { outline: 2px solid var(--accent); }
+.queue button[aria-current="true"] { background: var(--accent-soft); }
+.queue small { color: var(--muted); display: block; }
+.navrow { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Privacy</p>
+      <h1 id="pageH">Screen and decide, one activity at a time</h1>
+      <p class="lede">Pick a processing activity and work through it: read what it is, screen it for a DPIA, record the DPIA decision, then see where the decision shows. Only a Privacy Review Group member who owns none of the activity's Systems can decide. The decision has no effect on the review gates or the ATO.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+    <div class="move" id="move"></div>
+  </section>
+
+  <div class="guide">
+    <div class="stack">
+      <section class="card" aria-labelledby="stH"><div class="card-h"><h2 id="stH">Steps</h2><p id="stSub"></p></div><ol class="steps" id="steps"></ol></section>
+      <section class="card" aria-labelledby="quH"><div class="card-h"><h2 id="quH">Activities</h2><p id="quSub"></p></div><div style="margin-top:10px"><ul class="queue" id="queue"></ul></div></section>
+    </div>
+    <section class="card" aria-live="polite"><div class="card-h"><h2 id="sH"></h2><p id="sSub"></p></div><div class="card-b stack" id="step"></div></section>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="privacy.js"></script>
+<script>
+(function () {
+  const V = PV, $ = (id) => document.getElementById(id), esc = V.esc;
+  const STEPS = [
+    ['The activity', 'What is processed, why and where'],
+    ['Screening', 'Is a DPIA needed?'],
+    ['DPIA', 'The decision record'],
+    ['Where it shows', 'System Documentation and the export'],
+  ];
+  let sel = 'PA-2', step = 0, exportOpen = false;
+  const cur = () => V.byId(sel);
+  const done = (i, a) => i === 0 || (i === 1 && !!a.screening) || (i === 2 && ['decided', 'none'].includes(V.status(a))) || (i === 3 && false);
+
+  function renderSide() {
+    const a = cur(), r = Appbar.role();
+    $('actingAs').textContent = 'Acting as ' + r.label + ', ' + r.person + (V.isMember() ? ', Privacy Review Group member' : ', not in the Privacy Review Group');
+    $('steps').innerHTML = STEPS.map((s, i) => {
+      const skip = i === 2 && V.status(a) === 'none';
+      return `<li><button type="button" data-step="${i}" class="${done(i, a) ? 'done' : ''}" aria-current="${step === i ? 'step' : 'false'}"><span class="n">${done(i, a) ? '\u2713' : i + 1}</span><span><b>${s[0]}</b><small>${skip ? 'Not needed: screening said no DPIA' : s[1]}</small></span></button></li>`;
+    }).join('');
+    $('stSub').textContent = a.id;
+    const vs = V.visible();
+    $('quSub').textContent = vs.length + ' you can see';
+    $('queue').innerHTML = vs.map((x) => `<li><button type="button" data-open-act="${x.id}" aria-current="${sel === x.id}"><span>${esc(x.name)}<small>${V.oneLine(x)}</small></span>${V.chip(x)}</button></li>`).join('');
+    const n = (k) => V.visible().filter((x) => V.status(x) === k).length;
+    $('move').innerHTML = `<ul><li><i style="background:var(--gold)"></i><b>${n('screen')}</b>to screen</li><li><i style="background:var(--done)"></i><b>${n('dpia')}</b>DPIA open</li><li><i style="background:var(--ok)"></i><b>${n('decided')}</b>decided</li><li><i style="background:var(--muted)"></i><b>${n('none')}</b>no DPIA</li></ul>`;
+  }
+  const whoBlock = (a) => `<div class="who"><h3>Who can decide this activity</h3>${V.independence(a)}<p class="muted-s">The ${esc(V.GROUP.name)} Review Group decides. A member who owns a System this activity uses sits out; ${V.eligible(a).length ? esc(V.eligible(a).join(', ')) + (V.eligible(a).length === 1 ? ' is' : ' are') + ' left to decide it.' : 'nobody is left.'}</p></div>`;
+  function body(a) {
+    if (step === 0) return `<div class="row"><b style="font-size:1.05rem">${esc(a.name)}</b>${V.chip(a)}</div><div class="muted-s">${a.id} \u00b7 logged ${esc(V.fmt(a.created))} by ${esc(a.createdBy)}</div>${V.fields(a)}
+      <details class="sec"><summary>History<small>append-only</small></summary>${V.history(a)}</details>`;
+    if (step === 1) return `${whoBlock(a)}<div><h3 class="sub-h">Screening</h3>${V.screeningRec(a)}</div>${V.status(a) === 'screen' ? V.actions(a) : ''}`;
+    if (step === 2) {
+      if (V.status(a) === 'screen') return '<div class="note warn"><b>Screen it first.</b> The DPIA step opens when screening says a DPIA is needed.</div>';
+      if (V.status(a) === 'none') return '<div class="note ok"><b>No DPIA needed.</b> Screening found none, with the reason on step 2. If the processing changes, log it again.</div>';
+      return `${whoBlock(a)}<div><h3 class="sub-h">DPIA decision record</h3>${V.dpiaRec(a)}</div>${V.status(a) === 'dpia' ? V.actions(a) : ''}`;
+    }
+    return `<div><h3 class="sub-h">As System Documentation shows it</h3><div class="stack">${a.systems.map((s) => V.sysRef(s)).join('')}</div></div>${V.gateNote}
+      <div><div class="row"><h3 class="sub-h grow">Register export</h3><button class="btn" type="button" data-toggle="export">${exportOpen ? 'Hide' : 'Show'} the export</button></div>${exportOpen ? V.exportHtml() : '<p class="muted-s">The whole processing register as a CSV. What you get depends on your scope.</p>'}</div>`;
+  }
+  function renderStep() {
+    let a = cur();
+    if (!a || !V.canSee(a)) { a = V.visible()[0]; if (!a) return; sel = a.id; }
+    $('sH').textContent = (step + 1) + '. ' + STEPS[step][0];
+    $('sSub').textContent = a.name;
+    $('step').innerHTML = body(a) + `<div class="navrow"><button class="btn" type="button" data-nav="-1" ${step === 0 ? 'disabled' : ''}>Back</button><button class="btn primary" type="button" data-nav="1" ${step === 3 ? 'disabled' : ''}>Next: ${step < 3 ? STEPS[step + 1][0] : ''}</button></div>`;
+  }
+  function render() { renderSide(); renderStep(); Kit.countUp(); }
+  document.addEventListener('click', (e) => {
+    const s = e.target.closest('[data-step]'); if (s) { step = +s.dataset.step; render(); return; }
+    const n = e.target.closest('[data-nav]'); if (n && !n.disabled) { step = Math.max(0, Math.min(3, step + +n.dataset.nav)); render(); return; }
+    if (e.target.closest('[data-toggle="export"]')) { exportOpen = !exportOpen; render(); }
+  });
+  V.bind(document, (id, act) => {
+    if (act === 'create') return;
+    sel = id; step = act === 'screen' ? (V.status(V.byId(id)) === 'dpia' ? 2 : 1) : 2; Kit.toast(act === 'screen' ? 'Screening recorded' : 'DPIA decision recorded'); render();
+  }, (id) => { sel = id; step = V.status(V.byId(id)) === 'dpia' ? 2 : V.status(V.byId(id)) === 'screen' ? 1 : 0; render(); });
+  addEventListener('appbar:role', () => { if (!V.canSee(cur())) sel = V.visible()[0].id; render(); });
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+    items: () => V.visible().map((a) => ({ group: 'Processing activities', label: a.name, sub: V.oneLine(a), icon: 'system', run: () => { if (!V.canSee(a)) return; sel = a.id; step = 0; render(); } })),
+  });
+  render();
+})();
+</script>
+</body>
+</html>

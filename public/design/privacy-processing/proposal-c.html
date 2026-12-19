@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Privacy processing: from the System</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="privacy.css">
+<style>
+/* Proposal C: written for the System Owner and the activity owner. It starts from the Systems: the matrix shows which activity runs on which
+   System and where each one stands, and a System's page shows what System Documentation will say, with the activities declared from there.
+   The Privacy Review Group's decision queue is one tab, with the independence check laid out per activity. */
+.mx td, .mx th { text-align: center; }
+.mx td:first-child, .mx th:first-child { text-align: left; }
+.mx th { white-space: normal; min-width: 92px; }
+.mx td.mine { background: var(--accent-soft); }
+.syscards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.syscards button { all: unset; box-sizing: border-box; cursor: pointer; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 4px; background: var(--surface); }
+.syscards button:hover { border-color: var(--accent); }
+.syscards button:focus-visible { outline: 2px solid var(--accent); }
+.syscards button[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.syscards b { font-size: .92rem; } .syscards small { color: var(--muted); }
+.acts { display: grid; gap: 12px; }
+.acts > details { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; background: var(--surface); }
+.acts > details > summary { cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; font-weight: 650; }
+.acts > details > summary small { display: block; color: var(--muted); font-weight: 500; }
+.acts > details[open] > summary { margin-bottom: 12px; }
+.case { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; background: var(--surface); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Systems &middot; Privacy</p>
+      <h1 id="pageH">Personal data, System by System</h1>
+      <p class="lede">See which processing activities run on which System and where each stands. A System Owner or activity owner declares an activity from the System; the Privacy Review Group screens it and records the DPIA decision, and never a member who owns one of its Systems. System Documentation shows the decision as a reference. It does not change the review gates or the ATO.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-systems" role="tabpanel">
+      <div class="syscards" id="syscards" role="group" aria-label="Pick a System"></div>
+      <div class="cols2" style="margin-top:16px">
+        <div class="stack">
+          <section class="card"><div class="card-h"><h2 id="sysH"></h2><p id="sysSub"></p></div><div class="card-b stack" id="sysBox"></div></section>
+          <section class="card"><div class="card-h"><h2>Declare an activity on this System</h2><p>Any User</p></div><div class="card-b" id="newBox"></div></section>
+        </div>
+        <section class="card panel-sticky"><div class="card-h"><h2 id="dH">Activity</h2><p id="dSub"></p></div><div class="card-b" id="detail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-matrix" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>Activities by System</h2><p>Click a row to open it</p></div><div class="card-b stack"><div class="legend" id="legend"></div><div class="tbw" id="matrix"></div></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-group" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>Privacy Review Group</h2><p id="grpSub"></p></div><div class="card-b stack" id="group"></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-export" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>Export the register</h2><p>Scope-checked</p></div><div class="card-b" id="exp"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="privacy.js"></script>
+<script>
+(function () {
+  const V = PV, $ = (id) => document.getElementById(id), esc = V.esc;
+  const NAMES = Object.keys(V.SYSTEMS);
+  let tab = 'systems', sys = 'Rekryteringsverktyget', sel = 'PA-2';
+  const onSys = (s) => V.A.filter((a) => a.systems.includes(s) && V.canSee(a));
+  const sysOpen = (s) => onSys(s).filter((a) => ['screen', 'dpia'].includes(V.status(a))).length;
+
+  function renderHead() {
+    const r = Appbar.role();
+    $('actingAs').textContent = 'Acting as ' + r.label + ', ' + r.person + (V.isMember() ? ', Privacy Review Group member' : '');
+    const mine = V.A.filter((a) => V.canDecide(a).ok && ['screen', 'dpia'].includes(V.status(a))).length;
+    $('tabs').innerHTML = [['systems', 'By System', ''], ['matrix', 'Matrix', V.visible().length], ['group', 'Privacy Review Group', V.isMember() ? mine : ''], ['export', 'Export', '']].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['systems', 'matrix', 'group', 'export'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function detailHtml() {
+    const a = V.byId(sel);
+    if (!a || !V.canSee(a)) return '<p class="muted-s">Open an activity to see its record and decisions.</p>';
+    return `<div class="stack"><div class="row"><b style="font-size:1.05rem">${esc(a.name)}</b>${V.chip(a)}</div>
+      ${V.actions(a) ? `<div><h3 class="sub-h">Your step</h3>${V.actions(a)}</div>` : V.noteFor(a) && V.status(a) !== 'decided' && V.status(a) !== 'none' ? V.noteFor(a) : ''}
+      <div><h3 class="sub-h">Screening</h3>${V.screeningRec(a)}</div><div><h3 class="sub-h">DPIA</h3>${V.dpiaRec(a)}</div>
+      <details class="sec"><summary>The activity</summary>${V.fields(a)}</details>
+      <details class="sec"><summary>Who can decide<small>${V.eligible(a).length} of ${V.GROUP.members.length}</small></summary>${V.independence(a)}</details>
+      <details class="sec"><summary>History</summary>${V.history(a)}</details></div>`;
+  }
+  function renderSystems() {
+    $('syscards').innerHTML = NAMES.map((n) => `<button type="button" data-sys="${esc(n)}" aria-current="${sys === n}"><b>${esc(n)}</b><small>${onSys(n).length ? V.plural(onSys(n).length, 'activity', 'activities') : 'No activities'}${sysOpen(n) ? ', ' + sysOpen(n) + ' open' : ''}</small><small>Owner ${esc(V.SYSTEMS[n].owner)}${V.owns(n) ? ' (you)' : ''}</small></button>`).join('');
+    $('sysH').textContent = sys;
+    $('sysSub').textContent = 'Owner ' + V.SYSTEMS[sys].owner + ' \u00b7 Vendor ' + V.SYSTEMS[sys].vendor;
+    const as = onSys(sys);
+    $('sysBox').innerHTML = `<div class="note">The block below is what <b>System Documentation</b> shows for this System.</div>${V.sysRef(sys)}
+      <div class="acts">${as.map((a) => `<details ${sel === a.id ? 'open' : ''}><summary><span>${esc(a.name)}<small>${esc(V.oneLine(a))}</small></span>${V.chip(a)}</summary>
+        <div class="stack"><div class="muted-s">Owner ${esc(a.owner)} \u00b7 ${esc(a.retention)}</div><button class="btn" type="button" data-open-act="${a.id}">Open the decision record</button></div></details>`).join('')}</div>${V.gateNote}`;
+    $('dSub').textContent = sel;
+    $('detail').innerHTML = detailHtml();
+    $('newBox').innerHTML = V.newForm(sys);
+  }
+  function renderMatrix() {
+    $('legend').innerHTML = [['screen', 'Needs screening'], ['dpia', 'DPIA in progress'], ['decided', 'DPIA decided'], ['none', 'No DPIA needed']].map(([k, l]) => `<span><i class="dot ${k}"></i> ${l}</span>`).join('');
+    $('matrix').innerHTML = `<table class="tb mx"><thead><tr><th>Activity</th>${NAMES.map((n) => `<th>${esc(n)}<br><span class="muted-s" style="text-transform:none;letter-spacing:0;font-weight:500">${esc(V.SYSTEMS[n].owner)}</span></th>`).join('')}<th>Status</th></tr></thead><tbody>${V.visible().map((a) =>
+      `<tr class="pick" data-open-act="${a.id}" aria-current="${sel === a.id}"><td>${esc(a.name)}</td>${NAMES.map((n) => a.systems.includes(n) ? `<td class="${V.owns(n) ? 'mine' : ''}" title="${esc(V.oneLine(a))}"><i class="dot ${V.status(a)}"></i></td>` : '<td></td>').join('')}<td>${V.chip(a)}</td></tr>`).join('')}</tbody></table>`;
+  }
+  function renderGroup() {
+    $('grpSub').textContent = V.GROUP.members.length + ' members \u00b7 decides screening and DPIAs';
+    const open = V.visible().filter((a) => ['screen', 'dpia'].includes(V.status(a)));
+    const head = `<div class="note"><b>Who decides.</b> Members: ${esc(V.GROUP.members.join(', '))}. Any User can own an activity; no new role. A member who owns a System an activity uses can't decide it. ${V.isMember() ? 'You are a member.' : 'You are not a member, so this tab is read-only.'}</div>`;
+    $('group').innerHTML = head + (open.length ? open.map((a) => `<div class="case"><div class="row"><b class="grow">${esc(a.name)}</b>${V.chip(a)}</div><div class="muted-s">${esc(V.oneLine(a))} \u00b7 Systems: ${esc(a.systems.join(', '))}</div>${V.independence(a)}
+      <div class="row"><button class="btn ${V.canDecide(a).ok ? 'primary' : ''}" type="button" data-open-act="${a.id}">${V.canDecide(a).ok ? 'Decide' : 'View'}</button>${V.canDecide(a).ok ? '' : `<span class="muted-s">${esc(V.canDecide(a).why)}</span>`}</div></div>`).join('') : '<div class="done-state"><h3>Nothing waits</h3><p>Every activity you can see is screened, and every DPIA has a decision.</p></div>');
+  }
+  function render() { renderHead(); renderSystems(); renderMatrix(); renderGroup(); $('exp').innerHTML = V.exportHtml(); Kit.countUp(); }
+  document.addEventListener('click', (e) => {
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const s = e.target.closest('[data-sys]'); if (s) { sys = s.dataset.sys; sel = (onSys(sys)[0] || {}).id || ''; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('tr[data-open-act]'); if (r) r.click(); } });
+  V.bind(document, (id, act) => {
+    if (act === 'create') { Kit.toast('Logged ' + id + ' on ' + sys + '. It needs screening.'); sel = id; }
+    else { Kit.toast(act === 'screen' ? 'Screening recorded' : 'DPIA decision recorded'); sel = id; }
+    tab = 'systems'; render();
+  }, (id) => { sel = id; const a = V.byId(id); if (!a.systems.includes(sys)) sys = a.systems[0]; tab = 'systems'; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => NAMES.map((n) => ({ group: 'Systems', label: n + ': processing activities', icon: 'system', run: () => { sys = n; sel = (onSys(n)[0] || {}).id || ''; tab = 'systems'; render(); } }))
+      .concat([{ group: 'Privacy', label: 'Activities by System (matrix)', icon: 'system', run: () => { tab = 'matrix'; render(); } }, { group: 'Privacy', label: 'Privacy Review Group queue', icon: 'system', run: () => { tab = 'group'; render(); } }]),
+  });
+  render();
+})();
+</script>
+</body>
+</html>

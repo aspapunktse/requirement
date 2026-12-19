@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Privacy processing: the processing register</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="privacy.css">
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <!-- Proposal A: written for the Privacy Review Group. One register of every Processing Activity in lanes by what it needs next
+       (needs screening, DPIA in progress, DPIA decided, no DPIA needed), stat cards that filter it, and the selected activity open beside
+       it with its record, who can decide it and the decision form. System Documentation and the export are tabs of the same page. -->
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Privacy</p>
+      <h1 id="pageH">Processing register</h1>
+      <p class="lede">Every processing activity of personal data, with its purpose, owner, Systems and recipients. The Privacy Review Group screens each one (is a DPIA needed?) and records the DPIA decision. A member who owns a System the activity uses can't decide it. The decision is a reference only: it has no effect on the review gates or the ATO.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span><span id="grpChip" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-register" role="tabpanel">
+      <div class="stats" id="stats" role="group" aria-label="Filter the register"></div>
+      <div class="cols2" style="margin-top:16px">
+        <section class="card" aria-labelledby="qH"><div class="card-h"><h2 id="qH">Register</h2><p id="qSub"></p></div><div id="lanes" style="margin-top:12px"></div></section>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Activity</h2><p id="dSub"></p></div><div class="card-b" id="detail"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-system" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>In System Documentation</h2><p id="sdSub"></p></div><div class="card-b stack"><div class="row" id="sdPick"></div><div id="sdBox"></div></div></section>
+        <section class="card"><div class="card-h"><h2>Systems and their decisions</h2><p>One row per System</p></div><div class="card-b"><div class="tbw" id="sdMap"></div></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-export" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>Export the register</h2><p>Scope-checked</p></div><div class="card-b" id="exp"></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-new" role="tabpanel" hidden>
+      <section class="card" style="max-width:760px"><div class="card-h"><h2>Log a processing activity</h2><p>Any User</p></div><div class="card-b" id="newBox"></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div class="card-b" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="privacy.js"></script>
+<script>
+(function () {
+  const V = PV, $ = (id) => document.getElementById(id), esc = V.esc;
+  const LANES = [
+    ['screen', 'Needs screening', 'var(--gold)', 'Waiting for a member to decide if a DPIA is needed'],
+    ['dpia', 'DPIA in progress', 'var(--done)', 'Screened as needing a DPIA, no decision yet'],
+    ['decided', 'DPIA decided', 'var(--ok)', 'Go ahead, with conditions, or not acceptable'],
+    ['none', 'No DPIA needed', 'var(--muted)', 'Screened, with a reason on record'],
+  ];
+  let tab = 'register', filter = null, sel = 'PA-3', sys = 'Lönesystem';
+  const vis = () => V.visible();
+  const inLane = (k) => vis().filter((a) => V.status(a) === k);
+
+  function renderHead() {
+    const r = Appbar.role();
+    $('actingAs').textContent = 'Acting as ' + r.label + ', ' + r.person;
+    $('grpChip').textContent = V.isMember() ? 'Member of the ' + V.GROUP.name + ' Review Group' : 'Not in the ' + V.GROUP.name + ' Review Group';
+    $('tabs').innerHTML = [['register', 'Register', vis().length], ['system', 'From the System', ''], ['export', 'Export', ''], ['new', 'Log an activity', ''], ['tasks', 'My tasks', V.todo().filter((t) => t.can.ok).length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['register', 'system', 'export', 'new', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function detailHtml() {
+    const a = V.byId(sel);
+    if (!a || !V.canSee(a)) return '<p class="muted-s">Pick an activity from the register.</p>';
+    return `<div class="stack">
+      <div class="row"><b style="font-size:1.05rem">${esc(a.name)}</b>${V.chip(a)}</div>
+      ${V.actions(a) ? `<div><h3 class="sub-h">Your step</h3>${V.actions(a)}</div>` : ''}
+      <div><h3 class="sub-h">Screening</h3>${V.screeningRec(a)}</div>
+      <div><h3 class="sub-h">DPIA</h3>${V.dpiaRec(a)}</div>
+      <details class="sec" ${V.status(a) === 'decided' || V.status(a) === 'none' ? '' : 'open'}><summary>Who can decide<small>${V.eligible(a).length} of ${V.GROUP.members.length} members</small></summary>${V.independence(a)}</details>
+      <details class="sec" open><summary>The activity</summary>${V.fields(a)}</details>
+      <details class="sec"><summary>Where it shows</summary><div class="stack">${a.systems.map((s) => V.sysRef(s)).join('')}${V.gateNote}</div></details>
+      <details class="sec"><summary>History<small>append-only</small></summary>${V.history(a)}</details></div>`;
+  }
+  function renderRegister() {
+    $('stats').innerHTML = LANES.map(([k, l, c, d]) => {
+      const tone = k === 'screen' ? 'warn' : k === 'decided' ? 'ok' : '';
+      return `<button type="button" class="card stat spot ${tone}" data-lane="${k}" aria-pressed="${filter === k}"><span class="k">${l}<em>${filter === k ? 'Showing' : 'Show'}</em></span><span class="v">${inLane(k).length}</span><span class="muted-s" style="grid-column:1/-1">${d}</span></button>`;
+    }).join('');
+    $('qSub').textContent = (filter ? 'Filtered: ' + LANES.find((l) => l[0] === filter)[1] : V.isStaff() ? 'Every activity' : 'Activities you own or whose Systems you own') + ' \u00b7 ' + V.fmt(V.TODAY);
+    $('lanes').innerHTML = LANES.filter(([k]) => !filter || filter === k).map(([k, l, c]) => {
+      const rs = inLane(k);
+      const body = rs.map((a) => `<li class="pick" tabindex="0" data-open-act="${a.id}" aria-current="${sel === a.id}"><div><div class="t">${esc(a.name)}</div><div class="s">${a.id} \u00b7 ${esc(a.owner)} \u00b7 ${esc(a.systems.join(', '))}</div></div>
+          <div class="side">${V.chip(a)}<span class="muted-s">${V.canDecide(a).ok ? 'You can decide' : V.isMember() ? 'You can\u2019t decide' : ''}</span></div></li>`).join('');
+      return `<div class="lane-h"><i style="background:${c}"></i>${l}<small>${rs.length}</small></div>` + (rs.length ? `<ul class="rl">${body}</ul>` : '<p class="muted-s" style="padding:12px 18px">Nothing here.</p>');
+    }).join('');
+    $('dSub').textContent = sel;
+    $('detail').innerHTML = detailHtml();
+  }
+  function renderSystem() {
+    const names = Object.keys(V.SYSTEMS);
+    $('sdPick').innerHTML = `<label class="muted-s">System <select class="sel" id="sdSel">${names.map((n) => `<option ${sys === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
+    $('sdSub').textContent = 'Owner ' + V.SYSTEMS[sys].owner;
+    $('sdBox').innerHTML = `<div class="note">This is the block System Documentation shows for <b>${esc(sys)}</b>.</div>${V.sysRef(sys)}${V.gateNote}`;
+    $('sdMap').innerHTML = `<table class="tb"><thead><tr><th>System</th><th>Activities</th></tr></thead><tbody>${names.map((n) => {
+      const as = V.A.filter((a) => a.systems.includes(n) && V.canSee(a));
+      return `<tr class="pick" data-sys="${esc(n)}" aria-current="${sys === n}"><td>${esc(n)}</td><td>${as.length ? as.map((a) => esc(a.name) + ' ' + V.chip(a)).join('<br>') : '<span class="nolink">none</span>'}</td></tr>`;
+    }).join('')}</tbody></table>`;
+  }
+  function renderTasks() {
+    const r = Appbar.role();
+    $('tasksSub').textContent = r.person + ' \u00b7 ' + r.label;
+    const ts = V.todo();
+    $('tasks').innerHTML = !V.isMember() ? '<div class="note">Screening and DPIA decisions are made by members of the Privacy Review Group. Activities you own show their state in the register.</div>'
+      : `<div class="tasks">${ts.map(({ a, can }) => `<div class="task"><div><div class="t">${V.status(a) === 'screen' ? 'Screen' : 'Decide the DPIA of'} ${esc(a.name)}</div><div class="s">${a.id} \u00b7 ${can.ok ? 'You can decide this' : esc(can.why)}</div></div><div>${can.ok ? `<a class="btn primary" data-open-act="${a.id}">Open</a>` : '<span class="chip danger">Cannot decide</span>'}</div></div>`).join('') || '<p class="muted-s">Nothing waits for you.</p>'}</div>`;
+  }
+  function render() {
+    renderHead(); renderRegister(); renderSystem(); renderTasks();
+    $('exp').innerHTML = V.exportHtml(); $('newBox').innerHTML = V.newForm();
+    Kit.countUp();
+  }
+  document.addEventListener('click', (e) => {
+    const l = e.target.closest('[data-lane]'); if (l) { filter = filter === l.dataset.lane ? null : l.dataset.lane; tab = 'register'; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const s = e.target.closest('[data-sys]'); if (s) { sys = s.dataset.sys; render(); }
+  });
+  document.addEventListener('change', (e) => { if (e.target.id === 'sdSel') { sys = e.target.value; renderSystem(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-open-act]'); if (r) r.click(); } });
+  V.bind(document, (id, act) => {
+    if (act === 'create') { Kit.toast('Logged ' + id + '. It needs screening.'); tab = 'register'; filter = null; }
+    else Kit.toast(act === 'screen' ? 'Screening recorded' : 'DPIA decision recorded');
+    sel = id; render();
+  }, (id) => { sel = id; tab = 'register'; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'systems',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Privacy', label: 'Open the processing register', icon: 'system', run: () => { tab = 'register'; render(); } },
+      { group: 'Privacy', label: 'Activities seen from the System', icon: 'system', run: () => { tab = 'system'; render(); } },
+      { group: 'Privacy', label: 'Export the register', icon: 'system', run: () => { tab = 'export'; render(); } },
+      { group: 'Privacy', label: 'Log a processing activity', icon: 'system', run: () => { tab = 'new'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>

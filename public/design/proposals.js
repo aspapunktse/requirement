@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "privacy-processing",
+    name: "Privacy processing",
+    added: "2026-12-19",
+    question: "How does the Organization keep a register of processing activities across Systems, and how does the Privacy Review Group screen them and record DPIA decisions?",
+    proposals: [
+      {
+        id: "privacy-processing-a",
+        label: "A",
+        title: "Processing register",
+        href: "/design/privacy-processing/proposal-a.html",
+        summary: "Written for the Privacy Review Group: one register of every Processing Activity in lanes (Needs screening, DPIA in progress, DPIA decided, No DPIA needed), stat cards that filter it, and the selected activity open beside it with its record, who can decide it and the decision form, plus tabs for System Documentation, the scope-checked export, logging an activity and My tasks.",
+      },
+      {
+        id: "privacy-processing-b",
+        label: "B",
+        title: "One case at a time",
+        href: "/design/privacy-processing/proposal-b.html",
+        summary: "A case file for a group member: pick an activity and walk four steps (the activity, screening, DPIA, where it shows), with the independence check (who may decide, who owns a linked System and sits out) as the headline of both decision steps and a short queue beside the steps.",
+      },
+      {
+        id: "privacy-processing-c",
+        label: "C",
+        title: "From the System",
+        href: "/design/privacy-processing/proposal-c.html",
+        summary: "Written for the System Owner and the activity owner: start from a System, see what System Documentation will show and declare an activity there, with a matrix of activities by System, and a Privacy Review Group tab that lays out per activity who may decide and who is blocked.",
+      },
+    ],
+  },
+  {
     id: "audit-planning",
     name: "Audit planning",
     added: "2026-12-19",
