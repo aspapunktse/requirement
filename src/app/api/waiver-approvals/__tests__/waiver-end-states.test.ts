@@ -1085,6 +1085,58 @@ describe("System close", () => {
   });
 });
 
+describe("a request filed concurrently with a close (#605)", () => {
+  it("is ended, never left PENDING on a closed System, when a Comparison closes it from a snapshot that predates the request", async () => {
+    const { closeCandidatesAsNotSelected } = await import("@/lib/comparison");
+    const systemId = await f.makeSystem({ status: "DRAFT" });
+    const other = await f.makeSystem({ status: "DRAFT" });
+    const comparison = await prisma.comparison.create({
+      data: {
+        name: `Test 605 Race ${f.suffix}`,
+        ownerId: f.users.admin,
+        outcomeRecordedAt: new Date(),
+        outcomeRecordedById: f.users.admin,
+        outcomeComment: "None chosen",
+        outcomeSnapshot: { version: 1, chosen: null, candidates: {}, controlGroups: [], classificationDifferences: [] },
+      },
+    });
+    try {
+      await prisma.system.updateMany({ where: { id: { in: [systemId, other] } }, data: { evaluationStage: "OG1", evaluationTrack: "SELF", evaluationStageEnteredAt: new Date() } });
+      await prisma.comparisonCandidate.createMany({ data: [{ comparisonId: comparison.id, systemId }, { comparisonId: comparison.id, systemId: other }] });
+      let release!: () => void;
+      let held!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const holding = new Promise<void>((resolve) => (held = resolve));
+      // The request holds the System lock and has written its row, uncommitted, while the close starts.
+      const filing = prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "System" WHERE id = ${systemId} FOR NO KEY UPDATE`;
+        await tx.waiverApproval.create({
+          data: { systemId, controlId: f.controls.perSystem.id, requestedById: f.users.owner, rationale: "r", residualExposure: "e", requestedExpiry: new Date(`${day(30)}T00:00:00.000Z`) },
+        });
+        held();
+        await gate;
+      });
+      await holding;
+      const closing = closeCandidatesAsNotSelected({ id: f.users.admin, role: "ADMIN" }, comparison.id, [systemId]);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      release();
+      await filing;
+      const result = await closing;
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      expect((await prisma.system.findUniqueOrThrow({ where: { id: systemId } })).evaluationClosedAt).not.toBeNull();
+      expect((await rows(systemId)).map((r) => r.status)).toEqual(["ENDED"]);
+      // A request after the close is refused.
+      const late = await requestApproval(requestAs(`/api/systems/${systemId}/waiver-approvals`, f.users.owner, "POST", body()), ctx(systemId));
+      expect(late.status).toBe(409);
+      expect(await rows(systemId)).toHaveLength(1);
+    } finally {
+      await prisma.comparisonCandidate.deleteMany({ where: { comparisonId: comparison.id } });
+      await prisma.changeEvent.deleteMany({ where: { systemId: { in: [systemId, other] } } });
+      await prisma.comparison.deleteMany({ where: { id: comparison.id } });
+    }
+  });
+});
+
 describe("withdrawal, revocation and the end change nothing else (#605)", () => {
   it.each([
     ["a lenient Framework", "lenient"],

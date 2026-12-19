@@ -11,7 +11,7 @@ import { isNotTopScorer, outcomeSnapshotSchema, type CandidateFigures, type Cont
 import { readLiveMarkingsByFramework } from "@/lib/first-round";
 import { readStagedEvaluationEnabled } from "@/lib/app-settings";
 import { listOwnerCandidates } from "@/lib/system-owner";
-import { endWaiverApprovalsOutOfScope } from "@/lib/waiver-approval-scope";
+import { endWaiverApprovalsAfterClose } from "@/lib/waiver-approval-end";
 import { FULL_VISIBILITY_ROLES, visibleSystemsWhere } from "@/lib/system-visibility";
 import { canBeSystemOwner, canCreateSystem, isSystemOwnerOrAdmin, NEW_OWNER_REFUSAL } from "@/lib/system-permissions";
 import { VENDOR_NAME_SELECT, effectiveVendorName } from "@/lib/vendor-rules";
@@ -114,9 +114,15 @@ async function run<T>(work: (tx: Tx) => Promise<T>, options?: Parameters<typeof 
 }
 
 /** After a write that may have closed Systems as Not selected has committed, their open renewal requests pause (#579). */
-async function afterClosing<T extends { ok: boolean }>(result: Promise<T>): Promise<T> {
+async function afterClosing<T extends { ok: boolean }>(result: Promise<T>, closedIds: string[] = []): Promise<T> {
   const done = await result;
-  if (done.ok) await reconcileEvidenceRenewalForSystem();
+  if (done.ok) {
+    await reconcileEvidenceRenewalForSystem();
+    // Waiver Approvals end after the commit, in a READ COMMITTED transaction under each System's lock (#605): this RepeatableRead
+    // transaction can't see a request filed after its snapshot, even once it holds the lock. A request filed after the close
+    // committed finds the System closed and is refused, so none is left pending.
+    if (closedIds.length > 0) await endWaiverApprovalsAfterClose(closedIds);
+  }
   return done;
 }
 
@@ -803,8 +809,6 @@ async function closeAsNotSelected(tx: Tx, actor: Actor, comparison: { id: string
       data: { status: "NOT_SELECTED", evaluationClosedAt: new Date() },
     });
     if (closed.count !== 1) throw refuse(409, `"${system.name}" is no longer in evaluation, so it can't be closed as Not selected`);
-    // The System closes: its current Waiver Approvals end and its pending requests are resolved, in this transaction (#605).
-    await endWaiverApprovalsOutOfScope(tx, [id], new Date());
     await logChangeEvent(id, "SYSTEM_NOT_SELECTED", `Closed as Not selected after the Comparison "${comparison.name}"`, actor.id, tx);
   }
 }
@@ -864,7 +868,7 @@ export function recordOutcome(actor: Actor, id: string, input: { chosenSystemId:
       return { id };
     },
     { isolationLevel: "RepeatableRead", timeout: 30_000 },
-  ));
+  ), input.closeAsNotSelected ?? []);
 }
 
 /**
@@ -884,7 +888,7 @@ export function closeCandidatesAsNotSelected(actor: Actor, id: string, systemIds
       return { closed: new Set(systemIds).size };
     },
     { isolationLevel: "RepeatableRead", timeout: 30_000 },
-  ));
+  ), systemIds);
 }
 
 /**

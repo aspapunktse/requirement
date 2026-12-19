@@ -1,8 +1,8 @@
-import type { Prisma, WaiverApprovalEndCause } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { getApplicableControls } from "@/lib/control-assessments";
 import { readClassification } from "@/lib/change-review";
 import { lockSystem } from "@/lib/system-lock";
-import { WAIVER_END_CAUSE_LABEL, waiverIsCurrent } from "@/lib/waiver-approval-rules";
+import { endWaiverApprovalRows, liveWaiverApprovals } from "@/lib/waiver-approval-end";
 
 /**
  * The system-caused end of Waiver Approvals (#605, slice 3 of #550). When a Control stops applying to a System, or the System closes,
@@ -39,28 +39,20 @@ export async function endWaiverApprovalsOutOfScope(tx: Prisma.TransactionClient,
     const system = await tx.system.findUnique({ where: { id: systemId }, select: { evaluationClosedAt: true } });
     if (!system) continue;
     // Re-read under the lock: a decision made while this transaction waited is in.
-    const rows = await tx.waiverApproval.findMany({
-      where: { systemId, status: { in: ["PENDING", "APPROVED"] }, ...(options.controlIds && { controlId: { in: options.controlIds } }) },
-      select: { id: true, controlId: true, status: true, expiresOn: true },
-    });
-    const live = rows.filter((row) => row.status === "PENDING" || waiverIsCurrent(row, now));
+    const live = await liveWaiverApprovals(tx, systemId, now, options.controlIds);
     if (live.length === 0) continue;
-    let endCause: WaiverApprovalEndCause = "SYSTEM_CLOSED";
-    let toEnd = live;
-    if (!system.evaluationClosedAt) {
-      endCause = "SCOPE_LOSS";
-      const applicable = await getApplicableControls(await readClassification(tx, systemId), { controlIds: [...new Set(live.map((row) => row.controlId))] }, tx);
-      const applying = new Set(applicable.map((control) => control.id));
-      toEnd = live.filter((row) => !applying.has(row.controlId));
+    if (system.evaluationClosedAt) {
+      ended += await endWaiverApprovalRows(tx, live, "SYSTEM_CLOSED", now);
+      continue;
     }
-    for (const row of toEnd) {
-      // Conditional on the status read above: a row someone else ended or decided in between is left alone.
-      const claimed = await tx.waiverApproval.updateMany({
-        where: { id: row.id, status: row.status },
-        data: { status: "ENDED", endedAt: now, endedById: null, endCause, endReason: WAIVER_END_CAUSE_LABEL[endCause] },
-      });
-      ended += claimed.count;
-    }
+    const applicable = await getApplicableControls(await readClassification(tx, systemId), { controlIds: [...new Set(live.map((row) => row.controlId))] }, tx);
+    const applying = new Set(applicable.map((control) => control.id));
+    ended += await endWaiverApprovalRows(
+      tx,
+      live.filter((row) => !applying.has(row.controlId)),
+      "SCOPE_LOSS",
+      now,
+    );
   }
   return ended;
 }
