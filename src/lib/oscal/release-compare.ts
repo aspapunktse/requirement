@@ -173,6 +173,8 @@ function poamRisks(release: ParsedRelease): Map<string, PoamRisk> {
 
 const byLabel = (a: Change, b: Change) => (a.label < b.label ? -1 : a.label > b.label ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
+const historyLine = (h: StatusChangeRow): HistoryLine => ({ at: h.changedAt.toISOString(), by: h.actorName, from: h.fromStatus, to: h.toStatus });
+
 /**
  * What changed from `from` to `to` (the older release first; the caller orders them), with `history` the System's status
  * history rows, of which only those between the two creation times (after `from`, up to `to`) are used. Comparing a release with
@@ -188,7 +190,6 @@ export function compareReleases(systemId: string, from: ParsedRelease, to: Parse
   };
 
   const between = history.filter((h) => h.changedAt.getTime() > from.createdAt.getTime() && h.changedAt.getTime() <= to.createdAt.getTime());
-  const line = (h: StatusChangeRow): HistoryLine => ({ at: h.changedAt.toISOString(), by: h.actorName, from: h.fromStatus, to: h.toStatus });
   const ordered = [...between].sort((a, b) => a.changedAt.getTime() - b.changedAt.getTime() || (a.id < b.id ? -1 : 1));
 
   // ---- Scope ----
@@ -200,6 +201,42 @@ export function compareReleases(systemId: string, from: ParsedRelease, to: Parse
   // ---- Implementation ----
   const fromReqs = requirements(from);
   const toReqs = requirements(to);
+  sections.implementation = compareImplementation(systemId, fromReqs, toReqs, controlLabel, ordered);
+
+  // ---- Evidence ----
+  const fromEvidence = evidenceOf(from, fromReqs);
+  const toEvidence = evidenceOf(to, toReqs);
+  const evidenceLabel = (e: EvidenceInfo) => (e.controlId ? `${e.title} (${controlLabel(e.controlId)})` : e.title);
+  for (const [uuid, e] of toEvidence) {
+    const old = fromEvidence.get(uuid);
+    if (!old) {
+      sections.evidence.push({ key: `evidence:${uuid}`, label: evidenceLabel(e), kind: "added", details: [{ text: "Evidence added" }, ...(e.expires ? [{ text: "Expires", to: e.expires }] : [])], history: [] });
+      continue;
+    }
+    const details: Detail[] = [];
+    if (old.hash !== e.hash) details.push({ text: "File hash", from: old.hash ?? "none", to: e.hash ?? "none" });
+    if (old.expires !== e.expires) details.push({ text: "Expires", from: old.expires ?? "no date", to: e.expires ?? "no date" });
+    if (details.length > 0) sections.evidence.push({ key: `evidence:${uuid}`, label: evidenceLabel(e), kind: "changed", details, history: [] });
+  }
+  for (const [uuid, e] of fromEvidence) if (!toEvidence.has(uuid)) sections.evidence.push({ key: `evidence:${uuid}`, label: evidenceLabel(e), kind: "removed", details: [{ text: "Evidence removed" }], history: [] });
+
+  // ---- Assessment ----
+  sections.assessment = compareAssessment(from, to);
+
+  // ---- Remediation ----
+  sections.remediation = compareRemediation(from, to, ordered);
+
+  for (const name of Object.keys(sections) as SectionName[]) sections[name].sort(byLabel);
+  return { from: from.number, to: to.number, sections, total: Object.values(sections).reduce((n, s) => n + s.length, 0) };
+}
+
+function compareImplementation(
+  systemId: string,
+  fromReqs: ReadonlyMap<string, Requirement>,
+  toReqs: ReadonlyMap<string, Requirement>,
+  controlLabel: (id: string) => string,
+  ordered: readonly StatusChangeRow[],
+): Change[] {
   const implementation = new Map<string, Change>();
   const implOf = (controlId: string): Change => {
     let c = implementation.get(controlId);
@@ -229,41 +266,26 @@ export function compareReleases(systemId: string, from: ParsedRelease, to: Parse
     if (controlId === undefined) {
       const key = `assessment:${h.controlId}`;
       const c = implementation.get(key) ?? { key, label: "A Control Assessment of a Control in neither release", kind: "changed" as const, details: [{ text: "Status changed" }], history: [] };
-      c.history.push(line(h));
+      c.history.push(historyLine(h));
       implementation.set(key, c);
     } else {
       const c = implOf(controlId);
       if (c.details.length === 0) c.details.push({ text: "Status changed" });
-      c.history.push(line(h));
+      c.history.push(historyLine(h));
     }
   }
-  sections.implementation = [...implementation.values()].filter((c) => c.details.length > 0);
+  return [...implementation.values()].filter((c) => c.details.length > 0);
+}
 
-  // ---- Evidence ----
-  const fromEvidence = evidenceOf(from, fromReqs);
-  const toEvidence = evidenceOf(to, toReqs);
-  const evidenceLabel = (e: EvidenceInfo) => (e.controlId ? `${e.title} (${controlLabel(e.controlId)})` : e.title);
-  for (const [uuid, e] of toEvidence) {
-    const old = fromEvidence.get(uuid);
-    if (!old) {
-      sections.evidence.push({ key: `evidence:${uuid}`, label: evidenceLabel(e), kind: "added", details: [{ text: "Evidence added" }, ...(e.expires ? [{ text: "Expires", to: e.expires }] : [])], history: [] });
-      continue;
-    }
-    const details: Detail[] = [];
-    if (old.hash !== e.hash) details.push({ text: "File hash", from: old.hash ?? "none", to: e.hash ?? "none" });
-    if (old.expires !== e.expires) details.push({ text: "Expires", from: old.expires ?? "no date", to: e.expires ?? "no date" });
-    if (details.length > 0) sections.evidence.push({ key: `evidence:${uuid}`, label: evidenceLabel(e), kind: "changed", details, history: [] });
-  }
-  for (const [uuid, e] of fromEvidence) if (!toEvidence.has(uuid)) sections.evidence.push({ key: `evidence:${uuid}`, label: evidenceLabel(e), kind: "removed", details: [{ text: "Evidence removed" }], history: [] });
-
-  // ---- Assessment ----
+function compareAssessment(from: ParsedRelease, to: ParsedRelease): Change[] {
+  const assessment: Change[] = [];
   const fromResults = resultsOf(from);
   const toResults = resultsOf(to);
   const findingLine = (f: Finding): Detail => ({ text: `Finding: ${f.title}`, to: f.state && humanize(f.state) });
   for (const [uuid, r] of toResults)
-    if (!fromResults.has(uuid)) sections.assessment.push({ key: `result:${uuid}`, label: r.title, kind: "added", details: [{ text: `New assessment result with ${r.findings.length} finding${r.findings.length === 1 ? "" : "s"}` }, ...r.findings.map(findingLine)], history: [] });
+    if (!fromResults.has(uuid)) assessment.push({ key: `result:${uuid}`, label: r.title, kind: "added", details: [{ text: `New assessment result with ${r.findings.length} finding${r.findings.length === 1 ? "" : "s"}` }, ...r.findings.map(findingLine)], history: [] });
   for (const [uuid, r] of fromResults)
-    if (!toResults.has(uuid)) sections.assessment.push({ key: `result:${uuid}`, label: r.title, kind: "removed", details: [{ text: "Assessment result no longer in the release" }], history: [] });
+    if (!toResults.has(uuid)) assessment.push({ key: `result:${uuid}`, label: r.title, kind: "removed", details: [{ text: "Assessment result no longer in the release" }], history: [] });
   const findings = (m: Map<string, ResultInfo>) => new Map([...m.values()].flatMap((r) => r.findings.map((f) => [f.uuid, f] as const)));
   const fromFindings = findings(fromResults);
   const toFindings = findings(toResults);
@@ -273,14 +295,16 @@ export function compareReleases(systemId: string, from: ParsedRelease, to: Parse
       const details: Detail[] = [];
       if (old.state !== f.state) details.push({ text: "Finding state", from: old.state && humanize(old.state), to: f.state && humanize(f.state) });
       if (old.outcome !== f.outcome) details.push({ text: "Outcome", from: old.outcome && humanize(old.outcome), to: f.outcome && humanize(f.outcome) });
-      if (details.length > 0) sections.assessment.push({ key: `finding:${uuid}`, label: f.title, kind: "changed", details, history: [] });
+      if (details.length > 0) assessment.push({ key: `finding:${uuid}`, label: f.title, kind: "changed", details, history: [] });
     } else if (fromResults.has(f.resultUuid)) {
-      sections.assessment.push({ key: `finding:${uuid}`, label: f.title, kind: "added", details: [findingLine(f)], history: [] });
+      assessment.push({ key: `finding:${uuid}`, label: f.title, kind: "added", details: [findingLine(f)], history: [] });
     }
   }
-  for (const [uuid, f] of fromFindings) if (!toFindings.has(uuid) && toResults.has(f.resultUuid)) sections.assessment.push({ key: `finding:${uuid}`, label: f.title, kind: "removed", details: [{ text: "Finding removed" }], history: [] });
+  for (const [uuid, f] of fromFindings) if (!toFindings.has(uuid) && toResults.has(f.resultUuid)) assessment.push({ key: `finding:${uuid}`, label: f.title, kind: "removed", details: [{ text: "Finding removed" }], history: [] });
+  return assessment;
+}
 
-  // ---- Remediation ----
+function compareRemediation(from: ParsedRelease, to: ParsedRelease, ordered: readonly StatusChangeRow[]): Change[] {
   const fromRisks = poamRisks(from);
   const toRisks = poamRisks(to);
   const remediation = new Map<string, Change>();
@@ -300,16 +324,7 @@ export function compareReleases(systemId: string, from: ParsedRelease, to: Parse
     const c = remOf(uuid, r.title);
     if (old.status !== r.status) c.details.push({ text: "Status", from: old.status && humanize(old.status), to: r.status && humanize(r.status) });
     if (old.deadline !== r.deadline) c.details.push({ text: "Deadline moved", from: old.deadline ?? "no deadline", to: r.deadline ?? "no deadline" });
-    for (const [mid, m] of r.milestones) {
-      const prev = old.milestones.get(mid);
-      if (!prev) c.details.push({ text: `Milestone added: ${m.title}`, to: m.planned });
-      else {
-        if (!prev.completed && m.completed) c.details.push({ text: `Milestone completed: ${m.title}`, to: m.completed });
-        else if (prev.completed && !m.completed) c.details.push({ text: `Milestone reopened: ${m.title}` });
-        if (prev.planned !== m.planned) c.details.push({ text: `Milestone date moved: ${m.title}`, from: prev.planned, to: m.planned });
-      }
-    }
-    for (const [mid, m] of old.milestones) if (!r.milestones.has(mid)) c.details.push({ text: `Milestone removed: ${m.title}` });
+    appendMilestoneChanges(c.details, old.milestones, r.milestones);
   }
   for (const [uuid, r] of fromRisks) {
     if (toRisks.has(uuid)) continue;
@@ -322,10 +337,24 @@ export function compareReleases(systemId: string, from: ParsedRelease, to: Parse
     const uuid = oscalUuid("Risk", h.subjectId);
     const c = remOf(uuid, riskTitle(uuid) ?? "A Risk in neither release's plan");
     if (c.details.length === 0) c.details.push({ text: "Status changed" });
-    c.history.push(line(h));
+    c.history.push(historyLine(h));
   }
-  sections.remediation = [...remediation.values()].filter((c) => c.details.length > 0);
+  return [...remediation.values()].filter((c) => c.details.length > 0);
+}
 
-  for (const name of Object.keys(sections) as SectionName[]) sections[name].sort(byLabel);
-  return { from: from.number, to: to.number, sections, total: Object.values(sections).reduce((n, s) => n + s.length, 0) };
+function appendMilestoneChanges(
+  details: Detail[],
+  before: ReadonlyMap<string, Milestone>,
+  after: ReadonlyMap<string, Milestone>,
+): void {
+  for (const [mid, m] of after) {
+    const prev = before.get(mid);
+    if (!prev) details.push({ text: `Milestone added: ${m.title}`, to: m.planned });
+    else {
+      if (!prev.completed && m.completed) details.push({ text: `Milestone completed: ${m.title}`, to: m.completed });
+      else if (prev.completed && !m.completed) details.push({ text: `Milestone reopened: ${m.title}` });
+      if (prev.planned !== m.planned) details.push({ text: `Milestone date moved: ${m.title}`, from: prev.planned, to: m.planned });
+    }
+  }
+  for (const [mid, m] of before) if (!after.has(mid)) details.push({ text: `Milestone removed: ${m.title}` });
 }
