@@ -128,6 +128,9 @@ model User {
   // Organization Policies this User owns and the policy versions they wrote (#610). Not deletable while they hold one: reassign first.
   organizationPoliciesOwned      OrganizationPolicy[]        @relation("OrganizationPolicyOwner")
   organizationPolicyVersions     OrganizationPolicyVersion[] @relation("OrganizationPolicyVersionAuthor")
+  // Waiver Approvals this User requested and decided (#603). Not deletable while they hold one: the record names who asked and who decided.
+  waiverApprovalsRequested       WaiverApproval[]            @relation("WaiverApprovalRequester")
+  waiverApprovalsDecided         WaiverApproval[]            @relation("WaiverApprovalDecider")
 
   statSnapshots                      StatSnapshot[]
   appSettingsChanged                 AppSetting[]                        @relation("AppSettingUpdatedBy")
@@ -288,6 +291,8 @@ model System {
   vendorId                    String?
   vendorRecord                Vendor?                        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   vendorReviewScopes          VendorReviewScope[]
+  // Waiver Approvals of this System's Controls (#603). They go with the System.
+  waiverApprovals             WaiverApproval[]
   vendorReviewEvidence        VendorReviewEvidenceSystem[]
   description                 String?
   // About the system (#357): where to find the vendor and the service, where the data lives and the
@@ -1040,6 +1045,9 @@ model Control {
   checkUps                CheckUp[]
   // The Organization Policies that implement this Control (#610). Restrict: a Control linked to a policy can't be deleted.
   organizationPolicies    OrganizationPolicyControl[]
+  // Waiver Approvals of this Control, and the ones that name it as a compensating Control (#603).
+  waiverApprovals         WaiverApproval[]
+  waiverCompensations     WaiverApprovalCompensatingControl[]
 
   // Deployment Facets this Control is scoped to. Empty means "applies
   // regardless of facet" (how the Annex A seed ships). Must stay empty for
@@ -1213,6 +1221,8 @@ model ControlAssessment {
   evidenceItems        EvidenceItem[]
   // The Evidence renewal setup of this Assessment (#576), if a Compliance Manager made one. Cascade: removing the Assessment removes it.
   renewalSetup         EvidenceRenewalSetup?
+  // Waiver Approvals that link this Assessment (#603); deleting the Assessment clears the link, the approval stays.
+  waiverApprovals      WaiverApproval[]
 
   @@unique([systemId, controlId])
 }
@@ -1527,6 +1537,9 @@ model Risk {
   vendorReviewFollowUps VendorReviewFollowUp[]
   // The Risk Analyses that reviewed this Risk (#325).
   reviewedInAnalyses    RiskAnalysis[]         @relation("RiskAnalysisReviewed")
+
+  // Waiver Approvals that link this Risk (#603); deleting the Risk clears the link.
+  waiverApprovals WaiverApproval[]
 
   @@index([raisedInAnalysisId])
 }
@@ -2878,4 +2891,81 @@ model OrganizationPolicyHistory {
   createdAt DateTime                      @default(now())
 
   @@index([policyId, createdAt])
+}
+
+// Where a Waiver Approval stands (#603, slice 1 of #550). PENDING is a request waiting for a decision, APPROVED and REJECTED are
+// the decision, SUPERSEDED is an APPROVED row a later approval replaced. Whether an APPROVED row is still current is derived from
+// `expiresOn` (the last valid UTC calendar day) on every read, never stored. Later slices add WITHDRAWN, REVOKED and ENDED (each in
+// its own migration: a new enum value can't be used where it is added).
+enum WaiverApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+// A time-limited, accountable decision on one applicable Control of one System (#603, slice 1 of #550), apart from the Control
+// Assessment's Waived status: filing, approving or rejecting one writes no Assessment status and moves no Framework scoring, Risk,
+// staged gate, ATO or Change Review. The System's current owner requests it (`requestedById` is kept for good, also after the
+// System changes owner); a Risk Owner or Admin who is neither the requester nor the current owner decides it, with a written reason.
+// `requestedExpiry` is a UTC calendar date at most 90 days ahead of the request; an approval's `expiresOn` is that date for now
+// (slice 2 adds shortening and the 90-day cap from the decision).
+//
+// Two rules the schema can't express are partial unique indexes in the migration (`20261218130000_waiver_approvals`), so the
+// database refuses what the app might race on: at most one PENDING row per (systemId, controlId), and at most one APPROVED row
+// per (systemId, controlId) (the current approval; an earlier, expired one is marked SUPERSEDED when its successor is approved).
+// Keep them in any later migration that touches this table; `prisma migrate diff` ignores them.
+//
+// Users and Controls are Restrict: the record names who asked, who decided and what was waived, so none of them is deleted from
+// under it. The Risk and Assessment links are SetNull: they are references, and the approval outlives them.
+model WaiverApproval {
+  id                      String                              @id @default(cuid())
+  systemId                String
+  system                  System                              @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  controlId               String
+  control                 Control                             @relation(fields: [controlId], references: [id], onDelete: Restrict)
+  status                  WaiverApprovalStatus                @default(PENDING)
+  requestedById           String
+  requestedBy             User                                @relation("WaiverApprovalRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  requestedAt             DateTime                            @default(now())
+  rationale               String
+  residualExposure        String
+  // The expiry the owner asked for, a UTC calendar date.
+  requestedExpiry         DateTime                            @db.Date
+  // Why no compensating Control applies, or how the listed ones cover it; required when `compensatingControls` is empty.
+  compensatingExplanation String?
+  compensatingControls    WaiverApprovalCompensatingControl[]
+  riskId                  String?
+  risk                    Risk?                               @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  controlAssessmentId     String?
+  controlAssessment       ControlAssessment?                  @relation(fields: [controlAssessmentId], references: [id], onDelete: SetNull)
+  // The decision: all null while PENDING.
+  decidedById             String?
+  decidedBy               User?                               @relation("WaiverApprovalDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt               DateTime?
+  decisionReason          String?
+  // The last valid UTC calendar day of an APPROVED row; null otherwise.
+  expiresOn               DateTime?                           @db.Date
+  // The approval that replaced this APPROVED row (SUPERSEDED); a later slice's renewal chain builds on it.
+  supersededById          String?                             @unique
+  supersededBy            WaiverApproval?                     @relation("WaiverApprovalSuperseded", fields: [supersededById], references: [id], onDelete: SetNull)
+  supersedes              WaiverApproval?                     @relation("WaiverApprovalSuperseded")
+  createdAt               DateTime                            @default(now())
+  updatedAt               DateTime                            @updatedAt
+
+  @@index([systemId, controlId])
+  @@index([status])
+  @@index([requestedById])
+  @@index([decidedById])
+}
+
+// A Control named as compensating for a Waiver Approval (#603): another Control that applied to the same System when it was requested.
+model WaiverApprovalCompensatingControl {
+  waiverApprovalId String
+  waiverApproval   WaiverApproval @relation(fields: [waiverApprovalId], references: [id], onDelete: Cascade)
+  controlId        String
+  control          Control        @relation(fields: [controlId], references: [id], onDelete: Restrict)
+
+  @@id([waiverApprovalId, controlId])
+  @@index([controlId])
 }
