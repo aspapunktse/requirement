@@ -9,6 +9,9 @@ import {
   approvedTerm,
   canDecideWaiverApproval,
   canRequestWaiverApproval,
+  canRevokeWaiverApproval,
+  canWithdrawWaiverApproval,
+  WAIVER_END_CAUSE_LABEL,
   maxApprovedExpiry,
   parseCalendarDate,
   requestedExpiryProblem,
@@ -19,7 +22,7 @@ import {
 } from "@/lib/waiver-approval-rules";
 
 /**
- * Waiver Approvals (#603, #604; slices 1 and 2 of #550): the request, the decision, the term and the renewal. The rules are in `waiver-approval-rules.ts`; this module
+ * Waiver Approvals (#603, #604, #605; slices 1 to 3 of #550): the request, the decision, the term, the renewal, withdrawal and revocation (scope loss and System close are in `waiver-approval-scope.ts`). The rules are in `waiver-approval-rules.ts`; this module
  * reads and writes them. Nothing here writes a Control Assessment status or touches Framework scoring, Risk, a staged gate, ATO or
  * Change Review: the record stands beside the Assessment's Waived status.
  *
@@ -191,6 +194,53 @@ export async function decideWaiverApproval(
   }
 }
 
+/**
+ * Withdraws a pending request (#605). Only the System's current owner (403 for anyone else, the original requester after a handover
+ * included), with a written reason (the route validates it). Refused with nothing written: not pending (409: already decided,
+ * withdrawn or ended); the System is closed (409, though closing already resolved its pending requests). The decision fields stay null;
+ * the row records who withdrew it, when and why. Writes no Assessment status and moves no scoring, Risk, staged gate, ATO or Change Review.
+ */
+export async function withdrawWaiverApproval(actor: Actor, approvalId: string, systemId: string, reason: string, now = new Date()): Promise<WaiverResult<{ id: string; status: WaiverApprovalStatus }>> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const system = await lockedOpenSystem(tx, systemId);
+      const approval = await tx.waiverApproval.findUnique({ where: { id: approvalId }, select: { id: true, systemId: true, status: true } });
+      if (!approval || approval.systemId !== systemId) throw new Refusal(404, "Waiver Approval not found");
+      if (!canWithdrawWaiverApproval(actor, system)) throw new Refusal(403, "Only the System's current owner can withdraw a request");
+      if (approval.status !== "PENDING") throw new Refusal(409, "Only a pending request can be withdrawn");
+      const claimed = await tx.waiverApproval.updateMany({ where: { id: approvalId, status: "PENDING" }, data: { status: "WITHDRAWN", endedAt: now, endedById: actor.id, endReason: reason } });
+      if (claimed.count !== 1) throw new Refusal(409, "Only a pending request can be withdrawn");
+      return { ok: true as const, value: { id: approvalId, status: "WITHDRAWN" as const } };
+    });
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/**
+ * Revokes a current approval (#605): authorization ends at once (the row stops being APPROVED, so it stops being current and its
+ * expiry reminder goes), with a written reason. A Risk Owner or an Admin who isn't the System's current owner (403 otherwise; the route
+ * refuses a Business Risk Owner by role first). Refused with nothing written: not an approval, or one that already expired, was
+ * superseded, revoked or ended (409); the System is closed (409). A renewal still waiting for a decision is left as it is. The decision
+ * and term fields stay as they were: history keeps both the decision and its end.
+ */
+export async function revokeWaiverApproval(actor: Actor, approvalId: string, systemId: string, reason: string, now = new Date()): Promise<WaiverResult<{ id: string; status: WaiverApprovalStatus }>> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const system = await lockedOpenSystem(tx, systemId);
+      const approval = await tx.waiverApproval.findUnique({ where: { id: approvalId }, select: { id: true, systemId: true, status: true, expiresOn: true } });
+      if (!approval || approval.systemId !== systemId) throw new Refusal(404, "Waiver Approval not found");
+      if (!canRevokeWaiverApproval(actor, system)) throw new Refusal(403, "Only a Risk Owner or an Admin who isn't the System's current owner can revoke an approval");
+      if (!waiverIsCurrent(approval, now)) throw new Refusal(409, "Only a current approval can be revoked");
+      const claimed = await tx.waiverApproval.updateMany({ where: { id: approvalId, status: "APPROVED" }, data: { status: "REVOKED", endedAt: now, endedById: actor.id, endReason: reason } });
+      if (claimed.count !== 1) throw new Refusal(409, "Only a current approval can be revoked");
+      return { ok: true as const, value: { id: approvalId, status: "REVOKED" as const } };
+    });
+  } catch (error) {
+    return refused(error);
+  }
+}
+
 const DETAIL_SELECT = {
   id: true,
   systemId: true,
@@ -207,9 +257,13 @@ const DETAIL_SELECT = {
   termReason: true,
   renewsId: true,
   supersededById: true,
+  endedAt: true,
+  endReason: true,
+  endCause: true,
   requestedById: true,
   requestedBy: { select: { id: true, name: true } },
   decidedBy: { select: { id: true, name: true } },
+  endedBy: { select: { id: true, name: true } },
   system: { select: { id: true, name: true, ownerId: true, owner: { select: { name: true } }, evaluationClosedAt: true } },
   control: { select: { id: true, code: true, title: true } },
   risk: { select: { id: true, title: true, systemId: true } },
@@ -244,9 +298,17 @@ function toDetail(row: DetailRow, actor: Actor, now: Date) {
     termReason: row.termReason,
     renewsId: row.renewsId,
     supersededById: row.supersededById,
+    // How it ended (#605): who (null when the system ended it), when and why. The decision above stays as it was.
+    endedBy: row.endedBy,
+    endedAt: row.endedAt?.toISOString() ?? null,
+    endReason: row.endReason,
+    endCause: row.endCause,
+    endCauseLabel: row.endCause ? WAIVER_END_CAUSE_LABEL[row.endCause] : null,
     // For a pending request: the latest expiry the approver may choose today (the requested date or 90 days from now, whichever is sooner).
     maxExpiry: row.status === "PENDING" ? maxApprovedExpiry(row.requestedExpiry, now).toISOString().slice(0, 10) : null,
     canDecide: row.status === "PENDING" && !closed && canDecideWaiverApproval(actor, row, row.system),
+    canWithdraw: row.status === "PENDING" && !closed && canWithdrawWaiverApproval(actor, row.system),
+    canRevoke: waiverIsCurrent(row, now) && !closed && canRevokeWaiverApproval(actor, row.system),
   };
 }
 

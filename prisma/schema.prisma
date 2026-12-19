@@ -131,6 +131,7 @@ model User {
   // Waiver Approvals this User requested and decided (#603). Not deletable while they hold one: the record names who asked and who decided.
   waiverApprovalsRequested       WaiverApproval[]            @relation("WaiverApprovalRequester")
   waiverApprovalsDecided         WaiverApproval[]            @relation("WaiverApprovalDecider")
+  waiverApprovalsEnded           WaiverApproval[]            @relation("WaiverApprovalEnder")
 
   statSnapshots                      StatSnapshot[]
   appSettingsChanged                 AppSetting[]                        @relation("AppSettingUpdatedBy")
@@ -2902,6 +2903,18 @@ enum WaiverApprovalStatus {
   APPROVED
   REJECTED
   SUPERSEDED
+  // The end states of #605 (slice 3 of #550). The decision fields of the row stay as they were; `endedAt`, `endedById` and `endReason` say
+  // how it ended. WITHDRAWN: the owner took back a PENDING request. REVOKED: an approver ended an APPROVED, current row at once.
+  // ENDED: the system ended it (`endCause`): the Control left the System's scope, or the System closed. Expiry is not one: it is derived.
+  WITHDRAWN
+  REVOKED
+  ENDED
+}
+
+// Why the system ended a Waiver Approval (#605): the Control stopped applying to the System, or the System closed.
+enum WaiverApprovalEndCause {
+  SCOPE_LOSS
+  SYSTEM_CLOSED
 }
 
 // A time-limited, accountable decision on one applicable Control of one System (#603, slice 1 of #550), apart from the Control
@@ -2956,6 +2969,13 @@ model WaiverApproval {
   renewsId                String?
   renews                  WaiverApproval?                     @relation("WaiverApprovalRenewal", fields: [renewsId], references: [id], onDelete: SetNull)
   renewals                WaiverApproval[]                    @relation("WaiverApprovalRenewal")
+  // How it ended (#605), for WITHDRAWN, REVOKED and ENDED; all null otherwise. `endedById` is null when the system ended it (ENDED),
+  // `endReason` is the actor's written reason, or the system's wording for a scope loss or a close.
+  endedAt                 DateTime?
+  endedById               String?
+  endedBy                 User?                               @relation("WaiverApprovalEnder", fields: [endedById], references: [id], onDelete: Restrict)
+  endReason               String?
+  endCause                WaiverApprovalEndCause?
   createdAt               DateTime                            @default(now())
   updatedAt               DateTime                            @updatedAt
 
@@ -2963,6 +2983,7 @@ model WaiverApproval {
   @@index([status])
   @@index([requestedById])
   @@index([decidedById])
+  @@index([endedById])
   @@index([renewsId])
 }
 

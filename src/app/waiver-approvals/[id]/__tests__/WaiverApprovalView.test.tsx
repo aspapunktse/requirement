@@ -29,8 +29,15 @@ const base: WaiverApprovalDetail = {
   termReason: null,
   renewsId: null,
   supersededById: null,
+  endedBy: null,
+  endedAt: null,
+  endReason: null,
+  endCause: null,
+  endCauseLabel: null,
   maxExpiry: "2027-01-10",
   canDecide: false,
+  canWithdraw: false,
+  canRevoke: false,
 };
 
 describe("WaiverApprovalView (#603)", () => {
@@ -87,5 +94,38 @@ describe("WaiverApprovalView (#603)", () => {
     render(<WaiverApprovalView approval={{ ...base, status: "SUPERSEDED", state: "SUPERSEDED", expiresOn: "2027-01-05", supersededById: "w2" }} />);
     expect(screen.getByText("Superseded by")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /took over/ })).toHaveAttribute("href", "/waiver-approvals/w2");
+  });
+
+  it("offers Withdraw or Revoke only where the server says the reader may (#605)", () => {
+    const { rerender } = render(<WaiverApprovalView approval={base} />);
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    rerender(<WaiverApprovalView approval={{ ...base, canWithdraw: true }} />);
+    expect(screen.getByRole("form", { name: "Withdraw the waiver request of A.8.24" })).toBeInTheDocument();
+    rerender(<WaiverApprovalView approval={{ ...base, status: "APPROVED", state: "APPROVED", expiresOn: "2027-01-10", canRevoke: true }} />);
+    expect(screen.getByRole("form", { name: "Revoke the waiver approval of A.8.24" })).toBeInTheDocument();
+  });
+
+  it("shows how a record ended and why, keeping the decision beside it (#605)", () => {
+    const decided = { decidedBy: { id: "u2", name: "Rita Risk" }, decidedAt: "2026-12-02T09:00:00.000Z", decisionReason: "Adequate cover", expiresOn: "2027-01-10" };
+    const { rerender } = render(<WaiverApprovalView approval={{ ...base, status: "REVOKED", state: "REVOKED", ...decided, endedBy: { id: "u3", name: "Ada Admin" }, endedAt: "2026-12-05T09:00:00.000Z", endReason: "Cover was dropped" }} />);
+    expect(screen.getByText("Revoked")).toBeInTheDocument();
+    expect(screen.getByText(/Revoked by Ada Admin on 5 Dec 2026/)).toBeInTheDocument();
+    expect(screen.getByText("Cover was dropped")).toBeInTheDocument();
+    expect(screen.getByText(/Approved by Rita Risk/)).toBeInTheDocument();
+    rerender(<WaiverApprovalView approval={{ ...base, status: "WITHDRAWN", state: "WITHDRAWN", endedBy: { id: "u1", name: "Olle Owner" }, endedAt: "2026-12-03T09:00:00.000Z", endReason: "No longer needed" }} />);
+    expect(screen.getByText(/Withdrawn by Olle Owner on 3 Dec 2026/)).toBeInTheDocument();
+    rerender(<WaiverApprovalView approval={{ ...base, status: "ENDED", state: "ENDED", ...decided, endedAt: "2026-12-06T09:00:00.000Z", endReason: "The Control no longer applies to the System", endCause: "SCOPE_LOSS", endCauseLabel: "The Control no longer applies to the System" }} />);
+    expect(screen.getByText(/Ended on 6 Dec 2026: The Control no longer applies to the System\. A fresh request is needed/)).toBeInTheDocument();
+  });
+
+  it("shows the term of a revoked or ended record as history, never as still valid (#605)", () => {
+    const decided = { decidedBy: { id: "u2", name: "Rita Risk" }, decidedAt: "2026-12-02T09:00:00.000Z", decisionReason: "Adequate cover", expiresOn: "2027-02-17" };
+    const { rerender } = render(<WaiverApprovalView approval={{ ...base, status: "REVOKED", state: "REVOKED", ...decided, endedBy: { id: "u3", name: "Ada Admin" }, endedAt: "2026-12-05T09:00:00.000Z", endReason: "Cover was dropped" }} />);
+    expect(screen.getByText(/Was valid through 17 Feb 2027 \(UTC\); ended 5 Dec 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Valid through/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Expires")).not.toBeInTheDocument();
+    rerender(<WaiverApprovalView approval={{ ...base, status: "ENDED", state: "ENDED", ...decided, endedAt: "2026-12-06T09:00:00.000Z", endReason: "x", endCause: "SYSTEM_CLOSED", endCauseLabel: "The System was closed" }} />);
+    expect(screen.getByText(/Was valid through 17 Feb 2027 \(UTC\); ended 6 Dec 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Valid through/)).not.toBeInTheDocument();
   });
 });

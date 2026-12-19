@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { logChangeEvent } from "@/lib/change-events";
 import { lockSystem } from "@/lib/system-lock";
+import { endWaiverApprovalsOfClosedSystems } from "@/lib/waiver-approval-end";
 import { EVALUATION_STAGE_LABEL, stepKeysFor } from "@/lib/evaluation-stages";
 import { hasAdviseAgainst, OAG_STAGES, voidRecommendations, type OagStage } from "@/lib/evaluation-oag";
 
@@ -129,6 +130,8 @@ function decideAtGateIn(systemId: string, gate: Gate, actor: Actor, input: GateD
         }
       } else if (input.decision === "REJECT") {
         await tx.system.update({ where: { id: systemId }, data: { status: "REJECTED", evaluationClosedAt: now } });
+        // The System closes: its current Waiver Approvals end and its pending requests are resolved, in this transaction (#605).
+        await endWaiverApprovalsOfClosedSystems(tx, [systemId], now);
       } else {
         const target = input.sendBackTo!;
         if (!sendBackTargets(system.evaluationTrack, gate).includes(target)) return { ok: false, status: 409, error: SEND_BACK_TARGET_REFUSED };

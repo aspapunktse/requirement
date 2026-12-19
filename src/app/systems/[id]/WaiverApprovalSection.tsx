@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { MAX_WAIVER_REQUEST_DAYS, WAIVER_STATE_LABEL, type WaiverState } from "@/lib/waiver-approval-rules";
+import { MAX_WAIVER_REQUEST_DAYS, WAIVER_STATE_LABEL, WAIVER_STATE_TONE, type WaiverState } from "@/lib/waiver-approval-rules";
 
 /**
  * The Waiver Approvals of one Control, in the Control drawer (#603, slice 1 of #550): a read-only list for anyone who can see the System
@@ -12,11 +12,10 @@ import { MAX_WAIVER_REQUEST_DAYS, WAIVER_STATE_LABEL, type WaiverState } from "@
  * may link; this component only offers the form where the server returned request options.
  */
 
-type Item = { id: string; state: WaiverState; requestedAt: string; requestedBy: { name: string }; requestedExpiry: string; expiresOn: string | null };
+type Item = { id: string; state: WaiverState; requestedAt: string; requestedBy: { name: string }; requestedExpiry: string; expiresOn: string | null; endReason?: string | null };
 type Options = { compensatingControls: { id: string; code: string; title: string }[]; risks: { id: string; title: string }[]; waivedAssessmentId: string | null; hasPending: boolean; currentApprovalId: string | null };
 type Loaded = { items: Item[]; options: Options | null } | { error: string };
 
-const TONE = { PENDING: "accent", APPROVED: "success", EXPIRED: "warn", REJECTED: "danger", SUPERSEDED: "neutral" } as const;
 
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00.000Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -184,10 +183,11 @@ export function WaiverApprovalSection({ systemId, controlId, canRequest }: { sys
         <ul className="flex flex-col gap-1.5 text-sm">
           {result.items.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center gap-2">
-              <StatusChip tone={TONE[item.state]}>{WAIVER_STATE_LABEL[item.state]}</StatusChip>
+              <StatusChip tone={WAIVER_STATE_TONE[item.state]}>{WAIVER_STATE_LABEL[item.state]}</StatusChip>
               <span>
-                requested by {item.requestedBy.name}, expiry {item.expiresOn ? day(item.expiresOn) : `asked for ${day(item.requestedExpiry)}`}
+                requested by {item.requestedBy.name}, {item.endReason ? "approved term" : "expiry"} {item.expiresOn ? day(item.expiresOn) : `asked for ${day(item.requestedExpiry)}`}
               </span>
+              {item.endReason && <span className="sc-faint">ended: {item.endReason}</span>}
               <Link className="underline" href={`/waiver-approvals/${item.id}`}>
                 Open
               </Link>

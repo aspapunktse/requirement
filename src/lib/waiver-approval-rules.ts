@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { UserRole, WaiverApprovalStatus } from "@prisma/client";
+import type { UserRole, WaiverApprovalEndCause, WaiverApprovalStatus } from "@prisma/client";
 import { isReadOnlySystemRole } from "@/lib/system-permissions";
 
 /**
@@ -33,10 +33,13 @@ export const WAIVER_STATUS_LABEL: Record<WaiverApprovalStatus, string> = {
   APPROVED: "Approved",
   REJECTED: "Rejected",
   SUPERSEDED: "Superseded",
+  WITHDRAWN: "Withdrawn",
+  REVOKED: "Revoked",
+  ENDED: "Ended",
 };
 
 /** What a reader sees: the stored status, except an APPROVED row past its last valid day, which reads Expired. */
-export type WaiverState = "PENDING" | "APPROVED" | "EXPIRED" | "REJECTED" | "SUPERSEDED";
+export type WaiverState = "PENDING" | "APPROVED" | "EXPIRED" | "REJECTED" | "SUPERSEDED" | "WITHDRAWN" | "REVOKED" | "ENDED";
 
 export const WAIVER_STATE_LABEL: Record<WaiverState, string> = {
   PENDING: "Pending",
@@ -44,6 +47,18 @@ export const WAIVER_STATE_LABEL: Record<WaiverState, string> = {
   EXPIRED: "Expired",
   REJECTED: "Rejected",
   SUPERSEDED: "Superseded",
+  WITHDRAWN: "Withdrawn",
+  REVOKED: "Revoked",
+  ENDED: "Ended",
+};
+
+/** The chip tone of each state (#605 added the end states). Colour is never the only signal: the label says it too. */
+export const WAIVER_STATE_TONE = { PENDING: "accent", APPROVED: "success", EXPIRED: "warn", REJECTED: "danger", SUPERSEDED: "neutral", WITHDRAWN: "neutral", REVOKED: "danger", ENDED: "neutral" } as const satisfies Record<WaiverState, string>;
+
+/** Why the system ended a Waiver Approval (#605), in words: the Control left the System's scope, or the System closed. */
+export const WAIVER_END_CAUSE_LABEL: Record<WaiverApprovalEndCause, string> = {
+  SCOPE_LOSS: "The Control no longer applies to the System",
+  SYSTEM_CLOSED: "The System was closed",
 };
 
 /** The UTC calendar day of `at`, as a midnight-UTC Date. */
@@ -121,6 +136,19 @@ export function canDecideWaiverApproval(user: { id: string; role: UserRole }, ap
   return WAIVER_DECIDER_ROLES.includes(user.role) && user.id !== approval.requestedById && user.id !== system.ownerId;
 }
 
+/** May `user` withdraw a pending request? Only the System's current owner (never the stored requester after a handover), and never a read-only System role (#605). */
+export function canWithdrawWaiverApproval(user: { id: string; role: UserRole }, system: { ownerId: string }): boolean {
+  return canRequestWaiverApproval(user, system);
+}
+
+/**
+ * May `user` revoke a current approval? A Risk Owner or an Admin who isn't the System's current owner (#605; a Business Risk Owner
+ * can't, #550). Unlike a decision, the original requester isn't barred: the approver who ends an authorization needs no independence from it.
+ */
+export function canRevokeWaiverApproval(user: { id: string; role: UserRole }, system: { ownerId: string }): boolean {
+  return WAIVER_DECIDER_ROLES.includes(user.role) && user.id !== system.ownerId;
+}
+
 const text = (label: string) => z.string().trim().min(1, `${label} is required`).max(4000, `${label} is too long`);
 
 /** The request body (the System comes from the path). Compensating Controls, or an explanation where none apply, are required. */
@@ -163,3 +191,6 @@ export const decideWaiverApprovalSchema = z
     if (value.expiresOn && parseCalendarDate(value.expiresOn) === null) context.addIssue({ code: "custom", path: ["expiresOn"], message: "The approved expiry must be a calendar date (YYYY-MM-DD)" });
     if (value.decision === "REJECT" && (value.expiresOn || value.termReason)) context.addIssue({ code: "custom", path: ["expiresOn"], message: "A rejection has no term" });
   });
+
+/** The body of a withdrawal or a revocation (#605): a written reason, nothing else. */
+export const endWaiverApprovalSchema = z.object({ reason: text("A written reason") }).strict();
