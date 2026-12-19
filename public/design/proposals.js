@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "risk-appetite",
+    name: "Risk appetite",
+    added: "2026-12-19",
+    question: "How does a Risk Owner rate a Risk's inherent and residual exposure on the 5\u00d75 rubric, and how do Risk Owners and Business Risk Owners see where residual risk exceeds the Organization's appetite?",
+    proposals: [
+      {
+        id: "risk-appetite-a",
+        label: "A",
+        title: "Heat map and register",
+        href: "/design/risk-appetite/proposal-a.html",
+        summary: "Written for the Risk Owner: a 5\u00d75 heat map (residual or inherent) above a register that lists breaches first, then Risks with a half-done rating and legacy assessments, with the selected Risk and its rating drawer beside them, plus tabs for the Admin's appetite threshold and the rubric, and My tasks.",
+      },
+      {
+        id: "risk-appetite-b",
+        label: "B",
+        title: "Rate one Risk step by step",
+        href: "/design/risk-appetite/proposal-b.html",
+        summary: "Written for whoever does the rating: pick a Risk and walk through inherent rating, mitigating Controls, residual rating, dated treatment decision and a review against the appetite, with the queue of Risks still to rate, a Business Unit roll-up, the appetite and My tasks on other tabs.",
+      },
+      {
+        id: "risk-appetite-c",
+        label: "C",
+        title: "Business Unit portfolio",
+        href: "/design/risk-appetite/proposal-c.html",
+        summary: "Written for the Business Risk Owner: one card per Business Unit in the portfolio, each a sum over its Systems (rated, not rated, above appetite), then that unit's Systems and breaches with a read-only Risk panel; Risk Owners and Admins get the rating form on the same page.",
+      },
+    ],
+  },
+  {
     id: "regulatory-change",
     name: "Regulatory change",
     added: "2026-12-19",
