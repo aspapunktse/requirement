@@ -19,6 +19,7 @@ const row = (over: Partial<BoundaryStatementRow> & { requirementId: string; code
   appliesToCount: 2,
   systemStatuses: [[0, "MET"]],
   hiddenSystemCount: 1,
+  waivers: [],
   justification: null,
   justificationMissing: false,
   ...over,
@@ -37,6 +38,7 @@ const statement = (over: Partial<BoundaryStatement> = {}): BoundaryStatement => 
       met: 3,
       applicable: 4,
       percentage: 75,
+      waiverCounts: { pending: 1, current: 2, expired: 0 },
       rows: [
         row({ requirementId: "r1", code: "A.5.1", worstStatus: "NOT_MET", metCount: 1 }),
         row({ requirementId: "r2", code: "A.5.2" }),

@@ -1,3 +1,4 @@
+import { readFrameworkWaiverCounts } from "@/lib/waiver-approval-report";
 import { ACTIVE_USER, userLabel } from "@/lib/active-user";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -139,6 +140,9 @@ export async function loadCoverageView(
         : [];
       const systems = framework.status === "DRAFT" ? null : (await countVisibleSystemsByFramework(user, tx)).countFor(framework);
 
+      const waiverCounts =
+        framework.status === "DRAFT" ? null : await readFrameworkWaiverCounts(tx, user, { id: framework.id, isBase: framework.isBase }, [...mappedControls.keys()], new Date());
+
       return {
         userId: user.id,
         role: user.role,
@@ -154,6 +158,7 @@ export async function loadCoverageView(
           reviewGroup: framework.reviewGroup?.name ?? null,
           owner: framework.owner && { id: framework.owner.id, name: userLabel(framework.owner) },
           systems,
+          waiverCounts,
         },
         canAssignOwner,
         owners,

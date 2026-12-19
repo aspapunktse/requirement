@@ -46,7 +46,7 @@ const everyone = () => true;
 export const NAV_ITEMS: NavItem[] = [
   { key: "home", label: "Home", icon: "home", href: "/home", prefixes: ["/home"], allows: everyone },
   // Comparisons (#373) and the Vendor register (#561) sit under Systems, not as items of their own: their pages mark Systems as current.
-  { key: "systems", label: "Systems", icon: "system", href: "/systems", prefixes: ["/systems", "/comparisons", "/vendors", "/admin/legacy-vendors", "/admin/vendor-review-template"], allows: everyone },
+  { key: "systems", label: "Systems", icon: "system", href: "/systems", prefixes: ["/systems", "/comparisons", "/vendors", "/waiver-approvals", "/admin/legacy-vendors", "/admin/vendor-review-template"], allows: everyone },
   // Everyone reads the catalogue, so it sits beside Systems for every role (#302, #303).
   { key: "information-types", label: "Information Types", icon: "infotype", href: "/information-types", prefixes: ["/information-types"], allows: everyone },
   // The Document Requirement catalogue (#323) sits beside the Information Types one: everyone reads it.
@@ -111,6 +111,8 @@ const SUB_PAGES: { parent: NavKey; label: string; href: string; icon: HomeIconKe
   { parent: "controls", label: "Policies", href: "/organization/policies", icon: "doc" },
   { parent: "systems", label: "Comparisons", href: "/comparisons", icon: "layers" },
   { parent: "systems", label: "Vendors", href: "/vendors", icon: "stack" },
+  // The Waiver Approval queue (#606): every role opens it, and it lists only the Systems the role may read.
+  { parent: "systems", label: "Waiver Approvals", href: "/waiver-approvals", icon: "control" },
   // An Admin gets it from the Admin menu; a Compliance Manager, who has no Admin item, from here (#562).
   { parent: "systems", label: "Legacy vendors", href: "/admin/legacy-vendors", icon: "stack", allows: (role) => role === "COMPLIANCE_MANAGER" },
   { parent: "systems", label: "Vendor review questions", href: "/admin/vendor-review-template", icon: "stack", allows: (role) => role === "COMPLIANCE_MANAGER" },

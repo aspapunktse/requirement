@@ -70,7 +70,7 @@ describe("statementHtml", () => {
     const header: ExportHeader = { boundaryName: "<b>Scope</b>", ownerName: 'O"wner', scope: "WHOLE", frameworks: ["F"], countedSystems: ["<script>x</script>"], notYetOperating: [], exportedOn: "2026-11-28" };
     const html = statementHtml(
       header,
-      [{ framework: { id: "f", name: "F", version: "1", isBase: false }, met: 0, applicable: 0, percentage: null, rows: [{ requirementId: "r", code: "A<1>", section: "A", title: "T&C", included: false, organizationStatus: null, organizationOnly: false, worstStatus: null, metCount: 0, appliesToCount: 0, systemStatuses: [], hiddenSystemCount: 0, justification: "<img src=x>", justificationMissing: false }] }],
+      [{ framework: { id: "f", name: "F", version: "1", isBase: false }, met: 0, applicable: 0, percentage: null, waiverCounts: { pending: 0, current: 0, expired: 0 }, rows: [{ requirementId: "r", code: "A<1>", section: "A", title: "T&C", included: false, organizationStatus: null, organizationOnly: false, worstStatus: null, metCount: 0, appliesToCount: 0, systemStatuses: [], hiddenSystemCount: 0, waivers: [], justification: "<img src=x>", justificationMissing: false }] }],
       "Org & Co",
       "Olle",
     );

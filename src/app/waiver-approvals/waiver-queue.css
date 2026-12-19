@@ -1,0 +1,45 @@
+/* The Waiver Approval queue (design proposal A "Approver's queue", issue #606). It builds on the Home look
+   (`src/app/home/home.css`: hero, ring, stat cards, lane headers, buttons, empty state) and adds the two columns, the rows and the panel.
+   Register tokens (--rg-*) only. The root carries `hc wq`. */
+
+.wq-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 960px) { .wq-main { grid-template-columns: 1fr; } }
+.wq-detail { position: sticky; top: 76px; }
+@media (max-width: 960px) { .wq-detail { position: static; } }
+.wq-detail .hc-card-b { font-size: 0.88rem; }
+.wq-lanes { margin-top: 12px; }
+.wq-none { color: var(--rg-muted); font-size: 0.82rem; padding: 12px 18px; border-top: 1px solid var(--hc-line-soft); }
+.wq-rows { list-style: none; margin: 0; padding: 0; }
+.wq-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--hc-line-soft); color: inherit; text-decoration: none; }
+.wq-row:hover { background: var(--hc-raised); }
+.wq-row:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: -2px; }
+.wq-row[aria-current="true"] { background: var(--rg-accent-soft); box-shadow: inset 3px 0 0 var(--rg-accent); }
+.wq-row b { display: block; font-weight: 650; overflow-wrap: anywhere; }
+.wq-row small { display: block; color: var(--rg-muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.wq-side { display: grid; gap: 3px; justify-items: end; }
+.wq-legend { font-size: 0.82rem; }
+.wq-left { font-size: 0.78rem; font-weight: 650; color: var(--rg-muted); }
+.wq-left.soon { color: var(--rg-gold-ink); }
+.wq-left.gone { color: var(--rg-danger); }
+
+.wq-panel { display: grid; gap: 14px; }
+.wq-head { display: grid; gap: 4px; justify-items: start; }
+.wq-head h3 { margin: 0; font-size: 1.05rem; }
+.wq-sub { margin: 0; color: var(--rg-muted); font-size: 0.82rem; }
+.wq-sub a, .wq-chain a { color: var(--rg-accent); font-weight: 650; }
+.wq-note { margin: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--rg-line); background: var(--hc-raised); font-size: 0.84rem; color: var(--rg-muted); }
+.wq-note.warn { border-color: var(--rg-gold); color: var(--rg-gold-ink); }
+.wq-note.bad { border-color: var(--rg-danger); color: var(--rg-danger); }
+.wq-note.ok { border-color: var(--rg-success); color: var(--rg-success); }
+.wq-kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 0.86rem; margin: 0; }
+.wq-kv dt { color: var(--rg-muted); }
+.wq-kv dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.wq-sec { display: grid; gap: 8px; }
+.wq-sec h4 { margin: 0; font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rg-muted); }
+.wq-chain, .wq-tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.wq-chain > li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+.wq-chain .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--rg-line); display: grid; place-items: center; font-size: 0.66rem; font-weight: 750; color: var(--rg-muted); }
+.wq-chain li[aria-current="true"] .dot { border-color: var(--rg-accent); color: var(--rg-accent); background: var(--rg-accent-soft); }
+.wq-chain small { display: block; color: var(--rg-muted); font-size: 0.76rem; }
+.wq-tl > li { border-left: 2px solid var(--hc-line-soft); padding-left: 12px; font-size: 0.86rem; }
+.wq-tl blockquote { margin: 4px 0 0; padding: 6px 10px; border-left: 3px solid var(--rg-line); background: var(--hc-raised); border-radius: 0 8px 8px 0; font-size: 0.82rem; white-space: pre-wrap; }

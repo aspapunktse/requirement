@@ -34,8 +34,8 @@ const statement = (over: Partial<BoundaryStatement["boundary"]> = {}): BoundaryS
   closed: [],
   systems: [],
   sections: [
-    { framework: { id: "f1", name: "ISO 27001", version: "2022", isBase: true }, met: 0, applicable: 0, percentage: null, rows: [] },
-    { framework: { id: "f2", name: "NIS2", version: "1", isBase: false }, met: 0, applicable: 0, percentage: null, rows: [] },
+    { framework: { id: "f1", name: "ISO 27001", version: "2022", isBase: true }, met: 0, applicable: 0, percentage: null, waiverCounts: { pending: 0, current: 0, expired: 0 }, rows: [] },
+    { framework: { id: "f2", name: "NIS2", version: "1", isBase: false }, met: 0, applicable: 0, percentage: null, waiverCounts: { pending: 0, current: 0, expired: 0 }, rows: [] },
   ],
 });
 

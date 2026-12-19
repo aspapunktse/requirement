@@ -114,6 +114,7 @@ describe("the Framework and its Requirements", () => {
       reviewGroup: name("Review Group"),
       owner: null,
       systems: 0,
+      waiverCounts: { pending: 0, current: 0, expired: 0 },
     });
   });
 
