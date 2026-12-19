@@ -32,6 +32,35 @@ window.DESIGN_PARTS = [
     ],
   },
   {
+    id: "regulatory-change",
+    name: "Regulatory change",
+    added: "2026-12-19",
+    question: "How does a Compliance Manager or Framework Owner log an upstream change, decide whether it applies, and see what it would affect before the revised Framework version is published?",
+    proposals: [
+      {
+        id: "regulatory-change-a",
+        label: "A",
+        title: "Change register",
+        href: "/design/regulatory-change/proposal-a.html",
+        summary: "Written for the Compliance Manager: one register of every Regulatory Change in lanes (Overdue, Needs a decision, Waiting for publication, Closed), stat cards that filter it, and the selected change open beside it with the decision, closure and impact preview, plus open changes per Framework and owner and a form to log one.",
+      },
+      {
+        id: "regulatory-change-b",
+        label: "B",
+        title: "One change, step by step",
+        href: "/design/regulatory-change/proposal-b.html",
+        summary: "A guided walk through one change (the change, decide, impact preview, close) with the impact preview as the big centrepiece, switching between the differences and what they reach, and a compact queue of open changes by Framework beside the steps.",
+      },
+      {
+        id: "regulatory-change-c",
+        label: "C",
+        title: "Changes to my Frameworks",
+        href: "/design/regulatory-change/proposal-c.html",
+        summary: "Written for the Framework Owner: starts from your Frameworks, shows the published version beside its draft with the version diff and what it would reach, and lists the changes behind the diff underneath, each with its decision and closure; the cards carry the open counts per Framework and owner.",
+      },
+    ],
+  },
+  {
     id: "organization-policies",
     name: "Organization policies",
     added: "2026-12-18",

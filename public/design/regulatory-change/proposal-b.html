@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Regulatory change: one change, step by step</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="rc.css">
+<style>
+/* Proposal B: one change as a guided walk. Four steps (the change, decide, impact preview, close) with the impact preview as the
+   centrepiece: it is the biggest step, has counts on top and a switch between the differences and what they reach. The queue is a
+   compact list under the steps, grouped by Framework, so the next change is one click away. */
+.big .cstrip .cell { padding: 14px 16px; }
+.big .cstrip .cell span { font-size: 1.05rem; }
+.qgroup { padding: 4px 10px 10px; }
+.qgroup h4 { margin: 8px 6px 4px; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.qgroup button { all: unset; box-sizing: border-box; width: 100%; display: grid; gap: 1px; padding: 7px 10px; border-radius: 10px; cursor: pointer; font-size: .84rem; }
+.qgroup button:hover { background: var(--raised); }
+.qgroup button:focus-visible { outline: 2px solid var(--accent); }
+.qgroup button[aria-current="true"] { background: var(--accent-soft); }
+.qgroup small { color: var(--muted); }
+.nav2 { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Frameworks &middot; Regulatory Changes</p>
+      <h1 id="pageH">Work through one change</h1>
+      <p class="lede">Read what changed, decide whether it applies, look at what the revised version would reach, then see what closes it. The preview compares the published Framework version with its draft, so you see the effect before anything goes live.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="guide">
+    <aside class="card" aria-label="Steps and open changes">
+      <div class="card-h"><h2>This change</h2><p id="stepSub"></p></div>
+      <ol class="steps" id="steps"></ol>
+      <div class="card-h" style="border-top:1px solid var(--line-soft)"><h2>Open changes</h2><p id="qSub"></p></div>
+      <div id="queue"></div>
+      <div style="padding:0 14px 14px"><button class="btn" type="button" id="newBtn">Log a new change</button></div>
+    </aside>
+    <section class="card" aria-live="polite"><div class="card-h"><h2 id="stepH"></h2><p id="stepP"></p></div><div class="card-b" id="body"></div></section>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="rc.js"></script>
+<script>
+(function () {
+  const R = RC, $ = (id) => document.getElementById(id), esc = R.esc;
+  const STEPS = [['change', 'The change', 'What was published, and where'], ['decide', 'Decide', 'Applies or Not applicable'], ['impact', 'Impact preview', 'What it would reach'], ['close', 'Close', 'What closes it']];
+  let sel = 'RC-1', step = 'change', creating = false, view = 'diff';
+  const stepDone = (c, k) => k === 'change' || (k === 'decide' && c.st !== 'new') || (k === 'close' && !R.isOpen(c));
+
+  function renderSteps() {
+    const c = R.byId(sel);
+    $('stepSub').textContent = creating ? 'Logging a new change' : c.id + ' \u00b7 ' + R.fwOf(c).name;
+    $('steps').innerHTML = creating ? '<li><button type="button" aria-current="step"><span class="n">+</span><span><b>Log a change</b><small>By hand, no feed</small></span></button></li>' :
+      STEPS.map(([k, l, d], i) => `<li><button type="button" data-step="${k}" class="${stepDone(c, k) ? 'done' : ''}" ${step === k ? 'aria-current="step"' : ''}><span class="n">${stepDone(c, k) ? '\u2713' : i + 1}</span><span><b>${l}</b><small>${esc(k === 'impact' ? R.counts(c).total + ' differences' : k === 'decide' ? (c.st === 'new' ? 'waiting' : c.st === 'na' ? 'Not applicable' : 'Applies') : k === 'close' ? (R.isOpen(c) ? 'open' : 'closed') : d)}</small></span></button></li>`).join('');
+  }
+  function renderQueue() {
+    const open = R.open();
+    $('qSub').textContent = open.length + ' open';
+    $('queue').innerHTML = R.FW.map((f) => {
+      const cs = R.C.filter((c) => c.fw === f.id && R.isOpen(c));
+      return cs.length ? `<div class="qgroup"><h4>${esc(f.name)} &middot; ${esc(f.owner || 'no Framework Owner')}</h4>${cs.map((c) => `<button type="button" data-pick="${c.id}" aria-current="${!creating && sel === c.id}"><span><b>${esc(c.id)}</b> ${esc(c.title)}</span><small>${esc(c.owner)} \u00b7 ${R.overdue(c) ? 'overdue' : R.dueIn(c) + ' days left'}</small></button>`).join('')}</div>` : '';
+    }).join('') || '<p class="muted-s" style="padding:12px 18px">Nothing open.</p>';
+  }
+  function renderBody() {
+    if (creating) { $('stepH').textContent = 'Log a Regulatory Change'; $('stepP').textContent = 'Against a loaded Framework'; $('body').innerHTML = R.logForm(); return; }
+    const c = R.byId(sel), i = STEPS.findIndex((s) => s[0] === step);
+    $('stepH').textContent = (i + 1) + '. ' + STEPS[i][1]; $('stepP').textContent = c.id + ' \u00b7 ' + c.title;
+    let h = '';
+    if (step === 'change') h = `<div class="row" style="margin-bottom:12px"><b>${esc(c.title)}</b>${R.stateChip(c)}</div>${R.facts(c)}<h3 class="sh">History</h3>${R.historyHtml(c)}`;
+    else if (step === 'decide') h = R.decisionHtml(c);
+    else if (step === 'impact') {
+      h = `<div class="big">${R.countStrip(c)}</div><div class="row" style="margin:14px 0 10px"><div class="seg" role="group" aria-label="Show">${[['diff', 'Differences'], ['reach', 'What it reaches']].map(([k, l]) => `<button type="button" data-view="${k}" aria-pressed="${view === k}">${l}</button>`).join('')}</div><span class="hint">${esc(R.fwOf(c).name)} ${esc(R.fwOf(c).pub)} published &rarr; ${esc(R.fwOf(c).draft || 'no draft')}</span></div>`;
+      h += view === 'diff' ? R.diffTable(c) : R.affectedHtml(c, true);
+      h += '<p class="hint" style="margin-top:10px">Computed from the draft with the existing Framework Scope, Control Mapping and Review Group rules. Systems do not see a draft, so nothing changes for them until it is published.</p>';
+    } else h = R.closureHtml(c) + `<h3 class="sh">Deadline</h3><p class="muted-s">${esc(R.dueSpan(c).replace(/<[^>]+>/g, ''))} &middot; owner ${esc(c.owner)}</p>`;
+    const prev = STEPS[i - 1], next = STEPS[i + 1];
+    $('body').innerHTML = h + `<div class="nav2"><button class="btn ghost" type="button" data-step="${prev ? prev[0] : ''}" ${prev ? '' : 'disabled'}>&larr; ${prev ? prev[1] : 'Back'}</button><button class="btn primary" type="button" data-step="${next ? next[0] : ''}" ${next ? '' : 'disabled'}>${next ? next[1] : 'Done'} &rarr;</button></div>`;
+  }
+  function render() {
+    $('actingAs').textContent = 'Acting as ' + R.me() + ', ' + Appbar.role().label;
+    renderSteps(); renderQueue(); renderBody();
+  }
+  document.addEventListener('click', (e) => {
+    const s = e.target.closest('[data-step]'); if (s && s.dataset.step) { step = s.dataset.step; render(); return; }
+    const v = e.target.closest('[data-view]'); if (v) { view = v.dataset.view; render(); return; }
+    const p = e.target.closest('[data-pick]'); if (p) { sel = p.dataset.pick; creating = false; const c = R.byId(sel); step = c.st === 'new' ? 'change' : 'impact'; render(); return; }
+    if (e.target.id === 'newBtn') { creating = true; render(); return; }
+    if (e.target.closest('[data-act="cancel-log"]')) { creating = false; render(); }
+  });
+  R.bind((id, how) => { sel = id; creating = false; step = how === 'logged' ? 'change' : R.byId(id).st === 'new' ? 'decide' : 'close'; render(); });
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'frameworks',
+    proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Regulatory Changes', label: 'Log a Regulatory Change', icon: 'framework', run: () => { creating = true; render(); } },
+      ...R.open().map((c) => ({ group: 'Regulatory Changes', label: c.id + ' ' + c.title, sub: R.fwOf(c).name, icon: 'framework', run: () => { sel = c.id; creating = false; step = 'change'; render(); } })),
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
