@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "leadership-reports",
+    name: "Leadership reports",
+    added: "2026-12-19",
+    question: "How does a Business Risk Owner or Boundary Owner prepare, approve and share a monthly report whose figures stay as they were on the reporting date?",
+    proposals: [
+      {
+        id: "leadership-reports-a",
+        label: "A",
+        title: "The report as one page",
+        href: "/design/leadership-reports/proposal-a.html",
+        summary: "One page per Business Unit or Compliance Boundary and month that the owner prepares, the leaders read and the PDF is made from: the four measures with their definitions and denominators, the commentary, and a side panel for approval and freeze, sharing, export and history.",
+      },
+      {
+        id: "leadership-reports-b",
+        label: "B",
+        title: "Prepare, approve, share in four steps",
+        href: "/design/leadership-reports/proposal-b.html",
+        summary: "Written for the owner who prepares the report: check the figures in a table of values, denominators and definitions, write the commentary, approve and freeze, then share and export, with a second tab listing every report for the leaders to open.",
+      },
+      {
+        id: "leadership-reports-c",
+        label: "C",
+        title: "The leaders' overview",
+        href: "/design/leadership-reports/proposal-c.html",
+        summary: "Written for the leaders who read: stat cards over the latest frozen reports, a month-by-unit grid of reports, a side-by-side comparison, and the report opening beside the grid with a PDF export; owners get a short tab for the reports waiting for their approval.",
+      },
+    ],
+  },
+  {
     id: "risk-appetite",
     name: "Risk appetite",
     added: "2026-12-19",

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Leadership reports: the leaders' overview</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="lr.css">
+<style>
+/* Proposal C: written for the leaders who read. It starts from all the Business Units and Compliance Boundaries you may read:
+   stat cards add up the latest frozen reports, a month-by-unit grid shows which reports are frozen, drafts or not shared, and a
+   report opens in the panel beside the grid. Owners get a short "To approve" tab for the reports that wait for them. */
+.grid-m { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .86rem; }
+.grid-m th { text-align: left; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.grid-m td { padding: 6px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+.grid-m td.u { padding: 10px; min-width: 200px; }
+.cell { width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 8px 10px; font: inherit; color: var(--ink); cursor: pointer; display: grid; gap: 4px; min-width: 128px; }
+.cell:hover { border-color: var(--accent); }
+.cell[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.cell.none { cursor: default; border-style: dashed; color: var(--muted); background: transparent; }
+.cell .v { font-weight: 750; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.cell .v small { font-weight: 600; font-size: .72rem; color: var(--muted); }
+.cmp td { padding: 10px; }
+.stats .stat { cursor: default; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Leadership reports</p>
+      <h1 id="pageH">How are our Business Units and Boundaries doing?</h1>
+      <p class="lede">The frozen monthly reports of every Business Unit and Compliance Boundary you may read, side by side. You see the approved aggregates and the owner&rsquo;s commentary, never the records behind them; a link opens only what you can already open.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="stats" id="stats" role="group" aria-label="Across the latest frozen reports"></div>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="tabpane card-b" id="pane-over" role="tabpanel">
+      <div class="cols2">
+        <div class="stack">
+          <section><h2 style="font-size:1rem;margin:0 0 4px">Reports by month</h2><p class="muted-s" style="margin:0 0 10px">Compliance Percentage of each unit&rsquo;s first Framework, as frozen. Click a report to open it.</p><div class="tblw"><table class="grid-m" id="grid"></table></div></section>
+          <section><h2 style="font-size:1rem;margin:0 0 4px">Latest frozen report of each unit</h2><p class="muted-s" style="margin:0 0 10px" id="cmpSub"></p><div class="tblw"><table class="tb cmp" id="cmp"></table></div></section>
+        </div>
+        <section class="card panel-sticky" aria-labelledby="dH"><div class="card-h"><h2 id="dH">Report</h2><p id="dSub"></p></div><div class="card-b sheet" id="detail"></div></section>
+      </div>
+    </div>
+    <div class="tabpane card-b" id="pane-todo" role="tabpanel" hidden>
+      <div id="todo"></div>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="lr.js"></script>
+<script>
+(function () {
+  const L = LR, $ = (id) => document.getElementById(id), esc = L.esc;
+  const MONTHS = ['2026-10', '2026-11', '2026-12'];
+  let tab = 'over', sel = null;
+  const subs = () => L.subjectsVisible().sort(L.sortSubjects);
+  const find = (sid, ym) => L.R.find((r) => r.sid === sid && r.ym === ym);
+  // The latest frozen report of each unit the person may read: what the stat cards and the comparison add up.
+  const latest = () => subs().map((s) => L.R.filter((r) => r.sid === s.id && r.st === 'approved' && L.canRead(r)).sort((a, b) => b.ym.localeCompare(a.ym))[0]).filter(Boolean);
+  const todo = () => L.R.filter((r) => L.canApprove(r));
+
+  function renderStats() {
+    const ls = latest(), sum = (f) => ls.reduce((a, r) => a + f(r), 0);
+    const low = ls.map((r) => ({ r, c: Math.min(...L.trend(r).map((x) => x.cur)) })).sort((a, b) => a.c - b.c)[0];
+    const items = [
+      ['Frozen reports read', ls.length + ' of ' + subs().length, 'Units with an approved report', ''],
+      ['Lowest Compliance Percentage', low ? low.c + '%' : '\u2014', low ? L.labelsOf(low.r).name : '', low && low.c < 70 ? 'warn' : ''],
+      ['Overdue Risks', sum((r) => r.figs.ro), 'of ' + sum((r) => r.figs.rn) + ' open Risks', 'danger'],
+      ['Open Corrective Actions', sum((r) => r.figs.ao), sum((r) => r.figs.ad) + ' overdue', 'warn'],
+      ['Expired Waiver Approvals', sum((r) => r.figs.we), sum((r) => r.figs.wc) + ' current', sum((r) => r.figs.we) ? 'warn' : 'ok'],
+    ];
+    $('stats').innerHTML = items.map(([k, v, s, tone]) => `<div class="card stat spot ${tone}"><span class="k">${k}</span><span class="v">${v}</span><span class="muted-s" style="grid-column:1/-1">${esc(s)}</span></div>`).join('');
+  }
+  function cell(s, ym) {
+    const r = find(s.id, ym);
+    if (!r) return `<td><div class="cell none"><span class="muted-s">Created ${L.fmt(ym === '2026-12' ? '2026-12-31' : '')}</span><span class="muted-s">Reporting date 31 Dec 2026</span></div></td>`;
+    if (!L.canRead(r)) return `<td><div class="cell none"><span class="muted-s">${r.st === 'approved' ? 'Not shared with you yet' : 'Not approved yet'}</span></div></td>`;
+    const t = L.trend(r)[0];
+    return `<td><button class="cell" type="button" data-open="${r.id}" aria-pressed="${sel === r.id}"><span>${L.statusChip(r).replace(/ \u00b7 approved.*?</, '<')}</span><span class="v">${t.cur}%<small> ${esc(t.fw)}</small></span></button></td>`;
+  }
+  function renderGrid() {
+    const ss = subs();
+    $('grid').innerHTML = `<thead><tr><th>Business Unit or Compliance Boundary</th>${MONTHS.map((m) => `<th>${L.monthLabel(m)}</th>`).join('')}</tr></thead><tbody>${ss.map((s) => `<tr><td class="u"><b>${esc(s.name)}</b><div class="muted-s">${esc(s.kind)} \u00b7 ${esc(s.ownerTitle)} ${esc(s.owner)}</div></td>${MONTHS.map((m) => cell(s, m)).join('')}</tr>`).join('') || '<tr><td class="muted-s" colspan="4">No report has been shared with you yet.</td></tr>'}</tbody>`;
+    const ls = latest();
+    $('cmpSub').textContent = 'Reporting dates differ by unit; each row is its own latest approved report.';
+    $('cmp').innerHTML = `<thead><tr><th>Unit</th><th>Reporting date</th><th>Compliance</th><th>Overdue Risks</th><th>Open Corrective Actions</th><th>Waivers current / expired</th></tr></thead><tbody>${ls.map((r) => `<tr class="pick" tabindex="0" data-open="${r.id}"><td><b>${esc(L.labelsOf(r).name)}</b></td><td>${L.fmt(r.date)}</td><td>${L.trend(r).map((x) => esc(x.fw) + ' <b>' + x.cur + '%</b>').join('<br>')}</td><td>${r.figs.ro} <span class="muted-s">of ${r.figs.rn}</span></td><td>${r.figs.ao} <span class="muted-s">of ${r.figs.at}</span></td><td>${r.figs.wc} / ${r.figs.we}</td></tr>`).join('')}</tbody>`;
+  }
+  function renderDetail() {
+    const r = L.byId(sel);
+    if (!r || !L.canRead(r)) { $('dSub').textContent = ''; $('detail').innerHTML = '<p class="muted-s">Pick a report in the grid.</p>'; return; }
+    const l = L.labelsOf(r);
+    $('dSub').textContent = L.monthLabel(r.ym);
+    $('detail').innerHTML = `<div class="sheet-h"><div class="row"><h2>${esc(l.name)}</h2>${L.statusChip(r)}</div>${L.metaHtml(r)}</div>${L.frozenNote(r)}
+      ${L.measuresHtml(r, { compact: true })}
+      <div><h3 style="margin:0 0 8px;font-size:.92rem">Commentary from the ${esc(l.ownerTitle)}</h3>${L.commentaryHtml(r, L.canApprove(r))}</div>
+      ${L.canApprove(r) ? L.approveBox(r) : ''}${L.canShare(r) ? L.shareBox(r) : ''}
+      <div class="row">${L.exportBtn(r, 'btn primary')}</div>`;
+  }
+  function renderTodo() {
+    const t = todo();
+    $('todo').innerHTML = t.length ? `<ul class="rl" style="list-style:none;margin:0;padding:0;display:grid;gap:10px">${t.map((r) => `<li class="card"><div class="card-b row"><div class="grow"><b>${esc(L.labelsOf(r).name)}, ${L.monthLabel(r.ym)}</b><div class="muted-s">Reporting date ${L.fmt(r.date)} \u00b7 ${r.commentary.trim() ? 'commentary written' : 'no commentary yet'}</div></div><button class="btn primary" type="button" data-open="${r.id}">Review and approve</button></div></li>`).join('')}</ul>`
+      : `<p class="muted-s">${L.isStaff() ? 'Approving is done by the Business Risk Owner or Boundary Owner of each unit, so nothing waits for you.' : 'No report waits for your approval.'}</p>`;
+  }
+  function render() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    const cur = L.byId(sel); if (cur && !L.canRead(cur)) sel = null;
+    if (!sel) { const f = latest()[0]; sel = f ? f.id : null; }
+    $('tabs').innerHTML = [['over', 'Overview', subs().length], ['todo', 'To approve', todo().length]].map(([k, l, n]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span><span class="n">${n}</span></button>`).join('');
+    $('pane-over').hidden = tab !== 'over'; $('pane-todo').hidden = tab !== 'todo';
+    renderStats(); renderGrid(); renderDetail(); renderTodo(); Kit.countUp();
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; render(); return; }
+    const o = e.target.closest('[data-open]'); if (o) { sel = o.dataset.open; tab = 'over'; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('tr[data-open]'); if (r) r.click(); } });
+  L.bind(document);
+  L.onChange(render);
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'boundaries',
+    proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+    items: () => L.visible().map((r) => ({ group: 'Leadership reports', label: L.title(r), icon: 'soa', run: () => { sel = r.id; tab = 'over'; render(); } })),
+  });
+  render();
+})();
+</script>
+</body>
+</html>
