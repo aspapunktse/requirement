@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Leadership reports: the report as one page</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="lr.css">
+<style>
+/* Proposal A: the report is one page, the same page the owner prepares, the leaders read and the PDF is made from. Pick the
+   Business Unit or Compliance Boundary and the month on top; the sheet shows the four measures and the commentary; the panel beside
+   it holds approval, sharing, export and history. What you see is what freezes and what exports. */
+.picker { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.months { display: flex; gap: 6px; flex-wrap: wrap; }
+.months button { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 5px 12px; font: inherit; font-size: .84rem; font-weight: 650; cursor: pointer; color: var(--ink); display: inline-flex; gap: 6px; align-items: center; }
+.months button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Organization &middot; Leadership reports</p>
+      <h1 id="pageH">The monthly report, as one page</h1>
+      <p class="lede">One report each month for a Business Unit or a Compliance Boundary. Its Business Risk Owner or Boundary Owner writes the commentary and approves it; from then on the values, labels and commentary are frozen. Leaders read the frozen page and can export it as a PDF.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="card-b picker" id="picker"></div>
+  </div>
+
+  <div class="cols2" id="body">
+    <section class="card" aria-labelledby="sheetH"><div class="card-b sheet" id="sheet"></div></section>
+    <aside class="stack panel-sticky" id="side" aria-label="Approval, sharing and export"></aside>
+  </div>
+  <p class="muted-s" id="empty" hidden>No report has been shared with you yet. A report appears here once its Business Risk Owner or Boundary Owner has approved it and shared it with the leaders.</p>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="lr.js"></script>
+<script>
+(function () {
+  const L = LR, $ = (id) => document.getElementById(id), esc = L.esc;
+  let sid = null, sel = null;
+  const mine = () => L.visible();
+  function fix() {
+    const v = mine();
+    if (!v.length) { sel = null; sid = null; return; }
+    let r = L.byId(sel);
+    if (!r || !L.canRead(r)) r = v.find((x) => x.sid === sid) || v[0];
+    sel = r.id; sid = r.sid;
+  }
+  function renderPicker() {
+    const subs = L.subjectsVisible().sort(L.sortSubjects);
+    const reps = mine().filter((r) => r.sid === sid);
+    $('picker').innerHTML = `<label class="muted-s">Business Unit or Compliance Boundary <select class="sel" id="subjSel">${subs.map((s) => `<option value="${s.id}" ${s.id === sid ? 'selected' : ''}>${esc(s.name)} (${esc(s.kind)})</option>`).join('')}</select></label>
+      <div class="months" role="group" aria-label="Month">${reps.map((r) => `<button type="button" data-rep="${r.id}" aria-pressed="${r.id === sel}">${L.monthLabel(r.ym)} ${r.st === 'approved' ? '<span class="chip frozen" style="padding:0 7px">Frozen</span>' : '<span class="chip draft" style="padding:0 7px">Draft</span>'}</button>`).join('')}</div>`;
+  }
+  function renderSheet(r) {
+    const l = L.labelsOf(r), edit = L.canApprove(r);
+    $('sheet').innerHTML = `<div class="sheet-h"><div class="row"><h2 id="sheetH">${esc(l.name)}, ${L.monthLabel(r.ym)}</h2>${L.statusChip(r)}${L.sharedChip(r)}</div>${L.metaHtml(r)}</div>
+      ${L.frozenNote(r)}
+      ${L.measuresHtml(r)}
+      <div><h3 style="margin:0 0 8px;font-size:.95rem">Commentary from the ${esc(l.ownerTitle)}</h3>${L.commentaryHtml(r, edit)}</div>
+      ${L.isStaff() || L.subj(r).owner === L.me() ? '' : '<p class="muted-s">You see the frozen aggregates and the commentary. Links open only records you can already open.</p>'}`;
+  }
+  function renderSide(r) {
+    $('side').innerHTML = `<section class="card"><div class="card-h"><h2>Approval</h2><p>${esc(L.subj(r).ownerTitle)}</p></div><div class="card-b stack">${L.approveBox(r)}</div></section>
+      <section class="card"><div class="card-h"><h2>Share and export</h2></div><div class="card-b stack">${L.shareBox(r)}<div class="row">${L.exportBtn(r, 'btn primary')}</div></div></section>
+      <section class="card"><div class="card-h"><h2>History</h2><p>append-only</p></div><div class="card-b">${L.historyHtml(r)}</div></section>`;
+  }
+  function render() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    fix();
+    const r = L.byId(sel);
+    $('body').hidden = $('picker').parentElement.hidden = !r;
+    $('empty').hidden = !!r;
+    if (!r) return;
+    renderPicker(); renderSheet(r); renderSide(r);
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-rep]'); if (b) { sel = b.dataset.rep; render(); } });
+  document.addEventListener('change', (e) => { if (e.target.id === 'subjSel') { sid = e.target.value; sel = null; render(); } });
+  L.bind(document);
+  L.onChange(render);
+  addEventListener('appbar:role', render);
+  Appbar.mount({
+    current: 'boundaries',
+    proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+    items: () => L.visible().map((r) => ({ group: 'Leadership reports', label: L.title(r), icon: 'soa', run: () => { sel = r.id; sid = r.sid; render(); } })),
+  });
+  render();
+})();
+</script>
+</body>
+</html>

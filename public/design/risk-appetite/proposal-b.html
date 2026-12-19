@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Risk appetite: rate one Risk step by step</title>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../shared/kit.css">
+<link rel="stylesheet" href="ra.css">
+<style>
+/* Proposal B: written for the person doing the rating. Pick a Risk, then walk through five steps (inherent, mitigating Controls,
+   residual, treatment decision, review) and see at the end whether it is within the appetite. Queue, appetite, roll-up and
+   My tasks sit on the other tabs. */
+.pickrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.pickrow select { max-width: 100%; }
+.result { display: grid; gap: 8px; }
+</style>
+</head>
+<body>
+<header id="appbar"></header>
+
+<main class="app">
+  <section class="hero" aria-labelledby="pageH">
+    <div>
+      <p class="eyebrow">Risks &middot; Risk appetite</p>
+      <h1 id="pageH">Rate a Risk, then see where it stands</h1>
+      <p class="lede">Rating a Risk is five short steps: how bad it is before any Control, which Controls reduce it, how bad it is after them, what you decide to do about it, and a check against the Organization's appetite. A Risk that has only its old severity stays a legacy assessment until you do this.</p>
+      <div class="chips"><span id="actingAs" class="chip plain"></span><span id="appChip" class="chip plain"></span></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <div class="tabs" role="tablist" id="tabs"></div>
+
+    <div class="tabpane card-b" id="pane-rate" role="tabpanel">
+      <div class="pickrow"><label class="muted-s">Risk to rate <select class="sel" id="riskSel"></select></label><span id="riskChip"></span><span class="muted-s" id="queueHint"></span></div>
+      <div id="outcome"></div>
+      <div id="edit"></div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-queue" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>To rate</h2><p>Legacy assessments, then half-rated Risks, then breaches</p></div><div style="margin-top:10px" id="queue"></div></section>
+    </div>
+
+    <div class="tabpane card-b" id="pane-bu" role="tabpanel" hidden>
+      <div class="stack" id="bu"></div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-appetite" role="tabpanel" hidden>
+      <div class="cols2">
+        <section class="card"><div class="card-h"><h2>Appetite</h2><p>One threshold for the Organization</p></div><div class="card-b" id="thr"></div></section>
+        <section class="card"><div class="card-h"><h2>The rubric</h2><p>Likelihood &times; impact</p></div><div class="card-b" id="rub"></div></section>
+      </div>
+    </div>
+
+    <div class="tabpane card-b" id="pane-tasks" role="tabpanel" hidden>
+      <section class="card"><div class="card-h"><h2>My tasks</h2><p id="tasksSub"></p></div><div style="margin-top:10px" id="tasks"></div></section>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/kit.js"></script>
+<script src="../shared/appbar.js"></script>
+<script src="ra.js"></script>
+<script>
+(function () {
+  const R = RA, $ = (id) => document.getElementById(id), esc = R.esc;
+  let tab = 'rate', sel = 'R-106', saved = null, ver = 0, built = '';
+  const vis = () => R.visible();
+  const order = { legacy: 0, partial: 1, breach: 2, within: 3 };
+  const queue = () => vis().filter((k) => R.state(k) !== 'within').sort((a, b) => order[R.state(a)] - order[R.state(b)] || R.score(b.res) - R.score(a.res));
+
+  function renderHead() {
+    $('actingAs').textContent = 'Acting as ' + Appbar.role().label + ', ' + Appbar.role().person;
+    $('appChip').textContent = 'Appetite ' + R.S.threshold + ' of 25 \u00b7 rubric ' + R.RUBRIC.version;
+    $('tabs').innerHTML = [['rate', 'Rate a Risk', ''], ['queue', 'To rate', queue().length], ['bu', 'Business Units', ''], ['appetite', 'Appetite and rubric', ''], ['tasks', 'My tasks', R.tasks().length]].map(([k, l, n]) =>
+      `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}"><span>${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    ['rate', 'queue', 'bu', 'appetite', 'tasks'].forEach((k) => { $('pane-' + k).hidden = tab !== k; });
+  }
+  function renderRate() {
+    const rs = vis();
+    if (!rs.includes(R.byId(sel))) sel = (rs[0] || {}).id;
+    $('riskSel').innerHTML = rs.map((k) => `<option value="${k.id}" ${k.id === sel ? 'selected' : ''}>${esc(k.id)} \u00b7 ${esc(k.title)}</option>`).join('');
+    const k = R.byId(sel);
+    if (!k) { $('edit').innerHTML = '<p class="muted-s">No Risks in your scope.</p>'; return; }
+    $('riskChip').innerHTML = R.stateChip(k) + ' ' + R.where(k);
+    $('queueHint').textContent = queue().length + ' still to rate or re-rate in your scope';
+    $('outcome').innerHTML = saved && saved === k.id ? `<div class="note ${R.above(k) ? 'bad' : 'ok'}" style="margin-bottom:14px"><b>Saved ${R.fmt(R.TODAY)}.</b> Inherent ${R.score(k.inh)}, residual ${R.score(k.res)} against an appetite of ${R.S.threshold}. ${R.above(k) ? 'This is a breach: it is now a My tasks item. ' + R.clearsText() : 'It is within the appetite, so there is no breach task. If it was one before, the task is gone.'}</div>` : '';
+    // Rebuild the editor only when the Risk, the acting user, the threshold or a save changed, so a tab switch keeps the draft.
+    const key = [k.id, R.roleKey(), R.S.threshold, ver].join('|');
+    if (key !== built) { built = key; R.editor($('edit'), k.id, { mode: 'steps', onSave: (id) => { saved = id; ver++; render(); } }); }
+  }
+  function renderQueue() {
+    const q = queue();
+    $('queue').innerHTML = q.length ? `<ul class="rl">${q.map((k) => `<li class="pick" tabindex="0" data-open="${k.id}"><div><div class="t">${esc(k.title)}</div><div class="s">${k.id} \u00b7 ${R.where(k)} \u00b7 ${esc(k.owner)}</div></div><div class="side">${R.stateChip(k)}${k.res ? R.sc(R.score(k.res), 'residual') : ''}</div></li>`).join('')}</ul>` : `<div class="done-state">${Kit.CHECK}<h3>Everything is rated</h3><p>No legacy assessments and no breaches in your scope.</p></div>`;
+  }
+  function renderBu() {
+    const rs = vis(), bus = R.portfolioBus();
+    $('bu').innerHTML = `<p class="muted-s">A Business Unit's figures are sums over its Systems. A Risk that spans several Systems is rated once per System. An Organization Risk belongs to no System and is in no Business Unit${R.roleKey() === 'BUSINESS_RISK_OWNER' ? ' (you never see it)' : ''}. &Sigma; is the sum of the scores of the rated Risks.</p>` +
+      bus.map((id) => `<section class="card"><div class="card-h"><h2>${esc(R.buName(id))}</h2><p>${R.plural(R.rollup(id, rs).br, 'Risk')} above appetite</p></div><div class="card-b">${R.rollupTable(id, rs)}</div></section>`).join('');
+  }
+  function renderOthers() {
+    $('thr').innerHTML = R.thresholdHtml(); $('rub').innerHTML = R.rubricHtml();
+    $('tasksSub').textContent = Appbar.role().person + ' \u00b7 ' + Appbar.role().label;
+    $('tasks').innerHTML = R.tasksHtml();
+  }
+  function render() { renderHead(); renderRate(); renderQueue(); renderBu(); renderOthers(); }
+  R.bindThreshold($('pane-appetite'), render);
+  document.addEventListener('change', (e) => { if (e.target.id === 'riskSel') { sel = e.target.value; saved = null; render(); } });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('#edit')) return;
+    const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; render(); return; }
+    const p = e.target.closest('[data-open],[data-task]'); if (p) { sel = p.dataset.open || p.dataset.task; saved = null; tab = 'rate'; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const r = e.target.closest('[data-open],[data-task]'); if (r) r.click(); } });
+  addEventListener('appbar:role', () => { saved = null; render(); });
+  Appbar.mount({
+    current: 'risks',
+    proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+    items: () => [
+      { group: 'Risk appetite', label: 'Rate a Risk', icon: 'risk', run: () => { tab = 'rate'; render(); } },
+      { group: 'Risk appetite', label: 'Risks still to rate', icon: 'risk', run: () => { tab = 'queue'; render(); } },
+      { group: 'Risk appetite', label: 'Business Unit roll-up', icon: 'risk', run: () => { tab = 'bu'; render(); } },
+      { group: 'Risk appetite', label: 'My tasks: breaches', icon: 'risk', run: () => { tab = 'tasks'; render(); } },
+    ],
+  });
+  render();
+})();
+</script>
+</body>
+</html>
