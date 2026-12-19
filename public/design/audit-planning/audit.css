@@ -193,3 +193,5 @@ details.ren[open] > summary { margin-bottom: 10px; }
 .strip .ar { color: var(--faint); }
 .cols3 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 1000px) { .cols3 { grid-template-columns: 1fr; } }
+.stack > *, .cols2 > * { min-width: 0; }
+.steps .wt { display: block; font-size: .76rem; }
