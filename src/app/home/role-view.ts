@@ -145,7 +145,8 @@ export function classifyLane(row: { kind: string; status: string }): HomeLane {
       if (row.status === "In review") return "waiting";
       return row.status === "Stale assessment" ? "soon" : "you";
     case "Risk":
-      return row.status === "Critical" || row.status === "High" ? "you" : "soon";
+      // A Risk above the Risk appetite (#635) is always the user's move, whatever its severity.
+      return row.status === "Critical" || row.status === "High" || row.status === "Above appetite" ? "you" : "soon";
     case "Check-up":
       return row.status === "Overdue" ? "you" : "soon";
     case "Corrective Action":

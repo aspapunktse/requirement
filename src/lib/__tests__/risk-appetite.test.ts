@@ -121,6 +121,8 @@ describe("Risk appetite (#635)", { timeout: 60_000 }, () => {
     const view = await roleView({ id: owner.id, name: owner.name, role: "VIEWER" });
     expect(view.tasks!.filter((row) => row.id === risk.id)).toHaveLength(1);
     expect(view.tasks!.find((row) => row.id === risk.id)!.status).toBe("Above appetite");
+    // The Risk's severity is Low, yet a breach is the owner's move, not "Coming up".
+    expect(view.tasks!.find((row) => row.id === risk.id)!.lane).toBe("you");
   });
 
   it("gives no breach row for a Risk within appetite, with no rating or only a legacy assessment", async () => {
@@ -228,7 +230,7 @@ describe("Risk appetite (#635)", { timeout: 60_000 }, () => {
     await rate(withinRisk.id, 2, 2);
     const rows = await broRows(inside);
     expect(rows.map((row) => row.id)).toEqual([insideRisk.id]);
-    expect(rows[0]).toMatchObject({ tone: "danger", href: `/systems/${systemId}#risk-${insideRisk.id}` });
+    expect(rows[0]).toMatchObject({ tone: "danger", lane: "you", href: `/systems/${systemId}#risk-${insideRisk.id}` });
     // The within-appetite Risk is still listed, unflagged; the unassigned Business Risk Owner has nothing at all.
     const all = (await roleView({ ...inside, role: "BUSINESS_RISK_OWNER" })).tasks!;
     expect(all.find((row) => row.id === withinRisk.id)!.status).not.toBe("Above appetite");
