@@ -55,7 +55,7 @@ export const NAV_ITEMS: NavItem[] = [
   // The Risk register (#322): every role sees the Risks on the Systems it can see. Organization Risks sit behind it for the three roles that read them.
   { key: "risks", label: "Risks", icon: "risk", href: "/risks", prefixes: ["/risks"], allows: everyone },
   { key: "check-ups", label: "Check-ups", icon: "checkup", href: "/check-ups", prefixes: ["/check-ups"], allows: everyone },
-  { key: "internal-audits", label: "Internal Audits", icon: "audit", href: "/internal-audits", prefixes: ["/internal-audits"], allows: (role) => canReadInternalAudits({ role }) },
+  { key: "internal-audits", label: "Internal Audits", icon: "audit", href: "/internal-audits", prefixes: ["/internal-audits", "/audit-plans"], allows: (role) => canReadInternalAudits({ role }) },
   // The Corrective Action queue (#595): the audit team's work, so only the Internal Auditor's header has it. Anyone else who can read an action reaches the page from My tasks or the action page.
   { key: "corrective-actions", label: "Corrective actions", icon: "audit", href: "/corrective-actions", prefixes: ["/corrective-actions"], allows: (role) => canReadCorrectiveAction({ role }) },
   { key: "soa", label: "SoA", title: "Statement of Applicability", icon: "doc", href: "/statement-of-applicability", prefixes: ["/statement-of-applicability"], allows: everyone },
@@ -115,6 +115,8 @@ const SUB_PAGES: { parent: NavKey; label: string; href: string; icon: HomeIconKe
   { parent: "systems", label: "Vendors", href: "/vendors", icon: "stack" },
   // The Waiver Approval queue (#606): every role opens it, and it lists only the Systems the role may read.
   { parent: "systems", label: "Waiver Approvals", href: "/waiver-approvals", icon: "control" },
+  // The Audit Plan (#638): only the two roles that read it.
+  { parent: "internal-audits", label: "Audit Plans", href: "/audit-plans", icon: "audit", allows: (role) => role === "INTERNAL_AUDITOR" || role === "ADMIN" },
   // An Admin gets it from the Admin menu; a Compliance Manager, who has no Admin item, from here (#562).
   { parent: "systems", label: "Legacy vendors", href: "/admin/legacy-vendors", icon: "stack", allows: (role) => role === "COMPLIANCE_MANAGER" },
   { parent: "systems", label: "Vendor review questions", href: "/admin/vendor-review-template", icon: "stack", allows: (role) => role === "COMPLIANCE_MANAGER" },

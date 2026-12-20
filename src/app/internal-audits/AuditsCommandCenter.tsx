@@ -119,7 +119,7 @@ function AuditCard({ audit }: { audit: InternalAuditListItem }) {
  * every Check-up in the launched audits by state, stat cards that filter, a search, and a lane per status of audit
  * cards. The data is read on the server (`loadInternalAuditList`); this component only filters and lays it out.
  */
-export function AuditsCommandCenter({ list, canWrite, canReadPacks = false }: { list: InternalAuditList; canWrite: boolean; canReadPacks?: boolean }) {
+export function AuditsCommandCenter({ list, canWrite, canReadPacks = false, canReadAuditPlans = false }: { list: InternalAuditList; canWrite: boolean; canReadPacks?: boolean; canReadAuditPlans?: boolean }) {
   const [filter, setFilter] = useState<AuditFilter | null>(null);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -130,9 +130,10 @@ export function AuditsCommandCenter({ list, canWrite, canReadPacks = false }: { 
       ...(canWrite ? [{ group: "Actions", icon: "plus" as const, label: "New Internal Audit", meta: "plan a draft", href: "/internal-audits/new" }] : []),
       { group: "Pages", icon: "audit" as const, label: "Recurring Internal Audits", meta: "templates the schedule makes drafts from", href: "/internal-audits/recurring" },
       ...(canReadPacks ? [{ group: "Pages", icon: "layers" as const, label: "Control Packs", meta: "named sets of Controls for planning", href: "/internal-audits/control-packs" }] : []),
+      ...(canReadAuditPlans ? [{ group: "Pages", icon: "audit" as const, label: "Audit Plans", meta: "the annual plan and its ranking", href: "/audit-plans" }] : []),
       ...list.audits.map((audit) => ({ group: "Internal Audits", icon: "audit" as const, label: audit.title, meta: INTERNAL_AUDIT_STATUS_LABEL[audit.status], href: `/internal-audits/${audit.id}` })),
     ],
-    [list.audits, canWrite, canReadPacks],
+    [list.audits, canWrite, canReadPacks, canReadAuditPlans],
   );
   usePagePalette({ items: paletteItems, placeholder: "Jump to an Internal Audit…" });
 
@@ -173,6 +174,11 @@ export function AuditsCommandCenter({ list, canWrite, canReadPacks = false }: { 
             <Link href="/internal-audits/recurring" className="hc-btn">
               Recurring
             </Link>
+            {canReadAuditPlans && (
+              <Link href="/audit-plans" className="hc-btn">
+                Audit Plans
+              </Link>
+            )}
             {canReadPacks && (
               <Link href="/internal-audits/control-packs" className="hc-btn">
                 Control Packs

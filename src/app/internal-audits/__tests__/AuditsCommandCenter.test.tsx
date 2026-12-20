@@ -177,6 +177,14 @@ describe("AuditsCommandCenter (#398)", () => {
     expect(screen.queryByRole("link", { name: "Control Packs" })).toBeNull();
   });
 
+  it("links to the Audit Plans only when the role may read them (#638)", () => {
+    const { unmount } = render(<AuditsCommandCenter list={list} canWrite canReadAuditPlans />);
+    expect(screen.getByRole("link", { name: "Audit Plans" })).toHaveAttribute("href", "/audit-plans");
+    unmount();
+    render(<AuditsCommandCenter list={list} canWrite={false} />);
+    expect(screen.queryByRole("link", { name: "Audit Plans" })).toBeNull();
+  });
+
   it("offers + New Internal Audit to the Internal Auditor only; others get a read-only note", () => {
     const { unmount } = render(<AuditsCommandCenter list={list} canWrite />);
     expect(screen.getByRole("link", { name: "+ New Internal Audit" })).toHaveAttribute("href", "/internal-audits/new");
