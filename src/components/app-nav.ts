@@ -115,6 +115,8 @@ const SUB_PAGES: { parent: NavKey; label: string; href: string; icon: HomeIconKe
   { parent: "systems", label: "Vendors", href: "/vendors", icon: "stack" },
   // The Waiver Approval queue (#606): every role opens it, and it lists only the Systems the role may read.
   { parent: "systems", label: "Waiver Approvals", href: "/waiver-approvals", icon: "control" },
+  // The Audit Plan (#638): only the two roles that read it.
+  { parent: "internal-audits", label: "Audit Plans", href: "/audit-plans", icon: "audit", allows: (role) => role === "INTERNAL_AUDITOR" || role === "ADMIN" },
   // An Admin gets it from the Admin menu; a Compliance Manager, who has no Admin item, from here (#562).
   { parent: "systems", label: "Legacy vendors", href: "/admin/legacy-vendors", icon: "stack", allows: (role) => role === "COMPLIANCE_MANAGER" },
   { parent: "systems", label: "Vendor review questions", href: "/admin/vendor-review-template", icon: "stack", allows: (role) => role === "COMPLIANCE_MANAGER" },

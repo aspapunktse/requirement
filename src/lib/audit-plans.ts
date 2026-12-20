@@ -290,7 +290,7 @@ export function removeEntry(actor: Actor, id: string, entryId: string, now = new
 
 /**
  * Sets, changes or (rank null) removes the override of an entry's rank, with the required reason. Appends to the entry's history and
- * never edits an earlier row. Refused when the rank is past the last entry, when it is the rank the score already gives, or when there
+ * never edits an earlier row. Refused when the rank is past the last entry, when it is the rank the score already gives, when another entry's override already holds it (conflict), or when there
  * is no override to remove.
  */
 export function setOverride(actor: Actor, id: string, entryId: string, input: { rank: number | null; reason: string }, now = new Date()) {
@@ -306,6 +306,8 @@ export function setOverride(actor: Actor, id: string, entryId: string, input: { 
         if (input.rank > views.length) refuse("invalid", `The plan has ${views.length} entries, so the rank can be at most ${views.length}.`);
         if (input.rank === entry!.scoreRank && !entry!.override) refuse("invalid", "That is the rank the score already gives.");
         if (entry!.override?.rank === input.rank) refuse("invalid", "That override is already in place.");
+        const holder = views.find((view) => view.id !== entryId && view.override?.rank === input.rank);
+        if (holder) refuse("conflict", `Rank ${input.rank} is already held by the override on ${holder.name}. Move or remove that override first.`);
       }
       await tx.auditPlanOverride.create({ data: { entryId, rank: input.rank, reason: input.reason, scoreRank: entry!.scoreRank, createdById: actor.id } });
       await logChangeEvent(

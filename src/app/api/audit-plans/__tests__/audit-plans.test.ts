@@ -20,7 +20,7 @@ import { POST as revise } from "../[id]/revisions/route";
 /**
  * Audit Plans, slice 1 (#638): the annual plan, the ranking, overrides, Admin approval, revisions and starting audits from an approved plan,
  * against real Postgres with `Test 638 …` fixtures only (CI's database is migrated, not seeded). Every test plans a year of its own from 2060 on (a counter), so
- * no real plan is ever met; every plan of those years is removed in `afterAll`.
+ * no real plan is likely met; `afterAll` removes only the plans this suite's own fixture users created.
  */
 
 type Scenario = Awaited<ReturnType<typeof createCheckUpScenario>>;
@@ -87,8 +87,8 @@ describe("Audit Plans (#638)", () => {
   });
 
   afterAll(async () => {
-    const plans = await prisma.auditPlan.findMany({ where: { year: { gte: 2060, lt: 2100 } }, select: { id: true } });
-    await prisma.auditPlan.deleteMany({ where: { id: { in: plans.map((p) => p.id) } } });
+    // Only the plans this suite made: the ones its own fixture users created.
+    await prisma.auditPlan.deleteMany({ where: { createdById: { in: Object.values(s.roleUser) } } });
     await prisma.changeEvent.deleteMany({ where: { action: "AUDIT_PLAN_CHANGED", actorId: { in: [...Object.values(s.roleUser), s.secondAuditor] } } });
     await prisma.complianceBoundary.deleteMany({ where: { id: { in: boundaryIds } } });
     await s.cleanup();
@@ -234,6 +234,25 @@ describe("Audit Plans (#638)", () => {
         [null, "Back to the score"],
       ]);
       expect(await prisma.auditPlanOverride.count({ where: { entryId: low.id } })).toBe(3);
+    });
+
+    it("refuses a rank already held by another entry's override, and changes nothing", async () => {
+      const id = (await create(newYear(), 1)).json.plan.id as string;
+      await add(id, sysEntries(sysCritical, sysHigh, sysLow));
+      const high = await entryOf(id, sysHigh);
+      const low = await entryOf(id, sysLow);
+      expect((await setOverride(id, low.id, { rank: 1, reason: "First" })).status).toBe(200);
+      const before = await dbCounts(id);
+      const refused = await setOverride(id, high.id, { rank: 1, reason: "Also first" });
+      expect(refused.status).toBe(409);
+      expect(refused.json.error).toContain(`Test 638 Low`);
+      expect(refused.json.error).toMatch(/Move or remove that override first/);
+      expect(await dbCounts(id)).toEqual(before);
+      expect((await entryOf(id, sysHigh)).override).toBeNull();
+      // Once the holder lets go, the rank is free.
+      expect((await setOverride(id, low.id, { rank: null, reason: "Released" })).status).toBe(200);
+      expect((await setOverride(id, high.id, { rank: 1, reason: "Now first" })).status).toBe(200);
+      expect((await plan(id)).entries[0].subjectId).toBe(sysHigh);
     });
 
     it("refuses a rank outside the plan and removing an override that isn't there", async () => {

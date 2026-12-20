@@ -101,7 +101,8 @@ export type Ranked = { id: string; scoreRank: number; rank: number };
 /**
  * The ranking: by score, highest first, ties by name (then id, so the order never depends on how the rows came back). Then each override,
  * lowest requested rank first, moves its entry to that rank among the others (a rank past the end puts it last). `scoreRank` is the rank
- * the score alone gives; `rank` is the final one.
+ * the score alone gives; `rank` is the final one. The service never lets two overrides ask for the same rank; should such data exist anyway,
+ * the entry with the better score rank gets that rank and the other lands right behind it (never silently ahead of it).
  */
 export function rankEntries(items: RankInput[]): Ranked[] {
   const byScore = [...items].sort((a, b) => b.score - a.score || collator.compare(a.name, b.name) || collator.compare(a.id, b.id));
@@ -109,7 +110,7 @@ export function rankEntries(items: RankInput[]): Ranked[] {
   const order = byScore.filter((item) => item.override === null);
   byScore
     .filter((item) => item.override !== null)
-    .sort((a, b) => a.override! - b.override! || (scoreRank.get(a.id)! - scoreRank.get(b.id)!))
+    .sort((a, b) => a.override! - b.override! || (scoreRank.get(b.id)! - scoreRank.get(a.id)!))
     .forEach((item) => order.splice(Math.min(item.override! - 1, order.length), 0, item));
   return order.map((item, index) => ({ id: item.id, scoreRank: scoreRank.get(item.id)!, rank: index + 1 }));
 }

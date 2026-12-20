@@ -56,6 +56,11 @@ describe("Audit Plan ranking (#638)", () => {
     expect(ranked.find((r) => r.id === "c")).toMatchObject({ scoreRank: 3, rank: 1 });
   });
 
+  it("never lets two overrides for the same rank misplace an entry: the better score rank takes it, the other follows", () => {
+    const ranked = rankEntries([item("a", 50), item("b", 40), item("c", 30, 1), item("d", 20, 1)]);
+    expect(ranked.map((r) => r.id)).toEqual(["c", "d", "a", "b"]);
+  });
+
   it("puts an override past the end last", () => {
     expect(rankEntries([item("a", 50, 9), item("b", 40)]).map((r) => r.id)).toEqual(["b", "a"]);
   });
