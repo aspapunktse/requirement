@@ -54,6 +54,11 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/busin
     );
   }
 
+  // A Leadership Report is a record of the unit's month (#642): the unit stays while one exists.
+  if ((await prisma.leadershipReport.count({ where: { businessUnitId: id } })) > 0) {
+    return NextResponse.json({ error: "This Business Unit has Leadership Reports and can't be deleted" }, { status: 409 });
+  }
+
   try {
     await prisma.businessUnit.delete({ where: { id } });
     return new NextResponse(null, { status: 204 });
