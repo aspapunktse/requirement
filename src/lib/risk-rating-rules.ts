@@ -50,6 +50,22 @@ export function isCompleteRating(rating: {
   return rating.residualLikelihood !== null && rating.residualImpact !== null && rating.treatment !== null;
 }
 
+/** Prisma `where` for a complete rating (a residual pair and a treatment); the same test as `isCompleteRating`. */
+export const COMPLETE_RATING_WHERE = { residualLikelihood: { not: null }, residualImpact: { not: null }, treatment: { not: null } } as const;
+
+/**
+ * What a Risk's ratings (newest first) say about it: the ONE place the rule lives. Default pending the product owner's answer
+ * (#634): the current rating is the latest COMPLETE one; a later half-done row is "in progress" and doesn't hide it. No complete
+ * rating means not rated, and no rows at all means a legacy assessment.
+ */
+export function ratingStatus<T extends { residualLikelihood: number | null; residualImpact: number | null; treatment: string | null }>(
+  ratings: T[],
+): { state: "legacy" | "not-rated" | "rated"; current: T | null; inProgress: boolean } {
+  const current = ratings.find(isCompleteRating) ?? null;
+  const inProgress = ratings.length > 0 && !isCompleteRating(ratings[0]);
+  return { state: ratings.length === 0 ? "legacy" : current ? "rated" : "not-rated", current, inProgress };
+}
+
 /** The first rule a rating breaks (given unique control ids), as a message for a 400, or null when it holds. */
 export function ratingRuleError(body: RatingBody): string | null {
   const hasResidualL = body.residualLikelihood !== undefined;

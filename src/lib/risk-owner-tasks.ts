@@ -2,7 +2,7 @@ import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TaskRow } from "@/lib/task-row";
 import { OPEN_RISK_STATUS } from "@/lib/risk-analysis";
-import { isCompleteRating } from "@/lib/risk-rating-rules";
+import { COMPLETE_RATING_WHERE } from "@/lib/risk-rating-rules";
 import { systemRiskHref } from "@/lib/risk-roles";
 import { riskSeverityTone } from "@/lib/status-tones";
 import { STRICTLY_READ_ONLY_ROLES } from "@/lib/system-permissions";
@@ -29,8 +29,8 @@ export async function getRiskOwnerTasks(user: { id: string; role: UserRole }): P
       severity: true,
       updatedAt: true,
       system: { select: { id: true, name: true } },
-      // The newest rating decides whether the Risk still needs one (#634): none, or a half-done one, is not rated.
-      ratings: { orderBy: [{ ratedAt: "desc" }, { id: "desc" }], take: 1, select: { residualLikelihood: true, residualImpact: true, treatment: true } },
+      // A Risk still needs a rating (#634) until it has a complete one: none, or only half-done ones, is not rated.
+      ratings: { where: COMPLETE_RATING_WHERE, take: 1, select: { id: true } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -41,7 +41,7 @@ export async function getRiskOwnerTasks(user: { id: string; role: UserRole }): P
             id: risk.id,
             kind: "Risk",
             title: risk.title,
-            subtitle: `${risk.system.name} · you are the owner${risk.ratings[0] && isCompleteRating(risk.ratings[0]) ? "" : " · not yet rated"}`,
+            subtitle: `${risk.system.name} · you are the owner${risk.ratings.length > 0 ? "" : " · not yet rated"}`,
             tone: riskSeverityTone(risk.severity),
             status: risk.severity.charAt(0) + risk.severity.slice(1).toLowerCase(),
             updatedAt: risk.updatedAt,

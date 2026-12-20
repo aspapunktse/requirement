@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requestAs } from "@/test/provider-fixtures";
+import { deleteFixtureRequirement, mapControlsToFramework } from "@/test/framework-fixtures";
 import { ALL_ROLES, createCheckUpScenario } from "@/test/check-up-fixtures";
 import { getRiskOwnerTasks } from "@/lib/risk-owner-tasks";
 import { GET, POST } from "../route";
@@ -153,11 +154,33 @@ describe("rating a System Risk (#634)", () => {
       expect(rating).toMatchObject({ residualLikelihood: null, residualImpact: null, treatment: null, treatmentDecidedOn: null });
     });
 
-    it("marks a Risk Owner's task 'not yet rated' until a complete rating is the latest", async () => {
+    it("marks a Risk Owner's task 'not yet rated' until the Risk has a complete rating, and a later half-done one doesn't undo that", async () => {
       const task = async (id: string) => (await getRiskOwnerTasks({ id: s.roleUser.RISK_OWNER, role: "RISK_OWNER" })).find((row) => row.id === id);
-      // The first Risk's newest rating is complete; the other Risk's newest is half-done.
-      expect((await task(riskId))?.subtitle).not.toContain("not yet rated");
-      expect((await task(otherRiskId))?.subtitle).toContain("not yet rated");
+      const fresh = (await prisma.risk.create({ data: { systemId: s.systemId, title: `Test 634s Task ${s.suffix}`, description: "d", severity: "LOW", likelihood: "LOW", ownerId: s.roleUser.RISK_OWNER } })).id;
+      expect((await task(fresh))?.subtitle).toContain("not yet rated");
+      await post(s.roleUser.ADMIN, { inherentLikelihood: 2, inherentImpact: 2 }, fresh);
+      expect((await task(fresh))?.subtitle).toContain("not yet rated");
+      await post(s.roleUser.ADMIN, { inherentLikelihood: 2, inherentImpact: 2, residualLikelihood: 2, residualImpact: 2, treatment: "ACCEPT", treatmentDecidedOn: "2026-12-20" }, fresh);
+      expect((await task(fresh))?.subtitle).not.toContain("not yet rated");
+      await post(s.roleUser.ADMIN, { inherentLikelihood: 3, inherentImpact: 3 }, fresh);
+      expect((await task(fresh))?.subtitle).not.toContain("not yet rated");
+    });
+
+    it("keeps a mitigating Control's code in the history after the Control is deleted", async () => {
+      const gone = await prisma.control.create({ data: { code: `TEST-634s-GONE-${s.suffix}`, title: "Test 634s gone", description: "d", category: "Security", applicability: "PER_SYSTEM" } });
+      const requirementId = await mapControlsToFramework(s.frameworkId, [gone.id]);
+      const target = (await prisma.risk.create({ data: { systemId: s.systemId, title: `Test 634s Gone ${s.suffix}`, description: "d", severity: "LOW", likelihood: "LOW" } })).id;
+      const response = await post(s.roleUser.ADMIN, { ...FULL, controlIds: [gone.id, controlId] }, target);
+      expect(response.status).toBe(201);
+      await deleteFixtureRequirement(requirementId);
+      await prisma.control.delete({ where: { id: gone.id } });
+      const { ratings } = await (await history(s.roleUser.ADMIN, target)).json();
+      expect(ratings[0].controls).toEqual(
+        expect.arrayContaining([
+          { controlId: null, controlCode: gone.code },
+          { controlId: controlId, controlCode: s.systemControls[0].code },
+        ]),
+      );
     });
   });
 

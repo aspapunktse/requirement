@@ -25,12 +25,23 @@ describe("RiskRatingPanel (#634)", () => {
     expect(screen.queryByRole("form", { name: "Rate this Risk" })).toBeNull();
   });
 
-  it("shows a half-done rating as not rated", async () => {
+  it("shows only half-done ratings as not rated", async () => {
     const half = { id: "x", inherentLikelihood: 3, inherentImpact: 3, residualLikelihood: null, residualImpact: null, treatment: null, treatmentDecidedOn: null, ratedAt: "2026-12-20T10:00:00.000Z", rubric: { version: 1 }, actor: { name: "Ann" }, controls: [] };
     vi.stubGlobal("fetch", vi.fn(() => ok(panel([half]))));
     render(<RiskRatingPanel ratingsUrl="/r" riskTitle="Risk A" canRate={false} />);
     await userEvent.click(screen.getByRole("button", { name: "Rating" }));
-    expect(await screen.findByText(/Not rated: the latest rating is half-done/)).toBeInTheDocument();
+    expect(await screen.findByText(/Not rated: no complete rating yet/)).toBeInTheDocument();
+  });
+
+  it("keeps the latest complete rating current when a newer one is half-done", async () => {
+    const base = { treatmentDecidedOn: null, rubric: { version: 1 }, actor: { name: "Ann" }, controls: [] };
+    const half = { ...base, id: "h", inherentLikelihood: 5, inherentImpact: 5, residualLikelihood: null, residualImpact: null, treatment: null, ratedAt: "2026-12-21T10:00:00.000Z" };
+    const full = { ...base, id: "f", inherentLikelihood: 4, inherentImpact: 4, residualLikelihood: 2, residualImpact: 2, treatment: "MITIGATE", ratedAt: "2026-12-20T10:00:00.000Z" };
+    vi.stubGlobal("fetch", vi.fn(() => ok(panel([half, full]))));
+    render(<RiskRatingPanel ratingsUrl="/r" riskTitle="Risk A" canRate={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "Rating" }));
+    expect(await screen.findByText(/Inherent 16, residual 4/)).toBeInTheDocument();
+    expect(screen.getByText(/a newer rating is in progress/)).toBeInTheDocument();
   });
 
   it("shows a load error", async () => {

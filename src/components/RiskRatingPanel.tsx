@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { RISK_TREATMENTS, RISK_TREATMENT_LABEL, isCompleteRating, ratingScore, type RiskTreatmentValue } from "@/lib/risk-rating-rules";
+import { RISK_TREATMENTS, RISK_TREATMENT_LABEL, isCompleteRating, ratingScore, ratingStatus, type RiskTreatmentValue } from "@/lib/risk-rating-rules";
 
 type RubricLevel = { axis: "LIKELIHOOD" | "IMPACT"; level: number; label: string };
 type Rating = {
@@ -16,7 +16,7 @@ type Rating = {
   ratedAt: string;
   rubric: { version: number };
   actor: { name: string } | null;
-  controls: { controlId: string; controlCode: string }[];
+  controls: { controlId: string | null; controlCode: string }[];
 };
 type Panel = { ratings: Rating[]; rubric: { version: number; levels: RubricLevel[] } | null; controlOptions: { id: string; code: string; title: string }[] };
 
@@ -53,8 +53,8 @@ export function RiskRatingPanel({ ratingsUrl, riskTitle, canRate }: { ratingsUrl
     if (next && !panel) void load();
   }
 
-  const current = panel?.ratings[0];
-  const rated = current ? isCompleteRating(current) : false;
+  const status = panel ? ratingStatus(panel.ratings) : null;
+  const current = status?.current ?? null;
 
   return (
     <div role="group" aria-label={`Rating of ${riskTitle}`} className="mt-2 flex flex-col gap-2 border-t border-rg-line pt-2 text-sm">
@@ -70,11 +70,12 @@ export function RiskRatingPanel({ ratingsUrl, riskTitle, canRate }: { ratingsUrl
       {open && panel && (
         <>
           <p className="text-xs text-rg-muted">
-            {rated && current
+            {current
               ? `Inherent ${ratingScore(current.inherentLikelihood, current.inherentImpact)}, residual ${ratingScore(current.residualLikelihood!, current.residualImpact!)} (rubric version ${current.rubric.version})`
-              : current
-                ? "Not rated: the latest rating is half-done"
+              : status?.state === "not-rated"
+                ? "Not rated: no complete rating yet"
                 : "Legacy assessment: not yet rated against the rubric"}
+            {current && status?.inProgress && " · a newer rating is in progress"}
           </p>
           {panel.ratings.length > 0 && (
             <ul aria-label="Rating history" className="flex flex-col gap-1 text-xs text-rg-muted">

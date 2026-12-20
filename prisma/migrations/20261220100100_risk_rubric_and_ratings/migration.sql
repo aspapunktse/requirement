@@ -50,11 +50,12 @@ CREATE TABLE "RiskRating" (
 
 -- CreateTable
 CREATE TABLE "RiskRatingControl" (
+    "id" TEXT NOT NULL,
     "ratingId" TEXT NOT NULL,
-    "controlId" TEXT NOT NULL,
+    "controlId" TEXT,
     "controlCode" TEXT NOT NULL,
 
-    CONSTRAINT "RiskRatingControl_pkey" PRIMARY KEY ("ratingId","controlId")
+    CONSTRAINT "RiskRatingControl_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
@@ -65,6 +66,9 @@ CREATE UNIQUE INDEX "RiskRubricLevel_rubricId_axis_level_key" ON "RiskRubricLeve
 
 -- CreateIndex
 CREATE INDEX "RiskRating_riskId_ratedAt_idx" ON "RiskRating"("riskId", "ratedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "RiskRatingControl_ratingId_controlId_key" ON "RiskRatingControl"("ratingId", "controlId");
 
 -- CreateIndex
 CREATE INDEX "RiskRatingControl_controlId_idx" ON "RiskRatingControl"("controlId");
@@ -85,7 +89,7 @@ ALTER TABLE "RiskRating" ADD CONSTRAINT "RiskRating_actorId_fkey" FOREIGN KEY ("
 ALTER TABLE "RiskRatingControl" ADD CONSTRAINT "RiskRatingControl_ratingId_fkey" FOREIGN KEY ("ratingId") REFERENCES "RiskRating"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "RiskRatingControl" ADD CONSTRAINT "RiskRatingControl_controlId_fkey" FOREIGN KEY ("controlId") REFERENCES "Control"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "RiskRatingControl" ADD CONSTRAINT "RiskRatingControl_controlId_fkey" FOREIGN KEY ("controlId") REFERENCES "Control"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 
 -- A rating is a score of 1-5 on each axis; the residual pair and the treatment pair are all-or-nothing.

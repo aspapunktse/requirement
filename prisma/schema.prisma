@@ -1635,16 +1635,17 @@ model RiskRating {
   @@index([riskId, ratedAt])
 }
 
-// A mitigating Control a rating names. The Control's code is kept, so history still reads if the Control is later deleted
-// (the link goes with it, Cascade).
+// A mitigating Control a rating names. The Control's code is kept, so history still reads if the Control is later deleted:
+// the link is then cleared (`controlId` null, SetNull) and the row stays. Several cleared rows may share a rating (NULLs are distinct).
 model RiskRatingControl {
+  id          String     @id @default(cuid())
   ratingId    String
   rating      RiskRating @relation(fields: [ratingId], references: [id], onDelete: Cascade)
-  controlId   String
-  control     Control    @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  controlId   String?
+  control     Control?   @relation(fields: [controlId], references: [id], onDelete: SetNull)
   controlCode String
 
-  @@id([ratingId, controlId])
+  @@unique([ratingId, controlId])
   @@index([controlId])
 }
 
