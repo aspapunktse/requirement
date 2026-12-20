@@ -160,6 +160,9 @@ model User {
   auditPlansApproved                 AuditPlan[]                         @relation("AuditPlanApprovedBy")
   auditPlanOverrides                 AuditPlanOverride[]                 @relation("AuditPlanOverrideBy")
   auditPlanLinks                     AuditPlanEntry[]                    @relation("AuditPlanEntryLinkedBy")
+  workpapersPrepared                 Workpaper[]                         @relation("WorkpaperPreparedBy")
+  workpaperRevisionsSubmitted        WorkpaperRevision[]                 @relation("WorkpaperRevisionSubmittedBy")
+  workpaperRevisionsDecided          WorkpaperRevision[]                 @relation("WorkpaperRevisionDecidedBy")
   leadershipReportSharesMade         LeadershipReportShare[]             @relation("LeadershipReportShareSharedBy")
   leadershipCommentaryWritten        LeadershipReportMeasure[]           @relation("LeadershipCommentaryBy")
   boundaryJustificationsChanged      BoundaryExclusionJustification[]    @relation("BoundaryJustificationChangedBy")
@@ -1928,6 +1931,8 @@ enum ChangeEventAction {
   LEADERSHIP_REPORT_CHANGED
   // An Audit Plan was created, changed, submitted, decided or revised, or an entry's audit was started or linked (#638). System-less.
   AUDIT_PLAN_CHANGED
+  // A Workpaper was prepared, submitted for sign-off, signed off or returned (#639). System-less; the detail never holds the Workpaper's content.
+  WORKPAPER_CHANGED
   ASSESSMENT_STATUS_CHANGED
   QUERY_OPENED
   QUERY_REPLIED
@@ -2135,6 +2140,8 @@ model InternalAudit {
   id                  String              @id @default(cuid())
   // The Audit Plan entries this audit was started from or linked to (#638). SetNull: deleting a draft audit just clears the link.
   auditPlanEntries    AuditPlanEntry[]
+  // The Workpaper of this audit (#639), at most one. Restrict: a Workpaper is a record, so its audit can't be deleted from under it.
+  workpaper           Workpaper?
   title               String
   scopeDescription    String              @default("")
   // A calendar date (UTC), the due date every Check-up of the audit will carry.
@@ -3419,4 +3426,75 @@ model AuditPlanOverride {
 
   @@index([entryId, createdAt])
   @@index([createdById])
+}
+
+// The Workpaper (#639, slice 2 of #555): an Internal Auditor's working record of one Internal Audit, private to Internal Auditors: scope,
+// population, sample size, the sample rationale, a conclusion, notes and evidence references (a link with an optional version or note,
+// stored as a JSON list of `{ url, note }`). One per audit (`internalAuditId` is unique). The preparer, the Internal Auditor who created
+// it, is the only one who edits it, and only while it is DRAFT or RETURNED; the columns hold that working copy. Submitting it (SUBMITTED)
+// appends a WorkpaperRevision with a copy of the content as submitted. A second Internal Auditor, never the preparer, decides the
+// revision: SIGNED_OFF (final: no edit, no further revision) or RETURNED with a required reason, after which the preparer edits and
+// submits again as the next revision. Revisions are never changed or deleted but for their decision, which is set once.
+enum WorkpaperStatus {
+  DRAFT
+  SUBMITTED
+  RETURNED
+  SIGNED_OFF
+}
+
+enum WorkpaperDecision {
+  SIGNED_OFF
+  RETURNED
+}
+
+model Workpaper {
+  id                 String          @id @default(cuid())
+  internalAuditId    String          @unique
+  internalAudit      InternalAudit   @relation(fields: [internalAuditId], references: [id], onDelete: Restrict)
+  status             WorkpaperStatus @default(DRAFT)
+  // Restrict: who prepared it is part of the record.
+  preparedById       String
+  preparedBy         User            @relation("WorkpaperPreparedBy", fields: [preparedById], references: [id], onDelete: Restrict)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  scope              String          @default("")
+  population         String          @default("")
+  sampleSize         Int?
+  sampleRationale    String          @default("")
+  conclusion         String          @default("")
+  notes              String          @default("")
+  // A list of `{ url, note }` (note may be null); validated at the boundary.
+  evidenceReferences Json            @default("[]")
+
+  revisions WorkpaperRevision[]
+
+  @@index([preparedById])
+}
+
+// One submission of a Workpaper and, once made, the decision on it. The content columns are a copy as submitted and never change;
+// the decision columns are set once (a conditional update on `decision IS NULL`) and the database refuses a decider who is the submitter.
+model WorkpaperRevision {
+  id                 String             @id @default(cuid())
+  workpaperId        String
+  workpaper          Workpaper          @relation(fields: [workpaperId], references: [id], onDelete: Restrict)
+  number             Int
+  submittedById      String
+  submittedBy        User               @relation("WorkpaperRevisionSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  submittedAt        DateTime           @default(now())
+  scope              String
+  population         String
+  sampleSize         Int?
+  sampleRationale    String
+  conclusion         String
+  notes              String
+  evidenceReferences Json
+  decision           WorkpaperDecision?
+  decidedById        String?
+  decidedBy          User?              @relation("WorkpaperRevisionDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt          DateTime?
+  decisionReason     String?
+
+  @@unique([workpaperId, number])
+  @@index([submittedById])
+  @@index([decidedById])
 }

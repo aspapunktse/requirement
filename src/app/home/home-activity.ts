@@ -26,7 +26,8 @@ export async function loadRecentActivity(user: { id: string; role: UserRole }, n
   if (!SHOW_ACTIVITY) return [];
   const visible = await visibleSystemsWhere(user);
   const scope: Prisma.ChangeEventWhereInput[] = [{ system: { is: visible } }];
-  if (CATALOG_ACTIVITY_ROLES.includes(user.role)) scope.push({ systemId: null });
+  // Workpapers are private to Internal Auditors (#639): their Change Events are not shown to the other catalog roles.
+  if (CATALOG_ACTIVITY_ROLES.includes(user.role)) scope.push({ systemId: null, ...(user.role !== "INTERNAL_AUDITOR" && { action: { not: "WORKPAPER_CHANGED" as const } }) });
   const since = new Date(now.getTime() - ACTIVITY_DAYS * DAY_MS);
 
   return prisma.$transaction(

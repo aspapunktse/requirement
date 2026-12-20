@@ -6,6 +6,9 @@ import { canWithdrawCheckUps } from "@/lib/check-up-withdrawal-rules";
 import { canCloseInternalAudits } from "@/lib/internal-audit-close-rules";
 import { AuditCommandCenter } from "./AuditCommandCenter";
 import { DraftAudit } from "./DraftAudit";
+import { WorkpaperPanel } from "./WorkpaperPanel";
+import { loadWorkpaperForAudit } from "@/lib/workpapers";
+import { ROLES_ALLOWED_TO_USE_WORKPAPERS } from "@/lib/workpaper-rules";
 
 /**
  * One Internal Audit, design proposal A "Command center" (#399, PRD 0001 F-IA.1 to F-IA.8). A draft shows its read view
@@ -33,15 +36,23 @@ export default async function InternalAuditPage({ params }: PageProps<"/internal
     return <p className="p-6 text-rg-muted">Internal Audit not found.</p>;
   }
 
+  // The Workpaper is private to Internal Auditors (#639): it is read, and its section rendered, for them only.
+  const workpaper = (ROLES_ALLOWED_TO_USE_WORKPAPERS as readonly string[]).includes(user.role) ? await loadWorkpaperForAudit(id) : undefined;
+  const workpaperPanel =
+    workpaper === undefined ? null : <WorkpaperPanel key={`${user.id}:${workpaper?.id ?? "new"}:${workpaper?.updatedAt}:${workpaper?.revisions.length ?? 0}`} internalAuditId={id} auditStatus={page.audit.status} workpaper={workpaper} userId={user.id} />;
+
   if (page.audit.status === "DRAFT") {
     return <DraftAudit key={user.id} page={page} canWrite={canWriteInternalAudits(user)} />;
   }
 
   return (
-    <AuditCommandCenter
-      key={`${user.id}:${page.audit.id}`}
-      page={page}
-      rights={{ canEvaluate: canEvaluateCheckUps(user), canWithdraw: canWithdrawCheckUps(user), canClose: canCloseInternalAudits(user) }}
-    />
+    <>
+      <AuditCommandCenter
+        key={`${user.id}:${page.audit.id}`}
+        page={page}
+        rights={{ canEvaluate: canEvaluateCheckUps(user), canWithdraw: canWithdrawCheckUps(user), canClose: canCloseInternalAudits(user) }}
+      />
+      {workpaperPanel}
+    </>
   );
 }
