@@ -19,7 +19,8 @@
 .rr .rr-lane.ok .v { color: var(--rg-success); }
 .rr .rr-lane.warn .v { color: var(--rg-gold-ink); }
 .rr .rr-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 18px; align-items: start; }
-.rr .rr-main { display: grid; gap: 18px; min-width: 0; }
+.rr .rr-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
+.rr .rr-main > * { min-width: 0; }
 .rr .rr-detail { position: sticky; top: 16px; }
 @media (max-width: 1000px) { .rr .rr-cols { grid-template-columns: 1fr; } .rr .rr-detail { position: static; } }
 .rr .rr-stack { display: grid; gap: 12px; }
