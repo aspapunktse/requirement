@@ -11,7 +11,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/workpap
   const { id } = await ctx.params;
   const parsed = returnWorkpaperSchema.safeParse(await readJson(request));
   if (!parsed.success) return invalidBody(parsed.error.issues);
-  const outcome = await decideWorkpaper(auth.user, id, "RETURNED", parsed.data.reason);
+  const outcome = await decideWorkpaper(auth.user, id, "RETURNED", parsed.data.revision, parsed.data.reason);
   if (outcome.kind !== "ok") return workpaperRefusalResponse(outcome);
   return NextResponse.json({ workpaper: await loadWorkpaper(id) });
 }

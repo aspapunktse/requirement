@@ -44,10 +44,11 @@ describe("WorkpaperPanel (#639)", () => {
     await user.click(screen.getByRole("button", { name: "Return with a reason" }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(calls()[0][0]).toBe("/api/workpapers/w1/return");
-    expect(JSON.parse(String(calls()[0][1].body))).toEqual({ reason: "Too small" });
+    expect(JSON.parse(String(calls()[0][1].body))).toEqual({ revision: 1, reason: "Too small" });
     await user.click(screen.getByRole("button", { name: "Sign off" }));
     await waitFor(() => expect(calls()).toHaveLength(2));
     expect(calls()[1][0]).toBe("/api/workpapers/w1/sign-off");
+    expect(JSON.parse(String(calls()[1][1].body))).toEqual({ revision: 1 });
   });
 
   it("gives the preparer no sign-off buttons, only a note", () => {
@@ -69,6 +70,20 @@ describe("WorkpaperPanel (#639)", () => {
     render(<WorkpaperPanel internalAuditId="a1" auditStatus="CLOSED" workpaper={workpaper({ status: "RETURNED", auditStatus: "CLOSED" })} userId="u-prep" />);
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.getByText(/Revision 1 sent by Pat Preparer/)).toBeTruthy();
+  });
+
+  it("keeps the explanation when sending for sign-off fails, without refreshing between the save and the submit", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "Describe the scope before sending the Workpaper for sign-off." }), { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup({ delay: null });
+    render(<WorkpaperPanel internalAuditId="a1" auditStatus="LAUNCHED" workpaper={workpaper({ status: "DRAFT", scope: "", revisions: [] })} userId="u-prep" />);
+    await user.click(screen.getByRole("button", { name: "Send for sign-off" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Describe the scope/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("creates the first working copy for an audit with none", async () => {

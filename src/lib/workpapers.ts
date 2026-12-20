@@ -5,6 +5,7 @@ import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { logChangeEvent } from "@/lib/change-events";
 import {
   NOT_AWAITING_REFUSAL,
+  STALE_REVISION_REFUSAL,
   NOT_EDITABLE_REFUSAL,
   NOT_PREPARER_REFUSAL,
   OWN_WORKPAPER_REFUSAL,
@@ -267,7 +268,7 @@ export function submitWorkpaper(actor: Actor, id: string, now = new Date()) {
  * wins; a second answers conflict. Allowed after the Internal Audit has closed. The reason is stored with the revision, never in the
  * Change Event.
  */
-export function decideWorkpaper(actor: Actor, id: string, decision: WorkpaperDecision, reason: string | null, now = new Date()) {
+export function decideWorkpaper(actor: Actor, id: string, decision: WorkpaperDecision, revisionNumber: number, reason: string | null, now = new Date()) {
   return run(async () =>
     prisma.$transaction(async (tx) => {
       const found = await tx.workpaper.findUnique({ where: { id }, select: { preparedById: true, internalAudit: { select: { title: true } } } });
@@ -281,6 +282,8 @@ export function decideWorkpaper(actor: Actor, id: string, decision: WorkpaperDec
       if (claimed.count === 0) refuse("conflict", NOT_AWAITING_REFUSAL);
       const revision = await tx.workpaperRevision.findFirst({ where: { workpaperId: id, decision: null }, orderBy: { number: "desc" }, select: { id: true, number: true } });
       if (!revision) refuse("conflict", NOT_AWAITING_REFUSAL);
+      // The decision is on the revision the reviewer read; if a newer one was sent since, refuse (rolling the claim back).
+      if (revision!.number !== revisionNumber) refuse("conflict", STALE_REVISION_REFUSAL);
       const decided = await tx.workpaperRevision.updateMany({
         where: { id: revision!.id, decision: null, submittedById: { not: actor.id } },
         data: { decision, decidedById: actor.id, decidedAt: now, decisionReason: decision === "RETURNED" ? reason!.trim() : null },

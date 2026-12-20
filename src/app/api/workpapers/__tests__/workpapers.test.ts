@@ -54,8 +54,8 @@ describe("Workpapers (#639)", () => {
   const act = (handler: (...args: never[]) => Promise<Response>, name: string, userId: string | null, id: string, body?: unknown) =>
     call(handler, userId, `/api/workpapers/${id}/${name}`, { id }, "POST", body);
   const submitAs = (id: string, userId: string | null = ia) => act(submit, "submit", userId, id);
-  const signOffAs = (id: string, userId: string | null = second) => act(signOff, "sign-off", userId, id);
-  const returnAs = (id: string, userId: string | null = second, body: unknown = { reason: "Explain the sample" }) => act(sendBack, "return", userId, id, body);
+  const signOffAs = (id: string, userId: string | null = second, revision = 1) => act(signOff, "sign-off", userId, id, { revision });
+  const returnAs = (id: string, userId: string | null = second, body: unknown = { revision: 1, reason: "Explain the sample" }) => act(sendBack, "return", userId, id, body);
 
   async function newAudit(status: "DRAFT" | "LAUNCHED" | "CLOSED" = "LAUNCHED") {
     auditCounter++;
@@ -235,12 +235,12 @@ describe("Workpapers (#639)", () => {
 
     it("a return needs a reason; with one it goes back, the preparer fixes it and sends a second revision", async () => {
       const { auditId, id } = await submitted();
-      for (const body of [{}, { reason: "" }, { reason: "   " }]) {
+      for (const body of [{ revision: 1 }, { revision: 1, reason: "" }, { revision: 1, reason: "   " }, { reason: "No revision" }]) {
         expect((await returnAs(id, second, body)).status).toBe(400);
       }
       expect((await row(id)).status).toBe("SUBMITTED");
 
-      const returned = await returnAs(id, second, { reason: "  The sample is too small  " });
+      const returned = await returnAs(id, second, { revision: 1, reason: "  The sample is too small  " });
       expect(returned.status).toBe(200);
       expect(returned.json.workpaper.status).toBe("RETURNED");
       expect(returned.json.workpaper.revisions[0]).toMatchObject({ decision: "RETURNED", decisionReason: "The sample is too small" });
@@ -254,15 +254,36 @@ describe("Workpapers (#639)", () => {
         [1, "RETURNED", 25],
         [2, null, 60],
       ]);
-      expect((await signOffAs(id, third)).status).toBe(200);
+      expect((await signOffAs(id, third, 2)).status).toBe(200);
       const final = (await readOne(id, ia)).json.workpaper;
       expect(final.status).toBe("SIGNED_OFF");
       expect(final.revisions.map((r: { decision: string }) => r.decision)).toEqual(["RETURNED", "SIGNED_OFF"]);
     });
 
-    it("concurrent decisions yield exactly one", async () => {
+    it("a decision binds to the revision the reviewer read: a stale one is refused and nothing changes", async () => {
+    const { auditId, id } = await submitted();
+    expect((await returnAs(id, second)).status).toBe(200);
+    expect((await put(auditId, ia, content({ sampleSize: 60 }))).status).toBe(200);
+    expect((await submitAs(id)).status).toBe(200);
+    const before = await row(id);
+    const revisions = await prisma.workpaperRevision.findMany({ where: { workpaperId: id }, orderBy: { number: "asc" } });
+
+    // A reviewer still looking at revision 1 can neither sign off nor return revision 2; a body without the number is a 400.
+    expect((await signOffAs(id, third, 1)).status).toBe(409);
+    expect((await returnAs(id, third, { revision: 1, reason: "Stale" })).status).toBe(409);
+    expect((await act(signOff, "sign-off", third, id, {})).status).toBe(400);
+    expect((await signOffAs(id, third, 3)).status).toBe(409);
+    expect(await row(id)).toEqual(before);
+    expect(await prisma.workpaperRevision.findMany({ where: { workpaperId: id }, orderBy: { number: "asc" } })).toEqual(revisions);
+
+    // The right number works.
+    expect((await signOffAs(id, third, 2)).json.workpaper.status).toBe("SIGNED_OFF");
+    expect((await readOne(id, ia)).json.workpaper.revisions.map((r: { decision: string }) => r.decision)).toEqual(["RETURNED", "SIGNED_OFF"]);
+  });
+
+  it("concurrent decisions yield exactly one", async () => {
       const { id } = await submitted();
-      const results = await Promise.all([signOffAs(id, second), returnAs(id, third, { reason: "No" }), signOffAs(id, third), returnAs(id, second, { reason: "Also no" })]);
+      const results = await Promise.all([signOffAs(id, second), returnAs(id, third, { revision: 1, reason: "No" }), signOffAs(id, third), returnAs(id, second, { revision: 1, reason: "Also no" })]);
       expect(results.filter((r) => r.status === 200)).toHaveLength(1);
       expect(results.filter((r) => r.status === 409)).toHaveLength(3);
       const revisions = await prisma.workpaperRevision.findMany({ where: { workpaperId: id } });
@@ -346,21 +367,21 @@ describe("Workpapers (#639)", () => {
 
       for (const role of ALL_ROLES.filter((r) => r !== "INTERNAL_AUDITOR")) expect(await getWorkpaperTasks({ id: s.roleUser[role], role })).toEqual([]);
 
-      expect((await returnAs(id, second, { reason: "Show the sample list" })).status).toBe(200);
+      expect((await returnAs(id, second, { revision: 1, reason: "Show the sample list" })).status).toBe(200);
       expect(mine(await asRow(second, "INTERNAL_AUDITOR"))).toHaveLength(0);
       const back = mine(await asRow(ia, "INTERNAL_AUDITOR"));
       expect(back).toHaveLength(1);
       expect(back[0]).toMatchObject({ status: "Returned", subtitle: "Returned: Show the sample list" });
 
       expect((await submitAs(id)).status).toBe(200);
-      expect((await signOffAs(id, third)).status).toBe(200);
+      expect((await signOffAs(id, third, 2)).status).toBe(200);
       for (const userId of [ia, second, third]) expect(mine(await asRow(userId, "INTERNAL_AUDITOR"))).toHaveLength(0);
     });
 
     it("records a Change Event for creating, submitting and deciding, never holding the Workpaper's content or the reason", async () => {
       const { id } = await prepared({ scope: "Secret scope words" });
       await submitAs(id);
-      await returnAs(id, second, { reason: "Secret reason words" });
+      await returnAs(id, second, { revision: 1, reason: "Secret reason words" });
       const events = await prisma.changeEvent.findMany({ where: { action: "WORKPAPER_CHANGED", actorId: { in: [ia, second] }, detail: { contains: s.suffix } }, orderBy: { createdAt: "asc" } });
       expect(events.length).toBeGreaterThanOrEqual(3);
       for (const event of events) {

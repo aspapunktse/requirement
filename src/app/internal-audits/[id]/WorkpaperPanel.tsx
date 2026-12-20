@@ -69,9 +69,8 @@ export function WorkpaperPanel({
   const canDecide = workpaper !== null && workpaper.status === "SUBMITTED" && workpaper.preparedById !== userId;
   const latestReturn = workpaper?.status === "RETURNED" ? [...workpaper.revisions].reverse().find((revision) => revision.decision === "RETURNED") : undefined;
 
-  async function send(url: string, method: string, body?: unknown): Promise<boolean> {
-    setBusy(true);
-    setError(null);
+  /** One request; sets the error and answers false when it fails. Never refreshes: the caller does, once its whole sequence has succeeded. */
+  async function request(url: string, method: string, body?: unknown): Promise<boolean> {
     try {
       const response = await fetch(url, { method, headers: body === undefined ? undefined : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
       const json = await response.json().catch(() => ({}));
@@ -79,11 +78,20 @@ export function WorkpaperPanel({
         setError(json.error ?? "That did not work.");
         return false;
       }
-      router.refresh();
       return true;
     } catch {
       setError("That did not work.");
       return false;
+    }
+  }
+
+  /** Runs `steps` in order inside one busy/error lifecycle and refreshes the page only if every step succeeded. */
+  async function sequence(...steps: (() => Promise<boolean>)[]) {
+    setBusy(true);
+    setError(null);
+    try {
+      for (const step of steps) if (!(await step())) return;
+      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -98,11 +106,10 @@ export function WorkpaperPanel({
     notes: draft.notes,
     evidenceReferences: draft.references.filter((reference) => reference.url.trim() !== "").map((reference) => ({ url: reference.url, note: reference.note })),
   });
-  const save = () => send(`/api/internal-audits/${internalAuditId}/workpaper`, "PUT", content());
-  async function submit() {
-    if (!(await save()) || workpaper === null) return;
-    await send(`/api/workpapers/${workpaper.id}/submit`, "POST");
-  }
+  const saveStep = () => request(`/api/internal-audits/${internalAuditId}/workpaper`, "PUT", content());
+  const save = () => sequence(saveStep);
+  const submit = () => (workpaper === null ? Promise.resolve() : sequence(saveStep, () => request(`/api/workpapers/${workpaper.id}/submit`, "POST")));
+  const latestRevision = workpaper?.revisions[workpaper.revisions.length - 1]?.number ?? 0;
 
   const set = (field: keyof Omit<Draft, "references">) => (event: { target: { value: string } }) => setDraft({ ...draft, [field]: event.target.value });
   const setReference = (index: number, patch: Partial<{ url: string; note: string }>) =>
@@ -212,10 +219,10 @@ export function WorkpaperPanel({
               Reason, if you return it
               <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
             </label>
-            <button type="button" className="hc-btn primary" disabled={busy} onClick={() => void send(`/api/workpapers/${workpaper.id}/sign-off`, "POST")}>
+            <button type="button" className="hc-btn primary" disabled={busy} onClick={() => void sequence(() => request(`/api/workpapers/${workpaper.id}/sign-off`, "POST", { revision: latestRevision }))}>
               Sign off
             </button>
-            <button type="button" className="hc-btn" disabled={busy || reason.trim() === ""} onClick={() => void send(`/api/workpapers/${workpaper.id}/return`, "POST", { reason })}>
+            <button type="button" className="hc-btn" disabled={busy || reason.trim() === ""} onClick={() => void sequence(() => request(`/api/workpapers/${workpaper.id}/return`, "POST", { revision: latestRevision, reason }))}>
               Return with a reason
             </button>
           </div>

@@ -26,6 +26,7 @@ export const NOT_LAUNCHED_REFUSAL = "A Workpaper can only be prepared or changed
 export const CLOSED_REFUSAL = "This Internal Audit is closed, so its Workpaper can't be prepared, changed or submitted any more.";
 export const NOT_EDITABLE_REFUSAL = "Only a draft or returned Workpaper can be changed.";
 export const NOT_PREPARER_REFUSAL = "Only the preparer can change or submit this Workpaper.";
+export const STALE_REVISION_REFUSAL = "A newer revision of this Workpaper was sent since you opened it. Read it again before deciding.";
 export const OWN_WORKPAPER_REFUSAL = "You prepared this Workpaper, so another Internal Auditor has to sign it off or return it.";
 export const NOT_AWAITING_REFUSAL = "This Workpaper is not waiting for sign-off.";
 
@@ -74,7 +75,13 @@ export const workpaperContentSchema = z.object({
 
 export type WorkpaperContent = z.infer<typeof workpaperContentSchema>;
 
+/** The revision the reviewer read: a decision applies to that one only. */
+const revision = z.number().int().min(1);
+
+export const signOffWorkpaperSchema = z.object({ revision });
+
 export const returnWorkpaperSchema = z.object({
+  revision,
   reason: z
     .string()
     .max(MAX_REASON_LENGTH)
