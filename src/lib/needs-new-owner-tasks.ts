@@ -33,6 +33,7 @@ export async function getNeedsNewOwnerTasks(user: { role: UserRole }): Promise<T
             { ownedComparisons: { some: { outcomeRecordedAt: null } } },
             { riskActions: { some: { status: "OPEN", ...RISK_ON_OPEN_SYSTEM_OR_ORGANIZATION } } },
             { businessUnitScopes: { some: {} } },
+            { businessAreaScopes: { some: {} } },
             { frameworkScopes: { some: {} } },
           ],
         },

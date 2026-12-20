@@ -4,7 +4,13 @@ import { systemsInScopeOf } from "@/lib/framework-scope";
 import { systemsWithFrameworkInScope } from "@/lib/effective-framework-scope";
 
 export type AssignedScope = {
+  /**
+   * Every Business Unit in the portfolio: the ones assigned directly plus every Business Unit in an assigned
+   * Business Area, resolved on read so a unit added to (or taken out of) an area follows at once (#665).
+   */
   businessUnitIds: string[];
+  /** The Business Areas assigned (for display); their units are already in `businessUnitIds`. */
+  businessAreaIds: string[];
   frameworkIds: string[];
   /**
    * The subset of `frameworkIds` that is the base Framework. The base is in
@@ -14,7 +20,7 @@ export type AssignedScope = {
   baseFrameworkIds: string[];
 };
 
-/** The Business Unit(s) and/or Framework(s) a BUSINESS_RISK_OWNER is assigned to. */
+/** The Business Unit(s), Business Area(s) and/or Framework(s) a BUSINESS_RISK_OWNER is assigned to. */
 export async function getAssignedScope(
   userId: string,
   // Pass a transaction client to read in the caller's snapshot.
@@ -22,10 +28,13 @@ export async function getAssignedScope(
 ): Promise<AssignedScope> {
   const user = await db.user.findUnique({
     where: { id: userId },
-    include: { businessUnitScopes: true, frameworkScopes: true },
+    include: { businessUnitScopes: true, frameworkScopes: true, businessAreaScopes: { include: { businessUnits: { select: { id: true } } } } },
   });
+  const businessUnitIds = new Set(user?.businessUnitScopes.map((b) => b.id) ?? []);
+  for (const area of user?.businessAreaScopes ?? []) for (const unit of area.businessUnits) businessUnitIds.add(unit.id);
   return {
-    businessUnitIds: user?.businessUnitScopes.map((b) => b.id) ?? [],
+    businessUnitIds: [...businessUnitIds],
+    businessAreaIds: user?.businessAreaScopes.map((a) => a.id) ?? [],
     frameworkIds: user?.frameworkScopes.map((f) => f.id) ?? [],
     baseFrameworkIds: user?.frameworkScopes.filter((f) => f.isBase).map((f) => f.id) ?? [],
   };
@@ -46,7 +55,7 @@ export async function getAssignedScope(
  * there's no "default to everything" fallback, unlike RISK_OWNER's full
  * visibility. See #55.
  */
-export function scopedSystemsWhere(scope: AssignedScope): Prisma.SystemWhereInput {
+export function scopedSystemsWhere(scope: Pick<AssignedScope, "businessUnitIds" | "frameworkIds" | "baseFrameworkIds">): Prisma.SystemWhereInput {
   const clauses: Prisma.SystemWhereInput[] = [];
   if (scope.businessUnitIds.length > 0) {
     clauses.push({ businessUnits: { some: { id: { in: scope.businessUnitIds } } } });

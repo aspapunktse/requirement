@@ -76,6 +76,7 @@ export const ADMIN_PAGES: { label: string; href: string }[] = [
   { label: "Deployment Facets", href: "/admin/deployment-facets" },
   { label: "Review Groups", href: "/admin/review-groups" },
   { label: "Business Units", href: "/admin/business-units" },
+  { label: "Business Areas", href: "/admin/business-areas" },
   { label: "Users", href: "/admin/users" },
   { label: "Business Risk Owners", href: "/admin/business-risk-owners" },
   // Also open to a Compliance Manager (who has no Admin menu): it is linked from the Vendors page and listed in the palette for them (#562).

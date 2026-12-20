@@ -349,7 +349,7 @@ function UserForm({
         return;
       }
       const saved = body.user as AdminUser;
-      onSaved({ ...saved, holdings: user?.holdings ?? { ownedSystems: 0, businessOwnedSystems: 0, businessUnitScopes: 0, frameworkScopes: 0 } }, !user);
+      onSaved({ ...saved, holdings: user?.holdings ?? { ownedSystems: 0, businessOwnedSystems: 0, businessUnitScopes: 0, businessAreaScopes: 0, frameworkScopes: 0 } }, !user);
     } catch {
       setError("Could not save the User.");
     } finally {

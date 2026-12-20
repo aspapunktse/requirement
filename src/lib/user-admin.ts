@@ -150,7 +150,7 @@ export async function listUsersWithHoldings(onlyId?: string): Promise<(AdminUser
           role: true,
           createdAt: true,
           deactivatedAt: true,
-          _count: { select: { ownedSystems: true, businessOwnedSystems: true, businessUnitScopes: true, frameworkScopes: true } },
+          _count: { select: { ownedSystems: true, businessOwnedSystems: true, businessUnitScopes: true, businessAreaScopes: true, frameworkScopes: true } },
         },
       });
       return users.map(({ _count, ...user }) => ({
@@ -159,6 +159,7 @@ export async function listUsersWithHoldings(onlyId?: string): Promise<(AdminUser
           ownedSystems: _count.ownedSystems,
           businessOwnedSystems: _count.businessOwnedSystems,
           businessUnitScopes: _count.businessUnitScopes,
+          businessAreaScopes: _count.businessAreaScopes,
           frameworkScopes: _count.frameworkScopes,
         },
       }));

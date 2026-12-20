@@ -82,7 +82,7 @@ export const reactivateUserInTransaction = (userId: string, actorId: string) => 
 /** A Risk can be handed over unless its System is closed at OG3 (every write on a closed System is refused); Organization Risks have no System. */
 export const RISK_ON_OPEN_SYSTEM_OR_ORGANIZATION = { OR: [{ systemId: null }, { system: { evaluationClosedAt: null } }] } satisfies Prisma.RiskWhereInput;
 
-type HeldClient = Pick<Tx, "system" | "control" | "complianceBoundary" | "comparison" | "risk" | "businessUnit" | "framework">;
+type HeldClient = Pick<Tx, "system" | "control" | "complianceBoundary" | "comparison" | "risk" | "businessUnit" | "businessArea" | "framework">;
 
 /**
  * What a User holds that needs a new owner if they leave: Open Systems (not closed at OG3) they own or are Business System Owner or Risk Analysis lead
@@ -90,7 +90,7 @@ type HeldClient = Pick<Tx, "system" | "control" | "complianceBoundary" | "compar
  * Owner scopes. Only the groups that are not empty are returned. Every query uses `db`, so it can run inside a transaction.
  */
 export async function loadUserHeld(db: HeldClient, userId: string): Promise<UserHeld> {
-  const [systems, businessSystems, leadSystems, controls, ownedFrameworks, boundaries, comparisons, risks, units, frameworks] = await Promise.all([
+  const [systems, businessSystems, leadSystems, controls, ownedFrameworks, boundaries, comparisons, risks, units, areas, frameworks] = await Promise.all([
     db.system.findMany({ where: { ownerId: userId, evaluationClosedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.system.findMany({ where: { businessSystemOwnerId: userId, evaluationClosedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.system.findMany({ where: { riskAnalysisLeadId: userId, evaluationClosedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -100,6 +100,7 @@ export async function loadUserHeld(db: HeldClient, userId: string): Promise<User
     db.comparison.findMany({ where: { ownerId: userId, outcomeRecordedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.risk.findMany({ where: { ownerId: userId, status: "OPEN", ...RISK_ON_OPEN_SYSTEM_OR_ORGANIZATION }, select: { id: true, title: true, system: { select: { id: true } } }, orderBy: { createdAt: "asc" } }),
     db.businessUnit.findMany({ where: { riskOwners: { some: { id: userId } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.businessArea.findMany({ where: { riskOwners: { some: { id: userId } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.framework.findMany({ where: { riskOwners: { some: { id: userId } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   const sys = (s: { id: string; name: string }) => ({ id: s.id, label: s.name, href: `/systems/${s.id}` });
@@ -118,6 +119,7 @@ export async function loadUserHeld(db: HeldClient, userId: string): Promise<User
       href: "/admin/business-risk-owners",
       items: [
         ...units.map((u) => ({ id: `bu:${u.id}`, label: `Business Unit ${u.name}`, href: "/admin/business-risk-owners" })),
+        ...areas.map((a) => ({ id: `ba:${a.id}`, label: `Business Area ${a.name}`, href: "/admin/business-risk-owners" })),
         ...frameworks.map((f) => ({ id: `fw:${f.id}`, label: `Framework ${f.name}`, href: "/admin/business-risk-owners" })),
       ],
     },
