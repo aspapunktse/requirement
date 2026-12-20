@@ -39,4 +39,11 @@ describe("BusinessAreaManager", () => {
 
     await waitFor(() => expect(within(screen.getByLabelText("Business Area for Finance")).getByRole("option", { name: "Revenue" })).toBeInTheDocument());
   });
+
+  it("shows the error and not the loading text when the load fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "boom" }), { status: 500 })));
+    render(<BusinessAreaManager />);
+    expect(await screen.findByText("Failed to load Business Areas and Business Units")).toBeInTheDocument();
+    expect(screen.queryByText("Loading Business Units…")).toBeNull();
+  });
 });

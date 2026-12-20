@@ -162,10 +162,12 @@ describe("Business Areas (#665)", () => {
       expect(await snapshot()).toBe(before);
     });
 
-    it("taking a unit out of an area it isn't in leaves it where it is", async () => {
+    it("taking a unit out of an area it isn't in is a 404: it stays in its own area and no event is written", async () => {
+      const before = await snapshot();
       const response = await takeOutUnit(requestAs(adminId, `/api/business-areas/${areaB}/business-units/${buOne}`, { method: "DELETE" }), ctx({ id: areaB, businessUnitId: buOne }));
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(404);
       expect((await prisma.businessUnit.findUniqueOrThrow({ where: { id: buOne } })).businessAreaId).toBe(areaA);
+      expect(await snapshot()).toBe(before);
     });
 
     it("assigning an area to a non-Business Risk Owner is refused", async () => {

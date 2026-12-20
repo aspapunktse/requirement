@@ -18,25 +18,36 @@ export function BusinessAreaManager() {
 
   async function fetchAll() {
     const [areasRes, unitsRes] = await Promise.all([fetch("/api/business-areas"), fetch("/api/business-units")]);
+    if (!areasRes.ok || !unitsRes.ok) throw new Error("Failed to load Business Areas and Business Units");
     const areasBody = await areasRes.json();
     const unitsBody = await unitsRes.json();
     return { areas: (areasBody.businessAreas ?? []) as Area[], units: (unitsBody.businessUnits ?? []) as Unit[] };
   }
 
   async function reload() {
-    const fetched = await fetchAll();
-    setAreas(fetched.areas);
-    setUnits(fetched.units);
+    try {
+      const fetched = await fetchAll();
+      setAreas(fetched.areas);
+      setUnits(fetched.units);
+    } catch {
+      setError("Failed to load Business Areas and Business Units");
+    }
   }
 
   useEffect(() => {
     let cancelled = false;
-    fetchAll().then((fetched) => {
-      if (cancelled) return;
-      setAreas(fetched.areas);
-      setUnits(fetched.units);
-      setLoading(false);
-    });
+    fetchAll()
+      .then((fetched) => {
+        if (cancelled) return;
+        setAreas(fetched.areas);
+        setUnits(fetched.units);
+      })
+      .catch(() => {
+        if (!cancelled) setError("Failed to load Business Areas and Business Units");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
