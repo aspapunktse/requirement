@@ -180,7 +180,7 @@ export async function loadActivityChoices(user: Actor): Promise<ActivityChoices>
 }
 
 export type ActivityWriteResult =
-  | { ok: true; activity: ProcessingActivityView; changed: boolean }
+  | { ok: true; activity: ProcessingActivityView; changed: boolean; canRead: boolean }
   | { ok: false; status: 400 | 403 | 404; error: string };
 
 const refuse = (status: 400 | 403 | 404, error: string) => ({ ok: false as const, status, error });
@@ -251,7 +251,7 @@ export async function createProcessingActivity(user: Actor, input: ActivityCreat
     });
     await tx.processingActivityHistory.create({ data: { activityId: created.id, kind: "CREATED", detail: `Created "${input.name}"`, actorId: user.id } });
     const row = await tx.processingActivity.findUniqueOrThrow({ where: { id: created.id }, include: ACTIVITY_INCLUDE });
-    return { ok: true as const, changed: true, activity: await toView(tx, user, access, row) };
+    return { ok: true as const, changed: true, canRead: true, activity: await toView(tx, user, access, row) };
   });
 }
 
@@ -310,11 +310,10 @@ export async function updateProcessingActivity(user: Actor, id: string, input: A
       const removed = [...current].filter(([systemId]) => visible.has(systemId) && !wanted.has(systemId));
       const addedIds = input.systemIds.filter((systemId) => !current.has(systemId));
       if (removed.length > 0 || addedIds.length > 0) {
-        const added = await tx.system.findMany({ where: { id: { in: addedIds } }, select: { id: true, name: true } });
         await tx.processingActivitySystem.deleteMany({ where: { activityId: id, systemId: { in: removed.map(([systemId]) => systemId) } } });
         await tx.processingActivitySystem.createMany({ data: addedIds.map((systemId) => ({ activityId: id, systemId })) });
-        // Names of Systems the editor couldn't see are never written: only the added and the visible removed ones are.
-        changes.push(`Systems: ${[added.length ? `added ${joinNames(added.map((s) => s.name))}` : "", removed.length ? `removed ${joinNames(removed.map(([, name]) => name))}` : ""].filter(Boolean).join("; ")}`);
+        // History is shown to every editor, so it carries counts, never System names (the editor may not see the System).
+        changes.push(`Systems: ${[addedIds.length ? `${addedIds.length} added` : "", removed.length ? `${removed.length} removed` : ""].filter(Boolean).join(", ")}`);
       }
     }
     if (input.informationTypeIds) {
@@ -359,13 +358,13 @@ export async function updateProcessingActivity(user: Actor, id: string, input: A
     }
 
     if (changes.length === 0) {
-      return { ok: true as const, changed: false, activity: await toView(tx, user, access, row) };
+      return { ok: true as const, changed: false, canRead: true, activity: await toView(tx, user, access, row) };
     }
     if (Object.keys(data).length > 0) await tx.processingActivity.update({ where: { id }, data });
     else await tx.processingActivity.update({ where: { id }, data: { updatedAt: new Date() } });
     await tx.processingActivityHistory.create({ data: { activityId: id, kind: "EDITED", detail: changes.join("; "), actorId: user.id } });
     const fresh = await tx.processingActivity.findUniqueOrThrow({ where: { id }, include: ACTIVITY_INCLUDE });
     // The editor may have just handed the activity over: the view is built for what they may now do.
-    return { ok: true as const, changed: true, activity: await toView(tx, user, access, fresh) };
+    return { ok: true as const, changed: true, canRead: canReadActivity(access, user, fresh), activity: await toView(tx, user, access, fresh) };
   });
 }

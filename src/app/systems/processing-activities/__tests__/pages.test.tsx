@@ -36,9 +36,14 @@ describe("the Processing Activity pages", () => {
 
   it("lists the activity for its owner and not for a stranger", async () => {
     acting.userId = ids.owner;
-    expect(renderToStaticMarkup(await ProcessingActivitiesPage())).toContain(`Test 646p Hiring ${suffix}`);
+    expect(renderToStaticMarkup(await ProcessingActivitiesPage({ searchParams: Promise.resolve({}) } as never))).toContain(`Test 646p Hiring ${suffix}`);
     acting.userId = ids.stranger;
-    expect(renderToStaticMarkup(await ProcessingActivitiesPage())).not.toContain(`Test 646p Hiring ${suffix}`);
+    expect(renderToStaticMarkup(await ProcessingActivitiesPage({ searchParams: Promise.resolve({}) } as never))).not.toContain(`Test 646p Hiring ${suffix}`);
+  });
+
+  it("says the activity was handed over after a save that leaves the list", async () => {
+    acting.userId = ids.owner;
+    expect(renderToStaticMarkup(await ProcessingActivitiesPage({ searchParams: Promise.resolve({ saved: "handed" }) } as never))).toContain("no longer in your list");
   });
 
   it("shows the detail and the Edit link to the owner, and 'not found' to a stranger", async () => {

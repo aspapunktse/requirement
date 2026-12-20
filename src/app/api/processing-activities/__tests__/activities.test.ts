@@ -103,10 +103,10 @@ describe("creating a Processing Activity", () => {
   });
 
   it("refuses an unsigned request with 401 and changes nothing", async () => {
-    const before = await prisma.processingActivity.count();
+    const before = await prisma.processingActivity.count({ where: { name: { contains: suffix } } });
     const response = await POST(requestAs("/api/processing-activities", null, "POST", body()));
     expect(response.status).toBe(401);
-    expect(await prisma.processingActivity.count()).toBe(before);
+    expect(await prisma.processingActivity.count({ where: { name: { contains: suffix } } })).toBe(before);
   });
 
   it.each([
@@ -116,13 +116,13 @@ describe("creating a Processing Activity", () => {
     ["a bad safeguard", { transfers: [{ country: "Peru", safeguard: "MAYBE" }] }],
     ["a transfer with no country", { transfers: [{ country: "", safeguard: "DEROGATION" }] }],
   ])("refuses %s with 400 and writes nothing", async (_label, extra) => {
-    const before = await prisma.processingActivity.count();
+    const before = await prisma.processingActivity.count({ where: { name: { contains: suffix } } });
     expect((await create("owner", extra)).status).toBe(400);
-    expect(await prisma.processingActivity.count()).toBe(before);
+    expect(await prisma.processingActivity.count({ where: { name: { contains: suffix } } })).toBe(before);
   });
 
   it("refuses a linked System, Information Type or Vendor that does not exist, and a retired Vendor", async () => {
-    const before = await prisma.processingActivity.count();
+    const before = await prisma.processingActivity.count({ where: { name: { contains: suffix } } });
     expect((await create("owner", { systemIds: ["missing-system"] })).json.error).toMatch(/System does not exist/);
     expect((await create("owner", { informationTypeIds: ["missing-type"] })).json.error).toMatch(/Information Type does not exist/);
     expect((await create("owner", { vendorIds: ["missing-vendor"] })).json.error).toMatch(/Vendor does not exist/);
@@ -130,13 +130,13 @@ describe("creating a Processing Activity", () => {
     const retired = await create("owner", { vendorIds: [retiredVendorId] });
     expect(retired.status).toBe(400);
     expect(retired.json.error).toMatch(/retired/);
-    expect(await prisma.processingActivity.count()).toBe(before);
+    expect(await prisma.processingActivity.count({ where: { name: { contains: suffix } } })).toBe(before);
   });
 
   it("lets only an Admin or a Privacy Review Group member name someone else as owner, and only an active owner", async () => {
-    const before = await prisma.processingActivity.count();
+    const before = await prisma.processingActivity.count({ where: { name: { contains: suffix } } });
     expect((await create("other", { ownerId: users.owner })).status).toBe(403);
-    expect(await prisma.processingActivity.count()).toBe(before);
+    expect(await prisma.processingActivity.count({ where: { name: { contains: suffix } } })).toBe(before);
     expect((await create("admin", { ownerId: users.deactivated })).status).toBe(400);
     expect((await create("admin", { ownerId: users.owner })).status).toBe(201);
     expect((await create("member", { ownerId: users.other })).status).toBe(201);
@@ -223,6 +223,14 @@ describe("who edits", () => {
     expect(last.detail).not.toContain("Secret Draft");
   });
 
+  it("keeps a System the editor can't see out of the history they read", async () => {
+    const own = (await create("owner", { name: `Test 646 Hidden ${suffix}` })).json.activity.id;
+    expect((await patch("admin", own, { systemIds: [draftSystemId] })).status).toBe(200);
+    const asOwner = (await read("owner", own)).json.activity;
+    expect(asOwner.history.some((h: { detail: string }) => h.detail.includes("1 added"))).toBe(true);
+    expect(JSON.stringify(asOwner)).not.toContain("Secret Draft");
+  });
+
   it("changes links and transfers, and writes no history for a change that changes nothing", async () => {
     expect((await patch("owner", activityId, { informationTypeIds: [typeId], vendorIds: [vendorId], transfers: [{ country: "Japan", safeguard: "ADEQUACY_DECISION" }] })).status).toBe(200);
     const stored = await prisma.processingActivity.findUniqueOrThrow({ where: { id: activityId }, include: { informationTypes: true, vendors: true, transfers: true } });
@@ -244,6 +252,7 @@ describe("who edits", () => {
     const handed = await patch("owner", activityId, { ownerId: users.other });
     expect(handed.status).toBe(200);
     expect(handed.json.activity.history).toBeNull();
+    expect(handed.json.canRead).toBe(false);
     expect((await patch("owner", activityId, { purpose: "Still mine?" })).status).toBe(404);
     expect((await patch("other", activityId, { purpose: "Mine now" })).status).toBe(200);
   });

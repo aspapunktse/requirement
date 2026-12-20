@@ -9,10 +9,11 @@ import { NO_PRIVACY_GROUP_TEXT } from "@/lib/processing-activity-rules";
  * The processing register (#646, slice 1): the Processing Activities the acting User may read. Minimal for now; the full register
  * follows the picked design (#648). It sits under Systems and has no main-navigation item of its own.
  */
-export default async function ProcessingActivitiesPage() {
+export default async function ProcessingActivitiesPage({ searchParams }: PageProps<"/systems/processing-activities">) {
   const user = await getActingUser();
   if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
 
+  const handed = (await searchParams).saved === "handed";
   const activities = await listProcessingActivities(user);
   const groupId = await readPrivacyReviewGroupId(prisma);
   const group = groupId ? await prisma.reviewGroup.findUnique({ where: { id: groupId }, select: { name: true } }) : null;
@@ -25,6 +26,11 @@ export default async function ProcessingActivitiesPage() {
           New Processing Activity
         </Link>
       </div>
+      {handed && (
+        <p role="status" className="mb-3 text-sm text-rg-success">
+          Saved. The activity now belongs to someone else, so it is no longer in your list.
+        </p>
+      )}
       <p className="mb-2 text-sm text-rg-muted">
         Each activity says why personal data is processed, by whom, where and for how long. You see the activities you own, those that use a System you own
         {user.role === "ADMIN" ? "" : ", and all of them if you are in the Privacy Review Group"}.

@@ -24,5 +24,5 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/proces
 
   const result = await updateProcessingActivity(auth.user, id, parsed.data);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-  return NextResponse.json({ activity: result.activity, changed: result.changed });
+  return NextResponse.json({ activity: result.activity, changed: result.changed, canRead: result.canRead });
 }

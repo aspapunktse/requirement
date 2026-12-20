@@ -82,7 +82,8 @@ export function ProcessingActivityForm({ activity, choices, currentUserId }: { a
         setError(body.error ?? "The Processing Activity could not be saved");
         return;
       }
-      router.push(`/systems/processing-activities/${body.activity.id}`);
+      // After handing the activity over, the caller may no longer read it: go to the list instead of a 404.
+      router.push(body.canRead === false ? "/systems/processing-activities?saved=handed" : `/systems/processing-activities/${body.activity.id}`);
       router.refresh();
     } catch {
       setError("The Processing Activity could not be saved");
