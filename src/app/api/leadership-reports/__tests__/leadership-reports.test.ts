@@ -7,6 +7,7 @@ import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { createCheckUpScenario } from "@/test/check-up-fixtures";
 import { getBaseFramework } from "@/test/framework-fixtures";
 import { freezeLeadershipReport } from "@/lib/leadership-reports";
+import { computeLeadershipMeasures } from "@/lib/leadership-report-measures";
 import { getLeadershipReportTasks } from "@/lib/leadership-report-tasks";
 import { GET as listReports, POST as createReport } from "../route";
 import { GET as getReport, PATCH as patchReport } from "../[id]/route";
@@ -486,5 +487,45 @@ describe("Leadership Reports: the record, measures and freeze (#642)", () => {
       await prisma.leadershipReport.deleteMany({ where: { businessUnitId: bare.id } });
       await prisma.businessUnit.delete({ where: { id: bare.id } });
     });
+  });
+});
+
+describe("the compliance trend after snapshot thinning (#642)", () => {
+  const tag = `${process.pid}-${Date.now()}-thin`;
+  let unitId: string;
+  let ownerId: string;
+  const systemIds: string[] = [];
+
+  beforeAll(async () => {
+    ownerId = (await prisma.user.create({ data: { email: `test-642-thin-${tag}@example.com`, name: "Test 642 thin owner", role: "SYSTEM_OWNER" } })).id;
+    unitId = (await prisma.businessUnit.create({ data: { name: `Test 642 Thin Unit ${tag}` } })).id;
+    for (const n of ["A", "B"]) {
+      systemIds.push((await prisma.system.create({ data: { name: `Test 642 Thin ${n} ${tag}`, vendor: "v", ownerId, status: "ONBOARDED", businessUnits: { connect: [{ id: unitId }] } } })).id);
+    }
+    const base = await getBaseFramework();
+    // Retention keeps the earliest snapshot of a month per System, so the two Systems' kept days differ.
+    await prisma.complianceSnapshot.createMany({
+      data: [
+        { systemId: systemIds[0], frameworkId: base.id, day: d("2026-05-01"), met: 0, partiallyMet: 0, notMet: 10, notApplicable: 0, percentage: 0 },
+        { systemId: systemIds[1], frameworkId: base.id, day: d("2026-05-15"), met: 10, partiallyMet: 0, notMet: 0, notApplicable: 0, percentage: 100 },
+      ],
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.complianceSnapshot.deleteMany({ where: { systemId: { in: systemIds } } });
+    await prisma.system.deleteMany({ where: { id: { in: systemIds } } });
+    await prisma.businessUnit.deleteMany({ where: { id: unitId } });
+    await prisma.user.deleteMany({ where: { id: ownerId } });
+  });
+
+  it("takes each System's latest snapshot on or before the point, so the May 31 point is 50%, not 100%", async () => {
+    const measures = await prisma.$transaction((tx) => computeLeadershipMeasures(tx, { businessUnitId: unitId }, d("2026-05-31")), READ_SNAPSHOT);
+    const trend = measures.find((m) => m.key === "COMPLIANCE_PERCENTAGE")!.lines[0].trend!;
+    const last = trend[trend.length - 1];
+    expect(last).toMatchObject({ asked: "2026-05-31", day: "2026-05-15", numerator: 10, denominator: 20, value: 50 });
+    // Before the second System's snapshot only the first one exists.
+    const early = await prisma.$transaction((tx) => computeLeadershipMeasures(tx, { businessUnitId: unitId }, d("2026-05-10")), READ_SNAPSHOT);
+    expect(early.find((m) => m.key === "COMPLIANCE_PERCENTAGE")!.lines[0]).toMatchObject({ numerator: 0, denominator: 10, value: 0 });
   });
 });

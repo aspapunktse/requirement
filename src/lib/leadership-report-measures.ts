@@ -51,47 +51,59 @@ export function monthsBefore(date: Date, months: number): Date {
   return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(date.getUTCDate(), lastDay)));
 }
 
-type SnapshotRow = { frameworkId: string; day: Date; met: number; partiallyMet: number; notMet: number };
+type SnapshotRow = { systemId: string | null; frameworkId: string; day: Date; met: number; partiallyMet: number; notMet: number };
 
-/** The compliance trend: one line per Framework with at least one usable snapshot, each with six points ending at the reporting date. */
+/**
+ * The compliance trend: one line per Framework with at least one usable snapshot, each with six points ending at the reporting date.
+ * A point takes each System's own latest snapshot on or before the date (a Boundary has one series), ignoring one more than 40 days
+ * older than the date, and pools their Met and applicable counts. Retention keeps different days for different Systems after 90 days,
+ * so pooling by one exact day would silently drop Systems.
+ */
 async function complianceMeasure(db: Db, scope: ReportScope, systems: { counted: string[] }, reportingDate: Date): Promise<MeasureLine[]> {
   const asked = [5, 4, 3, 2, 1, 0].map((back) => monthsBefore(reportingDate, back));
   const from = new Date(asked[0].getTime() - MAX_SNAPSHOT_AGE_DAYS * DAY_MS);
   const where = { day: { gte: from, lte: reportingDate } };
+  const select = { frameworkId: true, day: true, met: true, partiallyMet: true, notMet: true } as const;
   const rows: SnapshotRow[] =
     scope.businessUnitId !== undefined
       ? systems.counted.length === 0
         ? []
-        : await db.complianceSnapshot.findMany({ where: { ...where, systemId: { in: systems.counted } }, select: { frameworkId: true, day: true, met: true, partiallyMet: true, notMet: true } })
-      : await db.boundaryComplianceSnapshot.findMany({ where: { ...where, boundaryId: scope.boundaryId }, select: { frameworkId: true, day: true, met: true, partiallyMet: true, notMet: true } });
+        : await db.complianceSnapshot.findMany({ where: { ...where, systemId: { in: systems.counted } }, select: { ...select, systemId: true } })
+      : (await db.boundaryComplianceSnapshot.findMany({ where: { ...where, boundaryId: scope.boundaryId }, select })).map((row) => ({ ...row, systemId: null }));
   if (rows.length === 0) return [];
 
-  // Pooled per Framework and day: total Met and total applicable over the rows of that day (never an average of percentages).
-  const pooled = new Map<string, Map<string, { day: Date; met: number; applicable: number }>>();
+  // Per Framework, then per series (a System, or the Boundary), the snapshots by day.
+  const series = new Map<string, Map<string, SnapshotRow[]>>();
   for (const row of rows) {
-    const byDay = pooled.get(row.frameworkId) ?? new Map();
-    const key = isoDay(row.day);
-    const entry = byDay.get(key) ?? { day: row.day, met: 0, applicable: 0 };
-    entry.met += row.met;
-    entry.applicable += row.met + row.partiallyMet + row.notMet;
-    byDay.set(key, entry);
-    pooled.set(row.frameworkId, byDay);
+    const bySeries = series.get(row.frameworkId) ?? new Map<string, SnapshotRow[]>();
+    const key = row.systemId ?? "";
+    bySeries.set(key, [...(bySeries.get(key) ?? []), row]);
+    series.set(row.frameworkId, bySeries);
   }
-  const frameworks = await db.framework.findMany({ where: { id: { in: [...pooled.keys()] } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const frameworks = await db.framework.findMany({ where: { id: { in: [...series.keys()] } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
 
   const lines: MeasureLine[] = [];
   for (const framework of frameworks) {
-    const days = [...(pooled.get(framework.id)?.values() ?? [])].sort((a, b) => a.day.getTime() - b.day.getTime());
+    const bySeries = [...(series.get(framework.id)?.values() ?? [])];
     const trend: TrendPoint[] = asked.map((date) => {
-      let found: (typeof days)[number] | undefined;
-      for (const entry of days) if (entry.day.getTime() <= date.getTime()) found = entry;
-      const usable = found && date.getTime() - found.day.getTime() <= MAX_SNAPSHOT_AGE_DAYS * DAY_MS ? found : undefined;
+      let met = 0;
+      let applicable = 0;
+      let latest: Date | null = null;
+      for (const snapshots of bySeries) {
+        let found: SnapshotRow | undefined;
+        for (const row of snapshots) if (row.day.getTime() <= date.getTime() && (!found || row.day.getTime() > found.day.getTime())) found = row;
+        if (!found || date.getTime() - found.day.getTime() > MAX_SNAPSHOT_AGE_DAYS * DAY_MS) continue;
+        met += found.met;
+        applicable += found.met + found.partiallyMet + found.notMet;
+        if (!latest || found.day.getTime() > latest.getTime()) latest = found.day;
+      }
+      const usable = latest !== null;
       return {
         asked: isoDay(date),
-        day: usable ? isoDay(usable.day) : null,
-        numerator: usable ? usable.met : null,
-        denominator: usable ? usable.applicable : null,
-        value: usable ? percent(usable.met, usable.applicable) : null,
+        day: latest ? isoDay(latest) : null,
+        numerator: usable ? met : null,
+        denominator: usable ? applicable : null,
+        value: usable ? percent(met, applicable) : null,
       };
     });
     const headline = trend[trend.length - 1];
