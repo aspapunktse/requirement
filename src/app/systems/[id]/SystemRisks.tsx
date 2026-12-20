@@ -269,6 +269,8 @@ export function SystemRisks({
                           canManageStatus={canManageStatus}
                           canOpenCheckUp={canOpenCheckUp} canOpenCorrectiveAction={canOpenCorrectiveAction}
                           owners={canAssignOwner ? owners : undefined}
+                          ratingsUrl={`/api/systems/${systemId}/risks/${risk.id}/ratings`}
+                          canRate={canLog}
                           onUpdated={(updated) => {
                             setRisks((previous) => (previous ?? []).map((candidate) => (candidate.id === updated.id ? updated : candidate)));
                             router.refresh();
@@ -308,6 +310,8 @@ function RiskTableRow({
   canOpenCheckUp,
   canOpenCorrectiveAction,
   owners,
+  ratingsUrl,
+  canRate,
   onUpdated,
 }: {
   risk: Risk;
@@ -318,6 +322,8 @@ function RiskTableRow({
   canOpenCheckUp: boolean;
   canOpenCorrectiveAction?: boolean;
   owners?: { id: string; name: string }[];
+  ratingsUrl: string;
+  canRate: boolean;
   onUpdated: (risk: Risk) => void;
 }) {
   const detailId = `sc-risk-${risk.id}`;
@@ -362,7 +368,7 @@ function RiskTableRow({
         <tr className="sc-risk-detail">
           <td colSpan={6} id={detailId}>
             <ul className="sc-risk-list">
-              <RiskRow risk={risk} patchUrl={patchUrl} canManageStatus={canManageStatus} canOpenCheckUp={canOpenCheckUp} canOpenCorrectiveAction={canOpenCorrectiveAction} owners={owners} onUpdated={onUpdated} />
+              <RiskRow risk={risk} patchUrl={patchUrl} canManageStatus={canManageStatus} canOpenCheckUp={canOpenCheckUp} canOpenCorrectiveAction={canOpenCorrectiveAction} owners={owners} ratingsUrl={ratingsUrl} canRate={canRate} onUpdated={onUpdated} />
             </ul>
           </td>
         </tr>

@@ -1,0 +1,208 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { RISK_TREATMENTS, RISK_TREATMENT_LABEL, ratingScore, ratingStatus, type RiskTreatmentValue } from "@/lib/risk-rating-rules";
+
+type RubricLevel = { axis: "LIKELIHOOD" | "IMPACT"; level: number; label: string };
+type Rating = {
+  id: string;
+  inherentLikelihood: number;
+  inherentImpact: number;
+  residualLikelihood: number | null;
+  residualImpact: number | null;
+  treatment: RiskTreatmentValue | null;
+  treatmentDecidedOn: string | null;
+  ratedAt: string;
+  rubric: { version: number };
+  actor: { name: string } | null;
+  controls: { controlId: string | null; controlCode: string }[];
+};
+type Panel = { ratings: Rating[]; rubric: { version: number; levels: RubricLevel[] } | null; controlOptions: { id: string; code: string; title: string }[] };
+
+const day = (value: string | null) => (value ? value.slice(0, 10) : "");
+
+/**
+ * A Risk's rating (#634): minimal. It loads when opened. A Risk with no rating shows as a legacy assessment (its severity and likelihood,
+ * unchanged) and a half-done rating (no residual or no treatment decision) as not rated. Those who `canRate` get a form that records a
+ * new rating against the current rubric version; the history lists every rating with its actor, time and rubric version.
+ */
+export function RiskRatingPanel({ ratingsUrl, riskTitle, canRate }: { ratingsUrl: string; riskTitle: string; canRate: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function load() {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const response = await fetch(ratingsUrl);
+      if (!response.ok) throw new Error();
+      setPanel(await response.json());
+    } catch {
+      setLoadError("Failed to load the rating");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (next && !panel) void load();
+  }
+
+  const status = panel ? ratingStatus(panel.ratings) : null;
+  const current = status?.current ?? null;
+
+  return (
+    <div role="group" aria-label={`Rating of ${riskTitle}`} className="mt-2 flex flex-col gap-2 border-t border-rg-line pt-2 text-sm">
+      <Button variant="outline" aria-expanded={open} onClick={toggle}>
+        {open ? "Hide rating" : "Rating"}
+      </Button>
+      {open && loading && <p className="text-xs text-rg-muted">Loading…</p>}
+      {open && loadError && (
+        <p role="alert" className="text-rg-danger">
+          {loadError}
+        </p>
+      )}
+      {open && panel && (
+        <>
+          <p className="text-xs text-rg-muted">
+            {current
+              ? `Inherent ${ratingScore(current.inherentLikelihood, current.inherentImpact)}, residual ${ratingScore(current.residualLikelihood!, current.residualImpact!)} (rubric version ${current.rubric.version})`
+              : status?.state === "not-rated"
+                ? "Not rated: no complete rating yet"
+                : "Legacy assessment: not yet rated against the rubric"}
+            {current && status?.inProgress && " · a newer rating is in progress"}
+          </p>
+          {panel.ratings.length > 0 && (
+            <ul aria-label="Rating history" className="flex flex-col gap-1 text-xs text-rg-muted">
+              {panel.ratings.map((rating) => (
+                <li key={rating.id}>
+                  {new Date(rating.ratedAt).toISOString().slice(0, 16).replace("T", " ")} · {rating.actor?.name ?? "Unknown"} · rubric v{rating.rubric.version} · inherent{" "}
+                  {rating.inherentLikelihood}×{rating.inherentImpact}={ratingScore(rating.inherentLikelihood, rating.inherentImpact)}
+                  {rating.residualLikelihood !== null && rating.residualImpact !== null
+                    ? `, residual ${rating.residualLikelihood}×${rating.residualImpact}=${ratingScore(rating.residualLikelihood!, rating.residualImpact!)}`
+                    : ", no residual yet"}
+                  {rating.treatment && `, ${RISK_TREATMENT_LABEL[rating.treatment]} on ${day(rating.treatmentDecidedOn)}`}
+                  {rating.controls.length > 0 && `, Controls: ${rating.controls.map((c) => c.controlCode).join(", ")}`}
+                </li>
+              ))}
+            </ul>
+          )}
+          {canRate && panel.rubric && <RatingForm key={panel.ratings[0]?.id ?? "none"} ratingsUrl={ratingsUrl} panel={panel} onSaved={() => void load()} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function RatingForm({ ratingsUrl, panel, onSaved }: { ratingsUrl: string; panel: Panel; onSaved: () => void }) {
+  const levels = panel.rubric?.levels ?? [];
+  const [inherentL, setInherentL] = useState(3);
+  const [inherentI, setInherentI] = useState(3);
+  const [residualL, setResidualL] = useState(3);
+  const [residualI, setResidualI] = useState(3);
+  const [treatment, setTreatment] = useState<RiskTreatmentValue>("MITIGATE");
+  const [decidedOn, setDecidedOn] = useState(new Date().toISOString().slice(0, 10));
+  const [controlIds, setControlIds] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const scale = (axis: RubricLevel["axis"], name: string, value: number, set: (n: number) => void) => (
+    <label className="flex flex-col gap-1">
+      <span>{name}</span>
+      <select aria-label={name} value={value} onChange={(event) => set(Number(event.target.value))}>
+        {levels
+          .filter((l) => l.axis === axis)
+          .map((l) => (
+            <option key={l.level} value={l.level}>
+              {l.level} · {l.label}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setSaving(true);
+    try {
+      const response = await fetch(ratingsUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inherentLikelihood: inherentL,
+          inherentImpact: inherentI,
+          residualLikelihood: residualL,
+          residualImpact: residualI,
+          treatment,
+          treatmentDecidedOn: decidedOn,
+          controlIds,
+        }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        setError(body.error ?? "Failed to save the rating");
+        return;
+      }
+      onSaved();
+    } catch {
+      setError("Failed to save the rating");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} aria-label="Rate this Risk" className="flex flex-col gap-2">
+      {error && (
+        <p role="alert" className="text-rg-danger">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {scale("LIKELIHOOD", "Inherent likelihood", inherentL, setInherentL)}
+        {scale("IMPACT", "Inherent impact", inherentI, setInherentI)}
+        {scale("LIKELIHOOD", "Residual likelihood", residualL, setResidualL)}
+        {scale("IMPACT", "Residual impact", residualI, setResidualI)}
+      </div>
+      <fieldset className="flex flex-col gap-1">
+        <legend>Mitigating Controls</legend>
+        {panel.controlOptions.length === 0 && <span className="text-xs text-rg-muted">No Controls to pick from.</span>}
+        {panel.controlOptions.map((control) => (
+          <label key={control.id} className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={controlIds.includes(control.id)}
+              onChange={(event) => setControlIds((ids) => (event.target.checked ? [...ids, control.id] : ids.filter((id) => id !== control.id)))}
+            />
+            {control.code} {control.title}
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex flex-wrap gap-3">
+        <label className="flex flex-col gap-1">
+          <span>Treatment decision</span>
+          <select aria-label="Treatment decision" value={treatment} onChange={(event) => setTreatment(event.target.value as RiskTreatmentValue)}>
+            {RISK_TREATMENTS.map((t) => (
+              <option key={t} value={t}>
+                {RISK_TREATMENT_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span>Decided on</span>
+          <input type="date" aria-label="Decided on" value={decidedOn} onChange={(event) => setDecidedOn(event.target.value)} required />
+        </label>
+      </div>
+      <Button type="submit" variant="primary" disabled={saving}>
+        Save rating
+      </Button>
+    </form>
+  );
+}

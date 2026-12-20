@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { riskStatusTone } from "@/lib/status-tones";
+import { RiskRatingPanel } from "@/components/RiskRatingPanel";
 import { RISK_SOURCE_LABELS, type RiskSourceValue } from "@/lib/risk-source";
 
 type RiskStatus = "OPEN" | "MITIGATED" | "ACCEPTED" | "TRANSFERRED" | "CLOSED";
@@ -63,6 +64,8 @@ export function RiskRow({
   canOpenCheckUp = false,
   canOpenCorrectiveAction = false,
   owners,
+  ratingsUrl,
+  canRate = false,
   onUpdated,
 }: {
   risk: Risk;
@@ -72,6 +75,10 @@ export function RiskRow({
   /** Whether to link the Corrective Action (#586): only those who can read it (Internal Auditors for now, #589 widens it). */
   canOpenCorrectiveAction?: boolean;
   owners?: { id: string; name: string }[];
+  /** Where the Risk's ratings are read and written (#634); left out, the row has no rating panel. */
+  ratingsUrl?: string;
+  /** Whether to offer the rating form: those who may rate the Risk. */
+  canRate?: boolean;
   onUpdated: (risk: Risk) => void;
 }) {
   const [status, setStatus] = useState<RiskStatus>(risk.status);
@@ -183,6 +190,7 @@ export function RiskRow({
       )}
       {risk.deadline && <p className="text-xs text-rg-muted">Deadline: {dayOf(risk.deadline)}</p>}
       <RemediationMilestones risk={risk} patchUrl={patchUrl} canManage={canManageStatus} onUpdated={onUpdated} />
+      {ratingsUrl && <RiskRatingPanel ratingsUrl={ratingsUrl} riskTitle={risk.title} canRate={canRate} />}
 
       {owners && (
         <div role="group" aria-label={`Owner of ${risk.title}`} className="mt-2 flex flex-col gap-2 border-t border-rg-line pt-2">
