@@ -36,12 +36,21 @@ export type ReportSummary = {
   scope: ScopeInfo;
   month: string; // YYYY-MM
   reportingDate: string; // YYYY-MM-DD
+  /** When the report was approved; approval is the freeze, so a report is approved exactly when this is set. */
   frozenAt: string | null;
   createdAt: string;
+  /** How the reading user reaches it: as one who manages the scope, or as a reader it was shared with (#643). */
+  access: "manage" | "shared";
 };
+
+export type ReportShare = { userId: string; name: string; email: string; sharedAt: string; sharedByName: string | null };
 
 export type ReportDetail = ReportSummary & {
   frozenScopeName: string | null;
+  /** Who approved it (null while a draft, or when the approver's account is gone). */
+  approvedByName: string | null;
+  /** Who it is shared with. Only a user who manages the scope sees this; a reader gets an empty list. */
+  shares: ReportShare[];
   /** Live values for a draft; the stored values for a frozen report. Commentary comes with each measure. */
   measures: (ComputedMeasure & { commentary: string | null })[];
 };
@@ -51,6 +60,7 @@ const SUMMARY_SELECT = {
   month: true,
   reportingDate: true,
   frozenAt: true,
+  frozenScopeName: true,
   createdAt: true,
   businessUnit: { select: { id: true, name: true } },
   boundary: { select: { id: true, name: true } },
@@ -58,11 +68,14 @@ const SUMMARY_SELECT = {
 
 type SummaryRow = Prisma.LeadershipReportGetPayload<{ select: typeof SUMMARY_SELECT }>;
 
-function scopeOf(row: Pick<SummaryRow, "businessUnit" | "boundary">): ScopeInfo {
-  return row.businessUnit ? { kind: "BUSINESS_UNIT", id: row.businessUnit.id, name: row.businessUnit.name } : { kind: "BOUNDARY", id: row.boundary!.id, name: row.boundary!.name };
+/** The report's scope. An approved report keeps the name the scope had when it was approved, so a rename afterwards doesn't change the report. */
+function scopeOf(row: Pick<SummaryRow, "businessUnit" | "boundary" | "frozenScopeName">): ScopeInfo {
+  return row.businessUnit
+    ? { kind: "BUSINESS_UNIT", id: row.businessUnit.id, name: row.frozenScopeName ?? row.businessUnit.name }
+    : { kind: "BOUNDARY", id: row.boundary!.id, name: row.frozenScopeName ?? row.boundary!.name };
 }
 
-function summarize(row: SummaryRow): ReportSummary {
+function summarize(row: SummaryRow, access: ReportSummary["access"] = "manage"): ReportSummary {
   return {
     id: row.id,
     scope: scopeOf(row),
@@ -70,6 +83,7 @@ function summarize(row: SummaryRow): ReportSummary {
     reportingDate: row.reportingDate.toISOString().slice(0, 10),
     frozenAt: row.frozenAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+    access,
   };
 }
 
@@ -142,32 +156,52 @@ export async function createLeadershipReport(
 
 // --- Read ---------------------------------------------------------------------------------------------------------------------------
 
-/** The reports `user` may read: an Admin's are all; a Business Risk Owner's those of their Business Units; a Boundary Owner's those of their Boundaries. */
+/**
+ * The reports `user` may read: an Admin's are all; a Business Risk Owner's those of their Business Units; a Boundary Owner's those of
+ * their Boundaries; and, for anyone, the approved reports shared with them (#643). A shared report is listed once, as the user's own
+ * when they also manage it.
+ */
 export async function listLeadershipReports(user: User): Promise<ReportSummary[]> {
   return prisma.$transaction(async (tx) => {
     const or: Prisma.LeadershipReportWhereInput[] = [{ boundary: { is: { boundaryOwnerId: user.id } } }];
     if (user.role === "BUSINESS_RISK_OWNER") or.push({ businessUnitId: { in: (await getAssignedScope(user.id, tx)).businessUnitIds } });
-    const rows = await tx.leadershipReport.findMany({
-      where: user.role === "ADMIN" ? {} : { OR: or },
+    const managed = await tx.leadershipReport.findMany({ where: user.role === "ADMIN" ? {} : { OR: or }, select: SUMMARY_SELECT });
+    const shared = await tx.leadershipReport.findMany({
+      where: { frozenAt: { not: null }, shares: { some: { userId: user.id } }, id: { notIn: managed.map((row) => row.id) } },
       select: SUMMARY_SELECT,
-      orderBy: [{ month: "desc" }, { createdAt: "desc" }],
     });
-    return rows.map(summarize);
+    return [...managed.map((row) => summarize(row, "manage")), ...shared.map((row) => summarize(row, "shared"))].sort(
+      (a, b) => b.month.localeCompare(a.month) || b.createdAt.localeCompare(a.createdAt),
+    );
   }, READ_SNAPSHOT);
 }
 
 export type LoadResult = { kind: "ok"; report: ReportDetail } | { kind: "not-found" } | { kind: "forbidden" };
 
-/** One report with its measures: live for a draft (computed as of its reporting date), stored for a frozen one. One RepeatableRead snapshot. */
+/**
+ * One report with its measures: live for a draft (computed as of its reporting date), stored for a frozen one. One RepeatableRead
+ * snapshot. Whoever manages the scope reads a draft or an approved report; a User it was shared with reads the approved report only,
+ * from the stored copy (a share can't exist on a draft, and a draft is refused to a reader all the same).
+ */
 export async function loadLeadershipReport(user: User, id: string): Promise<LoadResult> {
   return prisma.$transaction(async (tx) => {
     const row = await tx.leadershipReport.findUnique({
       where: { id },
-      select: { ...SUMMARY_SELECT, businessUnitId: true, boundaryId: true, frozenScopeName: true, boundary: { select: { id: true, name: true, boundaryOwnerId: true } }, measures: { select: { key: true, commentary: true, frozen: true } } },
+      select: {
+        ...SUMMARY_SELECT,
+        businessUnitId: true,
+        boundaryId: true,
+        frozenBy: { select: { name: true } },
+        boundary: { select: { id: true, name: true, boundaryOwnerId: true } },
+        measures: { select: { key: true, commentary: true, frozen: true } },
+        shares: { select: { userId: true, sharedAt: true, user: { select: { name: true, email: true } }, sharedBy: { select: { name: true } } }, orderBy: { sharedAt: "asc" } },
+      },
     });
     if (!row) return { kind: "not-found" } as const;
-    if (!(await mayManage(tx, user, { businessUnitId: row.businessUnitId, boundaryId: row.boundaryId, boundaryOwnerId: row.boundary?.boundaryOwnerId ?? null }))) return { kind: "forbidden" } as const;
-    const summary = summarize(row);
+    const manages = await mayManage(tx, user, { businessUnitId: row.businessUnitId, boundaryId: row.boundaryId, boundaryOwnerId: row.boundary?.boundaryOwnerId ?? null });
+    const reads = manages || (row.frozenAt !== null && row.shares.some((share) => share.userId === user.id));
+    if (!reads) return { kind: "forbidden" } as const;
+    const summary = summarize(row, manages ? "manage" : "shared");
     const stored = new Map(row.measures.map((measure) => [measure.key, measure]));
     let measures: ReportDetail["measures"];
     if (row.frozenAt !== null) {
@@ -181,7 +215,10 @@ export async function loadLeadershipReport(user: User, id: string): Promise<Load
       const live = await computeLeadershipMeasures(tx, scope, row.reportingDate);
       measures = live.map((measure) => ({ ...measure, commentary: stored.get(measure.key)?.commentary ?? null }));
     }
-    return { kind: "ok", report: { ...summary, frozenScopeName: row.frozenScopeName, measures } } as const;
+    const shares: ReportShare[] = manages
+      ? row.shares.map((share) => ({ userId: share.userId, name: share.user.name, email: share.user.email, sharedAt: share.sharedAt.toISOString(), sharedByName: share.sharedBy?.name ?? null }))
+      : [];
+    return { kind: "ok", report: { ...summary, frozenScopeName: row.frozenScopeName, approvedByName: row.frozenBy?.name ?? null, shares, measures } } as const;
   }, READ_SNAPSHOT);
 }
 
@@ -274,6 +311,99 @@ export async function freezeLeadershipReport(tx: Tx, reportId: string, actorId: 
     if (stored) await tx.leadershipReportMeasure.update({ where: { id: stored.id }, data: { frozen: copy as unknown as Prisma.InputJsonValue } });
   }
   await tx.leadershipReport.update({ where: { id: reportId }, data: { frozenScopeName: scope.name } });
-  await logChangeEvent(null, "LEADERSHIP_REPORT_CHANGED", `Leadership Report for ${scopeText(scope)}, ${monthName(row.month)}, as of ${row.reportingDate.toISOString().slice(0, 10)}, frozen`, actorId, tx);
+  await logChangeEvent(null, "LEADERSHIP_REPORT_CHANGED", `Leadership Report for ${scopeText(scope)}, ${monthName(row.month)}, as of ${row.reportingDate.toISOString().slice(0, 10)}, approved and frozen`, actorId, tx);
   return { kind: "frozen", measures: frozen };
+}
+
+// --- Approval -------------------------------------------------------------------------------------------------------------------------
+
+export type ApproveResult = { kind: "approved"; measures: FrozenMeasure[] } | { kind: "not-found" } | { kind: "forbidden" } | { kind: "already-approved" };
+
+const isSerializationFailure = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034";
+
+/**
+ * Approves a draft (#643). Only the scope's owner may: the Business Risk Owner whose portfolio holds the Business Unit, the Boundary
+ * Owner, or an Admin; the check comes before anything is written. Approval is the freeze: `freezeLeadershipReport` runs in the same
+ * RepeatableRead transaction and records the Change Event. When two approvals race, the loser either finds the report frozen or hits
+ * a serialization failure on the row the winner changed; both answer `already-approved` and the report is frozen exactly once. A
+ * serialization failure that is not an approval (a draft write that committed after the snapshot) is retried on a fresh snapshot.
+ */
+export async function approveLeadershipReport(user: User, id: string, now = new Date()): Promise<ApproveResult> {
+  const row = await prisma.leadershipReport.findUnique({ where: { id }, select: { businessUnitId: true, boundaryId: true, boundary: { select: { boundaryOwnerId: true } } } });
+  if (!row) return { kind: "not-found" };
+  if (!(await mayManage(prisma, user, { businessUnitId: row.businessUnitId, boundaryId: row.boundaryId, boundaryOwnerId: row.boundary?.boundaryOwnerId ?? null }))) return { kind: "forbidden" };
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const result = await prisma.$transaction((tx) => freezeLeadershipReport(tx, id, user.id, now), READ_SNAPSHOT);
+      if (result.kind === "frozen") return { kind: "approved", measures: result.measures };
+      return result.kind === "not-found" ? { kind: "not-found" } : { kind: "already-approved" };
+    } catch (error) {
+      if (!isSerializationFailure(error)) throw error;
+      const current = await prisma.leadershipReport.findUnique({ where: { id }, select: { frozenAt: true } });
+      if (!current) return { kind: "not-found" };
+      if (current.frozenAt !== null) return { kind: "already-approved" };
+      if (attempt >= 3) throw error;
+    }
+  }
+}
+
+// --- Sharing --------------------------------------------------------------------------------------------------------------------------
+
+export type ShareResult =
+  | { kind: "ok"; added: number }
+  | { kind: "not-found" }
+  | { kind: "forbidden" }
+  | { kind: "not-approved" }
+  | { kind: "unknown-users" };
+
+/** The report, its scope and whether `user` manages it: the start of a share or an unshare. */
+async function reportForSharing(tx: Tx, user: User, id: string) {
+  const row = await tx.leadershipReport.findUnique({
+    where: { id },
+    select: { ...SUMMARY_SELECT, businessUnitId: true, boundaryId: true, boundary: { select: { id: true, name: true, boundaryOwnerId: true } } },
+  });
+  if (!row) return { kind: "not-found" } as const;
+  if (!(await mayManage(tx, user, { businessUnitId: row.businessUnitId, boundaryId: row.boundaryId, boundaryOwnerId: row.boundary?.boundaryOwnerId ?? null }))) return { kind: "forbidden" } as const;
+  return { kind: "ok", row } as const;
+}
+
+/**
+ * Shares an approved report with the chosen Users (#643): the scope's owner or an Admin, approved reports only. A User it is already
+ * shared with is left as is. Each new share records a Change Event in the same transaction. Sharing gives read access to this report
+ * and no right to anything else.
+ */
+export async function shareLeadershipReport(user: User, id: string, userIds: string[]): Promise<ShareResult> {
+  return prisma.$transaction(async (tx) => {
+    const found = await reportForSharing(tx, user, id);
+    if (found.kind !== "ok") return found;
+    if (found.row.frozenAt === null) return { kind: "not-approved" } as const;
+    const readers = await tx.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } });
+    if (readers.length !== new Set(userIds).size) return { kind: "unknown-users" } as const;
+    const created = await tx.leadershipReportShare.createManyAndReturn({
+      data: readers.map((reader) => ({ reportId: id, userId: reader.id, sharedById: user.id })),
+      skipDuplicates: true,
+      select: { userId: true },
+    });
+    const names = new Map(readers.map((reader) => [reader.id, reader.name]));
+    const scope = scopeOf(found.row);
+    for (const share of created) {
+      await logChangeEvent(null, "LEADERSHIP_REPORT_CHANGED", `Leadership Report for ${scopeText(scope)}, ${monthName(found.row.month)}, shared with ${names.get(share.userId)}`, user.id, tx);
+    }
+    return { kind: "ok", added: created.length } as const;
+  });
+}
+
+export type UnshareResult = { kind: "ok" } | { kind: "not-found" } | { kind: "forbidden" };
+
+/** Removes one share (#643). The same people who may share may remove; nothing is left behind of the reader's access. */
+export async function unshareLeadershipReport(user: User, id: string, readerId: string): Promise<UnshareResult> {
+  return prisma.$transaction(async (tx) => {
+    const found = await reportForSharing(tx, user, id);
+    if (found.kind !== "ok") return found;
+    const removed = await tx.leadershipReportShare.deleteMany({ where: { reportId: id, userId: readerId } });
+    if (removed.count === 0) return { kind: "not-found" } as const;
+    const reader = await tx.user.findUnique({ where: { id: readerId }, select: { name: true } });
+    await logChangeEvent(null, "LEADERSHIP_REPORT_CHANGED", `Leadership Report for ${scopeText(scopeOf(found.row))}, ${monthName(found.row.month)}, no longer shared with ${reader?.name ?? readerId}`, user.id, tx);
+    return { kind: "ok" } as const;
+  });
 }

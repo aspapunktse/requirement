@@ -138,7 +138,9 @@ export function canManageLeadershipReport(
 }
 
 export const FORBIDDEN_MESSAGE = "Only an Admin, the scope's Business Risk Owner or the Boundary Owner can do that with a Leadership Report.";
-export const FROZEN_REFUSAL = "This Leadership Report is frozen and can't be changed.";
+export const FROZEN_REFUSAL = "This Leadership Report is approved and frozen and can't be changed.";
+export const ALREADY_APPROVED_REFUSAL = "This Leadership Report is already approved.";
+export const NOT_APPROVED_REFUSAL = "Only an approved Leadership Report can be shared.";
 export const RETIRED_SCOPE_REFUSAL = "This Compliance Boundary is retired. A Leadership Report can't be created for it.";
 export const DUPLICATE_REFUSAL = "A Leadership Report for that scope and month already exists.";
 
@@ -166,3 +168,5 @@ export const commentarySchema = z.object({
 });
 
 export const measureKeySchema = z.enum(["COMPLIANCE_PERCENTAGE", "OVERDUE_RISKS", "OPEN_CORRECTIVE_ACTIONS", "CURRENT_WAIVER_APPROVALS", "EXPIRED_WAIVER_APPROVALS"]);
+
+export const shareLeadershipReportSchema = z.object({ userIds: z.array(z.string().min(1)).min(1, "Choose at least one User.").max(100) });

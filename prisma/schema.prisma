@@ -152,6 +152,9 @@ model User {
   // Leadership Reports this User created, wrote commentary on or froze (#642); deleting the User keeps the report and clears the link.
   leadershipReportsCreated           LeadershipReport[]                  @relation("LeadershipReportCreatedBy")
   leadershipReportsFrozen            LeadershipReport[]                  @relation("LeadershipReportFrozenBy")
+  // Leadership Reports shared with this User (#643); the shares go with the User. And the shares this User made (the share stays, who made it clears).
+  leadershipReportShares             LeadershipReportShare[]             @relation("LeadershipReportShareReader")
+  leadershipReportSharesMade         LeadershipReportShare[]             @relation("LeadershipReportShareSharedBy")
   leadershipCommentaryWritten        LeadershipReportMeasure[]           @relation("LeadershipCommentaryBy")
   boundaryJustificationsChanged      BoundaryExclusionJustification[]    @relation("BoundaryJustificationChangedBy")
   // Comparisons this User owns (#372). A User who owns one can't be deleted until it is handed over or deleted.
@@ -2961,6 +2964,7 @@ model LeadershipReport {
   frozenBy        User?                     @relation("LeadershipReportFrozenBy", fields: [frozenById], references: [id], onDelete: SetNull)
   frozenScopeName String?
   measures        LeadershipReportMeasure[]
+  shares          LeadershipReportShare[]
 
   @@unique([businessUnitId, month])
   @@unique([boundaryId, month])
@@ -3272,4 +3276,21 @@ model WaiverApprovalCompensatingControl {
 
   @@id([waiverApprovalId, controlId])
   @@index([controlId])
+}
+
+// A Leadership Report shared with a User (#643). Only an approved (frozen) report is shared, and a share gives that User read access to
+// the report itself and nothing else. Deleting the report or the reader removes the row; deleting the sharer keeps it and clears `sharedById`.
+model LeadershipReportShare {
+  id         String           @id @default(cuid())
+  reportId   String
+  report     LeadershipReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User             @relation("LeadershipReportShareReader", fields: [userId], references: [id], onDelete: Cascade)
+  sharedById String?
+  sharedBy   User?            @relation("LeadershipReportShareSharedBy", fields: [sharedById], references: [id], onDelete: SetNull)
+  sharedAt   DateTime         @default(now())
+
+  @@unique([reportId, userId])
+  @@index([userId])
+  @@index([sharedById])
 }
