@@ -52,8 +52,27 @@ describe("the Processing Activity pages", () => {
     expect(html).toContain("Recruit");
     expect(html).toContain("Edit");
     expect(html).toContain("History");
+    expect(html).toContain("Needs screening");
+    expect(html).toContain("Nothing is decided yet");
+    expect(html).not.toContain("Record decision");
     acting.userId = ids.stranger;
     await expect(ProcessingActivityPage({ params: Promise.resolve({ id: ids.activity }) } as never)).rejects.toThrow("NOT_FOUND");
     await expect(EditProcessingActivityPage({ params: Promise.resolve({ id: ids.activity }) } as never)).rejects.toThrow("NOT_FOUND");
+  });
+
+  it("shows a decision, its reason and the assessment link to a reader, and the state on the list", async () => {
+    await prisma.processingActivityDecision.createMany({
+      data: [
+        { activityId: ids.activity, cycle: 1, step: "SCREENING", outcome: "DPIA_REQUIRED", reason: "Profiling at scale", deciderId: ids.stranger },
+        { activityId: ids.activity, cycle: 1, step: "DPIA", outcome: "APPROVED_WITH_CONDITIONS", reason: "Keep it encrypted", assessmentUrl: "https://docs.example.org/dpia-1", deciderId: ids.stranger },
+      ],
+    });
+    acting.userId = ids.owner;
+    const html = renderToStaticMarkup(await ProcessingActivityPage({ params: Promise.resolve({ id: ids.activity }) } as never));
+    expect(html).toContain("DPIA decided");
+    expect(html).toContain("Approved with conditions");
+    expect(html).toContain("Keep it encrypted");
+    expect(html).toContain('href="https://docs.example.org/dpia-1"');
+    expect(renderToStaticMarkup(await ProcessingActivitiesPage({ searchParams: Promise.resolve({}) } as never))).toContain("DPIA decided");
   });
 });

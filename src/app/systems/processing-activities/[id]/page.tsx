@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
 import { buttonClassName } from "@/components/ui/Button";
 import { readProcessingActivityFor } from "@/lib/processing-activities";
-import { SAFEGUARD_LABELS } from "@/lib/processing-activity-rules";
+import { StatusChip } from "@/components/ui/StatusChip";
+import { OUTCOME_LABELS, SAFEGUARD_LABELS, STATE_LABELS, STATE_TONES, STEP_LABELS } from "@/lib/processing-activity-rules";
+import { DecisionForm } from "../DecisionForm";
 
 const when = (iso: string) => new Date(iso).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });
 
@@ -28,7 +30,10 @@ export default async function ProcessingActivityPage({ params }: PageProps<"/sys
         <Link href="/systems/processing-activities">Processing Activities</Link>
       </p>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl">{activity.name}</h1>
+        <h1 className="flex flex-wrap items-center gap-3 text-2xl">
+          {activity.name}
+          <StatusChip tone={STATE_TONES[activity.state]}>{STATE_LABELS[activity.state]}</StatusChip>
+        </h1>
         {activity.canEdit && (
           <Link href={`/systems/processing-activities/${activity.id}/edit`} className={buttonClassName("secondary")}>
             Edit
@@ -81,6 +86,42 @@ export default async function ProcessingActivityPage({ params }: PageProps<"/sys
           ),
         )}
       </dl>
+      <section className="mt-5" aria-labelledby="decisions">
+        <h2 id="decisions" className="mb-2 text-lg font-semibold">
+          Screening and DPIA
+        </h2>
+        {activity.decisions.length === 0 ? (
+          <p className="text-sm text-rg-muted">Nothing is decided yet.</p>
+        ) : (
+          <ul className="flex flex-col gap-2 text-sm">
+            {activity.decisions.map((decision) => (
+              <li key={decision.id} className={`rounded-2xl border border-rg-line bg-rg-surface p-3 ${decision.current ? "" : "opacity-70"}`}>
+                <p className="font-semibold text-rg-ink">
+                  {STEP_LABELS[decision.step]}: {OUTCOME_LABELS[decision.outcome]}
+                  {!decision.current && <span className="font-normal text-rg-muted"> (earlier cycle, before a material change)</span>}
+                </p>
+                <p>{decision.reason}</p>
+                {decision.assessmentUrl && (
+                  <p>
+                    <a href={decision.assessmentUrl} rel="noopener noreferrer" target="_blank">
+                      Assessment document
+                    </a>
+                  </p>
+                )}
+                <p className="text-rg-muted">
+                  {decision.deciderName ?? "A removed user"} · {when(decision.decidedAt)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {activity.decide.canDecide && activity.decide.nextStep && (
+          <div className="mt-3 rounded-2xl border border-rg-line bg-rg-surface p-4">
+            <DecisionForm activityId={activity.id} step={activity.decide.nextStep} cycle={activity.decisionCycle} />
+          </div>
+        )}
+        {activity.decide.blockedReason && <p className="mt-3 text-sm text-rg-muted">{activity.decide.blockedReason.replace(/\.$/, "")}.</p>}
+      </section>
       {activity.history && (
         <section className="mt-5" aria-labelledby="history">
           <h2 id="history" className="mb-2 text-lg font-semibold">

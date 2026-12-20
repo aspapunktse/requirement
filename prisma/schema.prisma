@@ -3509,7 +3509,7 @@ model WorkpaperRevision {
 
 // A Processing Activity (#646, slice 1 of #557): one way the Organization processes personal data, kept in the processing register.
 // The owner is any active User (Restrict: who owns it is part of the record). It can span Systems and Information Types and name
-// Vendors and international transfers. Screening and DPIA decisions come with #647; nothing here changes a System's Controls, scoring
+// Vendors and international transfers. Screening and DPIA decisions are ProcessingActivityDecision (#647); nothing here changes a System's Controls, scoring
 // or gates. Who may read and edit it is decided in code (`src/lib/processing-activities.ts`).
 model ProcessingActivity {
   id                 String   @id @default(cuid())
@@ -3524,6 +3524,9 @@ model ProcessingActivity {
   recipients         String
   // A soft reference (no foreign key), like the history's actor.
   createdById        String
+  // The screening cycle (#647). A material change (purpose, Systems, Information Types, transfers) after a decision starts the next
+  // cycle: the decisions of the earlier cycles stay as history, and the current cycle's decisions say where the activity stands.
+  decisionCycle      Int      @default(1)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -3532,6 +3535,7 @@ model ProcessingActivity {
   vendors          ProcessingActivityVendor[]
   transfers        ProcessingActivityTransfer[]
   history          ProcessingActivityHistory[]
+  decisions        ProcessingActivityDecision[]
 
   @@index([ownerId])
 }
@@ -3595,6 +3599,9 @@ model ProcessingActivityTransfer {
 enum ProcessingActivityHistoryKind {
   CREATED
   EDITED
+  SCREENED
+  DPIA_DECIDED
+  REOPENED
 }
 
 // The activity's own history (#646): who created or changed it, when and what. Append-only, written in the same transaction as the
@@ -3609,4 +3616,37 @@ model ProcessingActivityHistory {
   createdAt  DateTime                      @default(now())
 
   @@index([activityId, createdAt])
+}
+
+enum ProcessingDecisionStep {
+  SCREENING
+  DPIA
+}
+
+// SCREENING is DPIA_REQUIRED or DPIA_NOT_REQUIRED; DPIA is APPROVED, APPROVED_WITH_CONDITIONS or REJECTED (checked in code).
+enum ProcessingDecisionOutcome {
+  DPIA_REQUIRED
+  DPIA_NOT_REQUIRED
+  APPROVED
+  APPROVED_WITH_CONDITIONS
+  REJECTED
+}
+
+// A screening or DPIA decision of the Privacy Review Group on a Processing Activity (#647, slice 2 of #557). Immutable: never edited or
+// deleted (there is no route that does either). One per activity, cycle and step, so two concurrent decisions on the same step leave one.
+// `deciderId` is a soft reference (no foreign key), like the history's actor. Nothing here changes a gate, ATO or Control Assessment.
+model ProcessingActivityDecision {
+  id            String                    @id @default(cuid())
+  activityId    String
+  activity      ProcessingActivity        @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  cycle         Int
+  step          ProcessingDecisionStep
+  outcome       ProcessingDecisionOutcome
+  reason        String
+  // The DPIA's assessment document (an http or https link); null for a screening.
+  assessmentUrl String?
+  deciderId     String
+  decidedAt     DateTime                  @default(now())
+
+  @@unique([activityId, cycle, step])
 }
