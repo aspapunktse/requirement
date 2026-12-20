@@ -170,6 +170,18 @@ export function loadWorkpaper(id: string): Promise<WorkpaperView | null> {
   }, READ_SNAPSHOT);
 }
 
+/** The Workpapers with these ids, read on a transaction the caller holds (the export pack reads them with the plan in one snapshot). */
+export async function loadWorkpapersIn(tx: Tx, ids: string[]): Promise<WorkpaperView[]> {
+  const rows = await tx.workpaper.findMany({ where: { id: { in: ids } }, select: WORKPAPER_SELECT });
+  return rows.map(toView);
+}
+
+/** The Workpapers of these Internal Audits with their history, in one snapshot. For the Audit Plan page, Internal Auditors only. */
+export function loadWorkpapersForAudits(internalAuditIds: string[]): Promise<WorkpaperView[]> {
+  if (internalAuditIds.length === 0) return Promise.resolve([]);
+  return prisma.$transaction(async (tx) => (await tx.workpaper.findMany({ where: { internalAuditId: { in: internalAuditIds } }, select: WORKPAPER_SELECT })).map(toView), READ_SNAPSHOT);
+}
+
 /** Whether an Internal Audit exists (the route answers 404 for a missing audit rather than "no Workpaper"). */
 export async function internalAuditExists(id: string): Promise<boolean> {
   return (await prisma.internalAudit.findUnique({ where: { id }, select: { id: true } })) !== null;
