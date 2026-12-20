@@ -8,7 +8,7 @@ import { riskStatusTone } from "@/lib/status-tones";
 import { RISK_SOURCES, RISK_SOURCE_LABELS } from "@/lib/risk-source";
 import { ORGANIZATION_RISK_LABEL, ORGANIZATION_RISKS_HREF, systemRiskHref } from "@/lib/risk-roles";
 import type { RiskRegisterData, RiskRegisterRow } from "@/lib/risk-register";
-import { breachText } from "@/lib/risk-appetite";
+import { breachText } from "@/lib/risk-appetite-text";
 import { ratingScore } from "@/lib/risk-rating-rules";
 import { RiskHeatMap, heatKey, type HeatCells } from "@/components/RiskHeatMap";
 import { RiskRatingPanel } from "@/components/RiskRatingPanel";
