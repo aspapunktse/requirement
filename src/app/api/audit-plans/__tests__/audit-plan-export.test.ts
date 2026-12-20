@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ACTING_USER_COOKIE } from "@/lib/acting-user";
 import { createCheckUpScenario, ALL_ROLES } from "@/test/check-up-fixtures";
 import { listPackLog } from "@/lib/audit-pack";
+import { listLinkableAudits } from "@/lib/audit-plans";
 import { PUT as putForAudit } from "../../internal-audits/[id]/workpaper/route";
 import { POST as submitWorkpaper } from "../../workpapers/[id]/submit/route";
 import { POST as signOffWorkpaper } from "../../workpapers/[id]/sign-off/route";
@@ -178,5 +179,16 @@ describe("Audit pack export (#640)", () => {
     expect((await exportAs(planId, ia, { workpaperIds: [], purpose: "Nope" })).status).toBe(400);
     expect((await exportAs(planId, ia, { workpaperIds: [], recipient: "x".repeat(201) })).status).toBe(400);
     expect((await exportAs("no-such-plan", ia, { workpaperIds: [] })).status).toBe(404);
+  });
+
+  it("an audit linked in another plan is still a choice to link; one linked in this plan is not", async () => {
+    const mine = await approvedPlan(["DRAFT"]);
+    const other = await approvedPlan(["DRAFT"]);
+    const linked = async (planId: string) => (await prisma.auditPlanEntry.findFirstOrThrow({ where: { planId } })).internalAuditId!;
+    const inMine = await linked(mine.planId);
+    const inOther = await linked(other.planId);
+    const ids = (await listLinkableAudits(mine.planId)).map((a) => a.id);
+    expect(ids).toContain(inOther);
+    expect(ids).not.toContain(inMine);
   });
 });

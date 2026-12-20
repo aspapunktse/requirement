@@ -533,3 +533,11 @@ export function linkEntryAudit(actor: Actor, planId: string, entryId: string, in
     }),
   );
 }
+
+/**
+ * The Internal Audits an entry of plan `planId` can be linked to (#640): every audit not already linked to an entry of this plan.
+ * An audit linked in another plan or revision stays a choice, because `linkEntryAudit` only keeps an audit unique within one plan.
+ */
+export function listLinkableAudits(planId: string) {
+  return prisma.internalAudit.findMany({ where: { auditPlanEntries: { none: { planId } } }, select: { id: true, title: true }, orderBy: { createdAt: "desc" }, take: 200 });
+}

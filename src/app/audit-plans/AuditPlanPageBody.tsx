@@ -1,7 +1,7 @@
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
 import { readOrganizationName } from "@/lib/app-settings";
-import { listAuditPlans, loadAuditPlan } from "@/lib/audit-plans";
+import { listAuditPlans, listLinkableAudits, loadAuditPlan } from "@/lib/audit-plans";
 import { ROLES_ALLOWED_TO_READ_AUDIT_PLANS } from "@/lib/audit-plan-rules";
 import { getAuditPlanTasks } from "@/lib/audit-plan-tasks";
 import { getWorkpaperTasks } from "@/lib/workpaper-tasks";
@@ -32,7 +32,7 @@ export async function AuditPlanPageBody({ planId }: { planId: string | null }) {
     editing ? prisma.system.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }) : [],
     editing ? prisma.complianceBoundary.findMany({ where: { retiredAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [],
     editing || approved ? prisma.control.findMany({ select: { id: true, code: true, title: true, applicability: true }, orderBy: { code: "asc" } }) : [],
-    approved ? prisma.internalAudit.findMany({ where: { auditPlanEntries: { none: {} } }, select: { id: true, title: true }, orderBy: { createdAt: "desc" }, take: 200 }) : [],
+    approved && plan ? listLinkableAudits(plan.id) : [],
     auditor && plan ? loadWorkpapersForAudits(plan.entries.flatMap((entry) => (entry.internalAudit ? [entry.internalAudit.id] : []))) : [],
     getAuditPlanTasks(user),
     getWorkpaperTasks(user),
