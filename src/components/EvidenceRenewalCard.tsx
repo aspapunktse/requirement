@@ -130,8 +130,6 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
   }
 
   const setup = view.setup;
-  const people = { owner: view.owner?.name ?? null, reviewer: setup?.reviewer.name ?? "" };
-  const reviewerChoices = view.reviewers;
   // Fully inherited coverage: renewal is requested from the source, so there is nothing to set up or edit here (#579).
   const inherited = view.ineligibleReason?.startsWith("Fully inherited from") ? view.ineligibleReason : null;
 
@@ -146,61 +144,7 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
       {setup === null ? (
         <p className="sc-faint">{inherited ? `Not set up here: ${inherited}` : "Evidence renewal is not set up on this target."}</p>
       ) : (
-        <>
-          <div className="sc-evmain">
-            <StatusChip tone={setup.enabled ? "success" : "neutral"}>{setup.enabled ? "Enabled" : "Disabled"}</StatusChip>
-          </div>
-          <dl className="sc-faint sc-rn">
-            <div>
-              <dt>Reviewer</dt>
-              <dd>{setup.reviewer.name}</dd>
-            </div>
-            <div>
-              <dt>Owner</dt>
-              <dd>{view.owner ? `${view.owner.name}${view.owner.deactivated ? " (deactivated)" : ""}` : "No owner"}</dd>
-            </div>
-            <div>
-              <dt>Due date</dt>
-              <dd>
-                {setup.mode === "CADENCE"
-                  ? `Every ${setup.cadenceMonths} ${setup.cadenceMonths === 1 ? "month" : "months"} from ${day(setup.firstDueDate)}`
-                  : `${RENEWAL_MODE_LABEL.EXPIRY}; first due ${day(setup.firstDueDate)} until Evidence is accepted`}
-              </dd>
-            </div>
-            {setup.enabled && (
-              <div>
-                <dt>Renewal request</dt>
-                <dd>
-                  {view.request
-                    ? `${RENEWAL_STATE_LABEL[view.request.state]}, due ${day(view.request.dueDate)}${view.request.overdue ? " (overdue)" : ""}`
-                    : "None open; one opens 30 days before the due date"}
-                </dd>
-              </div>
-            )}
-            <div>
-              <dt>Attestation alone</dt>
-              <dd>{setup.allowAttestationOnly ? "Allowed" : "Not allowed"}</dd>
-            </div>
-          </dl>
-          {view.request?.paused && (
-            <p role="status" className="sc-faint">
-              Paused: {view.request.paused.reason}. The request keeps its due date and resumes when the target can take renewal again; nothing can be submitted or reviewed meanwhile.
-            </p>
-          )}
-          {!view.request && view.ineligibleReason && !(inherited && !setup.enabled) && (
-            <p role="status" className="sc-faint">
-              Not requested here: {view.ineligibleReason}
-            </p>
-          )}
-          {view.problems.map((problem) => (
-            <p key={problem} role="status" className="sc-err">
-              {describeProblem(problem, people)}
-            </p>
-          ))}
-          {setup.enabled && (view.request?.revisions.length || view.canSubmit || view.canReview || view.lastAccepted) ? (
-            <EvidenceRenewalWork view={view} endpoint={endpoint} controlCode={controlCode} done={load} />
-          ) : null}
-        </>
+        <RenewalOverview view={view} setup={setup} inherited={inherited} endpoint={endpoint} controlCode={controlCode} done={load} />
       )}
       {view.readOnlyReason && <p className="sc-faint">{view.readOnlyReason}</p>}
 
@@ -224,7 +168,174 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
         </div>
       )}
 
-      {view.canManage && panel === "setup" && (
+      {view.canManage && (
+        <RenewalForms
+          setup={setup}
+          reviewerChoices={view.reviewers}
+          controlCode={controlCode}
+          panel={panel}
+          busy={busy}
+          error={error}
+          reviewerId={reviewerId}
+          mode={mode}
+          cadence={cadence}
+          firstDue={firstDue}
+          attestation={attestation}
+          reason={reason}
+          setReviewerId={setReviewerId}
+          setMode={setMode}
+          setCadence={setCadence}
+          setFirstDue={setFirstDue}
+          setAttestation={setAttestation}
+          setReason={setReason}
+          send={send}
+          onCancel={() => setPanel(null)}
+        />
+      )}
+
+      {view.history.length > 0 && (
+        <details>
+          <summary className="sc-faint">History ({view.history.length})</summary>
+          <ul className="sc-evlist">
+            {view.history.map((entry, index) => (
+              <li key={`${entry.at}-${index}`} className="sc-evitem">
+                <span>
+                  {entry.detail}
+                  {entry.reason ? `: ${entry.reason}` : ""}
+                </span>
+                <span className="sc-faint">
+                  {entry.by} · {new Date(entry.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function RenewalOverview({
+  view,
+  setup,
+  inherited,
+  endpoint,
+  controlCode,
+  done,
+}: {
+  view: RenewalView;
+  setup: NonNullable<RenewalView["setup"]>;
+  inherited: string | null;
+  endpoint: string;
+  controlCode: string;
+  done: () => Promise<void>;
+}) {
+  const people = { owner: view.owner?.name ?? null, reviewer: setup.reviewer.name ?? "" };
+  return (
+    <>
+      <div className="sc-evmain">
+        <StatusChip tone={setup.enabled ? "success" : "neutral"}>{setup.enabled ? "Enabled" : "Disabled"}</StatusChip>
+      </div>
+      <dl className="sc-faint sc-rn">
+        <div>
+          <dt>Reviewer</dt>
+          <dd>{setup.reviewer.name}</dd>
+        </div>
+        <div>
+          <dt>Owner</dt>
+          <dd>{view.owner ? `${view.owner.name}${view.owner.deactivated ? " (deactivated)" : ""}` : "No owner"}</dd>
+        </div>
+        <div>
+          <dt>Due date</dt>
+          <dd>
+            {setup.mode === "CADENCE"
+              ? `Every ${setup.cadenceMonths} ${setup.cadenceMonths === 1 ? "month" : "months"} from ${day(setup.firstDueDate)}`
+              : `${RENEWAL_MODE_LABEL.EXPIRY}; first due ${day(setup.firstDueDate)} until Evidence is accepted`}
+          </dd>
+        </div>
+        {setup.enabled && (
+          <div>
+            <dt>Renewal request</dt>
+            <dd>
+              {view.request
+                ? `${RENEWAL_STATE_LABEL[view.request.state]}, due ${day(view.request.dueDate)}${view.request.overdue ? " (overdue)" : ""}`
+                : "None open; one opens 30 days before the due date"}
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>Attestation alone</dt>
+          <dd>{setup.allowAttestationOnly ? "Allowed" : "Not allowed"}</dd>
+        </div>
+      </dl>
+      {view.request?.paused && (
+        <p role="status" className="sc-faint">
+          Paused: {view.request.paused.reason}. The request keeps its due date and resumes when the target can take renewal again; nothing can be submitted or reviewed meanwhile.
+        </p>
+      )}
+      {!view.request && view.ineligibleReason && !(inherited && !setup.enabled) && (
+        <p role="status" className="sc-faint">
+          Not requested here: {view.ineligibleReason}
+        </p>
+      )}
+      {view.problems.map((problem) => (
+        <p key={problem} role="status" className="sc-err">
+          {describeProblem(problem, people)}
+        </p>
+      ))}
+      {setup.enabled && (view.request?.revisions.length || view.canSubmit || view.canReview || view.lastAccepted) ? (
+        <EvidenceRenewalWork view={view} endpoint={endpoint} controlCode={controlCode} done={done} />
+      ) : null}
+    </>
+  );
+}
+
+function RenewalForms({
+  setup,
+  reviewerChoices,
+  controlCode,
+  panel,
+  busy,
+  error,
+  reviewerId,
+  mode,
+  cadence,
+  firstDue,
+  attestation,
+  reason,
+  setReviewerId,
+  setMode,
+  setCadence,
+  setFirstDue,
+  setAttestation,
+  setReason,
+  send,
+  onCancel,
+}: {
+  setup: RenewalView["setup"];
+  reviewerChoices: RenewalView["reviewers"];
+  controlCode: string;
+  panel: Panel;
+  busy: boolean;
+  error: string | null;
+  reviewerId: string;
+  mode: RenewalMode;
+  cadence: string;
+  firstDue: string;
+  attestation: boolean;
+  reason: string;
+  setReviewerId: (value: string) => void;
+  setMode: (value: RenewalMode) => void;
+  setCadence: (value: string) => void;
+  setFirstDue: (value: string) => void;
+  setAttestation: (value: boolean) => void;
+  setReason: (value: string) => void;
+  send: (method: "PUT" | "POST", path: string, body: unknown, failure: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  return (
+    <>
+      {panel === "setup" && (
         <form
           className="sc-dform"
           aria-label={`Renewal setup for ${controlCode}`}
@@ -288,14 +399,14 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
             <button type="submit" className="hc-btn primary" disabled={busy || (setup === null && reviewerId === "") || firstDue === ""}>
               {setup === null ? "Enable renewal" : setup.enabled ? "Save setup" : "Re-enable renewal"}
             </button>
-            <button type="button" className="hc-btn" onClick={() => setPanel(null)}>
+            <button type="button" className="hc-btn" onClick={onCancel}>
               Cancel
             </button>
           </div>
         </form>
       )}
 
-      {view.canManage && panel === "reassign" && setup && (
+      {panel === "reassign" && setup && (
         <form
           className="sc-dform"
           aria-label={`Reassign the renewal reviewer of ${controlCode}`}
@@ -330,14 +441,14 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
             <button type="submit" className="hc-btn primary" disabled={busy || reviewerId === "" || reason.trim() === ""}>
               Reassign
             </button>
-            <button type="button" className="hc-btn" onClick={() => setPanel(null)}>
+            <button type="button" className="hc-btn" onClick={onCancel}>
               Cancel
             </button>
           </div>
         </form>
       )}
 
-      {view.canManage && panel === "disable" && setup && (
+      {panel === "disable" && setup && (
         <form
           className="sc-dform"
           aria-label={`Disable renewal of ${controlCode}`}
@@ -359,31 +470,12 @@ export function EvidenceRenewalCard({ endpoint, controlCode, initial, onChanged 
             <button type="submit" className="hc-btn primary" disabled={busy || reason.trim() === ""}>
               Disable renewal
             </button>
-            <button type="button" className="hc-btn" onClick={() => setPanel(null)}>
+            <button type="button" className="hc-btn" onClick={onCancel}>
               Cancel
             </button>
           </div>
         </form>
       )}
-
-      {view.history.length > 0 && (
-        <details>
-          <summary className="sc-faint">History ({view.history.length})</summary>
-          <ul className="sc-evlist">
-            {view.history.map((entry, index) => (
-              <li key={`${entry.at}-${index}`} className="sc-evitem">
-                <span>
-                  {entry.detail}
-                  {entry.reason ? `: ${entry.reason}` : ""}
-                </span>
-                <span className="sc-faint">
-                  {entry.by} · {new Date(entry.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </section>
+    </>
   );
 }
