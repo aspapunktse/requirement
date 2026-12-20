@@ -113,7 +113,7 @@ const ENTRY_SELECT = {
   boundaryId: true,
   controlId: true,
   frozen: true,
-  internalAudit: { select: { id: true, title: true, status: true } },
+  internalAudit: { select: { id: true, title: true, status: true, dueDate: true } },
   overrides: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, rank: true, reason: true, scoreRank: true, createdAt: true, createdBy: { select: { name: true } } } },
 } satisfies Prisma.AuditPlanEntrySelect;
 
@@ -169,7 +169,7 @@ async function entryViews(tx: Tx, planId: string, status: AuditPlanStatus, capac
         parts: view.parts,
         override: currentOverride(view.row),
         overrideHistory: history(view.row),
-        internalAudit: view.row.internalAudit,
+        internalAudit: view.row.internalAudit && { id: view.row.internalAudit.id, title: view.row.internalAudit.title, status: view.row.internalAudit.status, dueDate: view.row.internalAudit.dueDate.toISOString().slice(0, 10) },
       };
     })
     .sort((a, b) => a.rank - b.rank);
@@ -195,6 +195,9 @@ async function detail(tx: Tx, id: string, now: Date): Promise<PlanDetail | null>
     revisions,
   };
 }
+
+/** The same read on a transaction the caller already holds (the export pack reads the plan and its Workpapers in one snapshot). */
+export const loadAuditPlanIn = (tx: Tx, id: string, now = new Date()): Promise<PlanDetail | null> => detail(tx, id, now);
 
 /** One plan with its ranked entries, read in one RepeatableRead snapshot. Null when there is no such plan. */
 export function loadAuditPlan(id: string, now = new Date()): Promise<PlanDetail | null> {
@@ -529,4 +532,12 @@ export function linkEntryAudit(actor: Actor, planId: string, entryId: string, in
       return internalAuditId;
     }),
   );
+}
+
+/**
+ * The Internal Audits an entry of plan `planId` can be linked to (#640): every audit not already linked to an entry of this plan.
+ * An audit linked in another plan or revision stays a choice, because `linkEntryAudit` only keeps an audit unique within one plan.
+ */
+export function listLinkableAudits(planId: string) {
+  return prisma.internalAudit.findMany({ where: { auditPlanEntries: { none: { planId } } }, select: { id: true, title: true }, orderBy: { createdAt: "desc" }, take: 200 });
 }
