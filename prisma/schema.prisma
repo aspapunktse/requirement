@@ -162,6 +162,7 @@ model User {
   auditPlanLinks                     AuditPlanEntry[]                    @relation("AuditPlanEntryLinkedBy")
   workpapersPrepared                 Workpaper[]                         @relation("WorkpaperPreparedBy")
   processingActivitiesOwned          ProcessingActivity[]                @relation("ProcessingActivityOwner")
+  businessServicesOwned              BusinessService[]                   @relation("BusinessServiceOwner")
   workpaperRevisionsSubmitted        WorkpaperRevision[]                 @relation("WorkpaperRevisionSubmittedBy")
   workpaperRevisionsDecided          WorkpaperRevision[]                 @relation("WorkpaperRevisionDecidedBy")
   leadershipReportSharesMade         LeadershipReportShare[]             @relation("LeadershipReportShareSharedBy")
@@ -316,6 +317,8 @@ model System {
   auditPlanEntries            AuditPlanEntry[]
   // Processing Activities that link this System (#646). The link row goes with the System; the activity stays.
   processingActivities        ProcessingActivitySystem[]
+  // Business Services that depend on this System for recovery (#650). The dependency row goes with the System; the service stays.
+  businessServiceDependencies BusinessServiceSystem[]
   name                        String
   // The legacy free-text vendor name (#357). Since #561 a System links to a shared Vendor (`vendorRecord`) instead; this string
   // is no longer edited, and is shown only while the System has no link (an unresolved legacy row). Linking them is #562.
@@ -461,15 +464,17 @@ model Vendor {
   // Critical Vendors get recurring reviews (#568, #549). Set or cleared by an Admin or Compliance Manager, with the change in `changes`.
   critical Boolean @default(false)
 
-  systems              System[]
+  systems                     System[]
   // Processing Activities that name this Vendor (#646). Restrict: a Vendor is never deleted anyway.
-  processingActivities ProcessingActivityVendor[]
-  processingTransfers  ProcessingActivityTransfer[]
-  changes              VendorChange[]
-  reviewProgramme      VendorReviewProgramme?
-  reviews              VendorReview[]
-  reviewHistory        VendorReviewHistory[]
-  reviewFollowUps      VendorReviewFollowUp[]
+  processingActivities        ProcessingActivityVendor[]
+  processingTransfers         ProcessingActivityTransfer[]
+  // Business Services that depend on this Vendor for recovery (#650). Restrict: a Vendor is never deleted anyway.
+  businessServiceDependencies BusinessServiceVendor[]
+  changes                     VendorChange[]
+  reviewProgramme             VendorReviewProgramme?
+  reviews                     VendorReview[]
+  reviewHistory               VendorReviewHistory[]
+  reviewFollowUps             VendorReviewFollowUp[]
 
   @@index([name])
   @@index([retiredAt])
@@ -3649,4 +3654,107 @@ model ProcessingActivityDecision {
   decidedAt     DateTime                  @default(now())
 
   @@unique([activityId, cycle, step])
+}
+
+// How serious it is if a Business Service stops (#650, slice 1 of #558). Working names; the values are the picked design's.
+enum BusinessServiceTier {
+  CRITICAL
+  IMPORTANT
+}
+
+// What a dependency is for in recovering the service. PRIMARY is only for the one primary System of a service (checked in the database
+// by a partial unique index and in code); a Vendor is never PRIMARY.
+enum RecoveryRole {
+  PRIMARY
+  STANDBY
+  DATA_SOURCE
+  UPSTREAM_FEED
+  SUPPORTING
+  EXTERNAL_PROVIDER
+}
+
+enum BusinessServiceHistoryKind {
+  CREATED
+  EDITED
+}
+
+// A Business Service (#650, slice 1 of #558; working name): something the Organization delivers that must be recovered after an outage.
+// It has an owner (any active User; Restrict), an impact assessment and the Systems and Vendors it depends on, each with recovery
+// targets and a recovery role. Recovery dependencies are NOT Control Inheritance (ADR 0008): nothing here changes a Control Assessment,
+// score, gate, ATO or Change Review. Who may read and edit it is decided in code (`src/lib/business-services.ts`).
+// Targets are whole numbers: recovery times in hours, recovery points in minutes (the design's units).
+model BusinessService {
+  id                   String              @id @default(cuid())
+  name                 String
+  summary              String
+  ownerId              String
+  owner                User                @relation("BusinessServiceOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  // The service's own targets.
+  recoveryTimeHours    Int
+  recoveryPointMinutes Int
+  // The impact assessment (the existing ImpactLevel scale, ADR 0003): the tier, the longest outage the Organization tolerates (hours), the effect on four dimensions and a note.
+  tier                 BusinessServiceTier
+  maxOutageHours       Int
+  financialImpact      ImpactLevel
+  legalImpact          ImpactLevel
+  safetyImpact         ImpactLevel
+  reputationImpact     ImpactLevel
+  impactNote           String
+  // When the impact assessment was last written and by whom (a soft reference, no foreign key, like the history's actor).
+  impactAssessedAt     DateTime            @default(now())
+  impactAssessedById   String
+  createdById          String
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  systems BusinessServiceSystem[]
+  vendors BusinessServiceVendor[]
+  history BusinessServiceHistory[]
+
+  @@index([ownerId])
+}
+
+// A System a Business Service depends on. `role` PRIMARY marks the one primary System: a partial unique index (hand-written in the
+// migration, Prisma can't express it) allows one per service. Deleting the System removes the row; the service then has no primary
+// System until an editor picks one.
+model BusinessServiceSystem {
+  serviceId            String
+  service              BusinessService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  systemId             String
+  system               System          @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  role                 RecoveryRole
+  recoveryTimeHours    Int
+  recoveryPointMinutes Int
+
+  @@id([serviceId, systemId])
+  @@index([systemId])
+}
+
+// A Vendor a Business Service depends on (an external recovery dependency). Never PRIMARY.
+model BusinessServiceVendor {
+  serviceId            String
+  service              BusinessService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  vendorId             String
+  vendor               Vendor          @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  role                 RecoveryRole
+  recoveryTimeHours    Int
+  recoveryPointMinutes Int
+
+  @@id([serviceId, vendorId])
+  @@index([vendorId])
+}
+
+// The service's own history (#650): who created or changed it, when and what. Append-only, written in the same transaction as the
+// change (ADR 0019), never a Change Event. History names no System, only counts, because an editor may not see every System.
+// `actorId` is a soft reference (no foreign key).
+model BusinessServiceHistory {
+  id        String                     @id @default(cuid())
+  serviceId String
+  service   BusinessService            @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  kind      BusinessServiceHistoryKind
+  detail    String
+  actorId   String
+  createdAt DateTime                   @default(now())
+
+  @@index([serviceId, createdAt])
 }
