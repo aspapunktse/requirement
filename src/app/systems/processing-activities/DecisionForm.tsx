@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { DPIA_OUTCOMES, OUTCOME_LABELS, SCREENING_OUTCOMES, STEP_LABELS, type DecisionStepValue } from "@/lib/processing-activity-rules";
+import { DPIA_OUTCOMES, OUTCOME_LABELS, SCREENING_OUTCOMES, type DecisionStepValue } from "@/lib/processing-activity-rules";
 
 const FIELD = "rounded-[var(--rg-radius-md)] border border-rg-line bg-rg-surface p-2 text-sm text-rg-ink";
 
@@ -11,7 +11,12 @@ const FIELD = "rounded-[var(--rg-radius-md)] border border-rg-line bg-rg-surface
  * Records the open step of a Processing Activity (#647): screening (DPIA required or not) or the DPIA decision (with the assessment
  * link). Minimal; the full decision panel follows the picked design (#648). A decision can't be undone, so the button says so.
  */
-export function DecisionForm({ activityId, step, cycle }: { activityId: string; step: DecisionStepValue; cycle: number }) {
+export function DecisionForm(props: { activityId: string; step: DecisionStepValue; cycle: number }) {
+  // Keyed by cycle and step, so the fields start empty when the step changes (no reset in an effect).
+  return <DecisionFormFields key={`${props.cycle}-${props.step}`} {...props} />;
+}
+
+function DecisionFormFields({ activityId, step, cycle }: { activityId: string; step: DecisionStepValue; cycle: number }) {
   const router = useRouter();
   const outcomes = step === "SCREENING" ? SCREENING_OUTCOMES : DPIA_OUTCOMES;
   const [outcome, setOutcome] = useState<string>(outcomes[0]);
@@ -45,7 +50,7 @@ export function DecisionForm({ activityId, step, cycle }: { activityId: string; 
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3 text-sm">
-      <h3 className="text-base font-semibold">Record the {STEP_LABELS[step].toLowerCase()}</h3>
+      <h3 className="text-base font-semibold">Record the {step === "SCREENING" ? "screening" : "DPIA decision"}</h3>
       <label className="flex flex-col gap-1">
         <span className="font-semibold text-rg-ink">{step === "SCREENING" ? "Is a DPIA required?" : "Decision"}</span>
         <select className={FIELD} value={outcome} onChange={(event) => setOutcome(event.target.value)}>

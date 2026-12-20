@@ -49,4 +49,17 @@ describe("DecisionForm (#647)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("already recorded");
     expect(refresh).not.toHaveBeenCalled();
   });
+
+  it("starts the DPIA form empty after the screening succeeds and the step changes", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ activity: {} }, 201)));
+    const { rerender } = render(<DecisionForm activityId="a1" step="SCREENING" cycle={1} />);
+    expect(screen.getByRole("heading", { name: "Record the screening" })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Reason"), "Large scale");
+    await userEvent.click(screen.getByRole("button", { name: "Record decision" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    rerender(<DecisionForm activityId="a1" step="DPIA" cycle={1} />);
+    expect(screen.getByRole("heading", { name: "Record the DPIA decision" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Reason")).toHaveValue("");
+    expect(screen.getByLabelText("Decision")).toHaveValue("APPROVED");
+  });
 });
