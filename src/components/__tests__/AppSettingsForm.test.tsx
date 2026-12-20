@@ -135,3 +135,30 @@ describe("AppSettingsForm boolean setting (#328)", () => {
     expect(box).toBeChecked();
   });
 });
+
+describe("AppSettingsForm Review Group setting (#646)", () => {
+  const groupDefinition: AppSettingDefinition = { key: "privacy.reviewGroup", section: "Privacy", label: "Privacy Review Group", help: "Help four.", type: "reviewGroup", default: "" };
+
+  it("offers the groups and Not set, saves the chosen group's id and says none is set by default", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      json({ changed: true, setting: { key: "privacy.reviewGroup", value: "g2", isDefault: false, updatedAt: "2026-12-20T08:00:00.000Z", updatedByName: "Test Admin" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <AppSettingsForm
+        sections={["Privacy"]}
+        definitions={[groupDefinition]}
+        values={[{ key: "privacy.reviewGroup", value: "", isDefault: true, updatedAt: null, updatedByName: null }]}
+        reviewGroups={[{ id: "g1", name: "Alpha group" }, { id: "g2", name: "Privacy group" }]}
+      />,
+    );
+    const select = screen.getByLabelText("Privacy Review Group");
+    expect(select).toHaveValue("");
+    expect(screen.getByText(/no one can decide/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.selectOptions(select, "g2");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ key: "privacy.reviewGroup", value: "g2" });
+  });
+});

@@ -113,6 +113,8 @@ const SUB_PAGES: { parent: NavKey; label: string; href: string; icon: HomeIconKe
   { parent: "controls", label: "Policies", href: "/organization/policies", icon: "doc" },
   { parent: "systems", label: "Comparisons", href: "/comparisons", icon: "layers" },
   { parent: "systems", label: "Vendors", href: "/vendors", icon: "stack" },
+  // The processing register (#646, #557): under Systems, no main item of its own. Every role opens it; it lists only what the role may read.
+  { parent: "systems", label: "Processing Activities", href: "/systems/processing-activities", icon: "doc" },
   // The Waiver Approval queue (#606): every role opens it, and it lists only the Systems the role may read.
   { parent: "systems", label: "Waiver Approvals", href: "/waiver-approvals", icon: "control" },
   // The Audit Plan (#638): only the two roles that read it.

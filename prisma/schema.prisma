@@ -161,6 +161,7 @@ model User {
   auditPlanOverrides                 AuditPlanOverride[]                 @relation("AuditPlanOverrideBy")
   auditPlanLinks                     AuditPlanEntry[]                    @relation("AuditPlanEntryLinkedBy")
   workpapersPrepared                 Workpaper[]                         @relation("WorkpaperPreparedBy")
+  processingActivitiesOwned          ProcessingActivity[]                @relation("ProcessingActivityOwner")
   workpaperRevisionsSubmitted        WorkpaperRevision[]                 @relation("WorkpaperRevisionSubmittedBy")
   workpaperRevisionsDecided          WorkpaperRevision[]                 @relation("WorkpaperRevisionDecidedBy")
   leadershipReportSharesMade         LeadershipReportShare[]             @relation("LeadershipReportShareSharedBy")
@@ -263,7 +264,9 @@ model InformationType {
   updatedAt        DateTime         @updatedAt
 
   // Systems that declare this type.
-  systems System[]
+  systems              System[]
+  // Processing Activities that link this type (#646). Restrict: the type can't be deleted while one does.
+  processingActivities ProcessingActivityInformationType[]
 
   // The Frameworks this type suggests (ADR 0013). Implicit many-to-many `_InformationTypeSuggestedFramework`:
   // A = Framework id, B = InformationType id (alphabetical model order). A Draft Framework may be linked; it only
@@ -311,6 +314,8 @@ model System {
   id                          String                         @id @default(cuid())
   // Audit Plan entries for this System (#638). Restrict: a System on a plan can't be deleted.
   auditPlanEntries            AuditPlanEntry[]
+  // Processing Activities that link this System (#646). The link row goes with the System; the activity stays.
+  processingActivities        ProcessingActivitySystem[]
   name                        String
   // The legacy free-text vendor name (#357). Since #561 a System links to a shared Vendor (`vendorRecord`) instead; this string
   // is no longer edited, and is shown only while the System has no link (an unresolved legacy row). Linking them is #562.
@@ -456,12 +461,15 @@ model Vendor {
   // Critical Vendors get recurring reviews (#568, #549). Set or cleared by an Admin or Compliance Manager, with the change in `changes`.
   critical Boolean @default(false)
 
-  systems         System[]
-  changes         VendorChange[]
-  reviewProgramme VendorReviewProgramme?
-  reviews         VendorReview[]
-  reviewHistory   VendorReviewHistory[]
-  reviewFollowUps VendorReviewFollowUp[]
+  systems              System[]
+  // Processing Activities that name this Vendor (#646). Restrict: a Vendor is never deleted anyway.
+  processingActivities ProcessingActivityVendor[]
+  processingTransfers  ProcessingActivityTransfer[]
+  changes              VendorChange[]
+  reviewProgramme      VendorReviewProgramme?
+  reviews              VendorReview[]
+  reviewHistory        VendorReviewHistory[]
+  reviewFollowUps      VendorReviewFollowUp[]
 
   @@index([name])
   @@index([retiredAt])
@@ -3497,4 +3505,148 @@ model WorkpaperRevision {
   @@unique([workpaperId, number])
   @@index([submittedById])
   @@index([decidedById])
+}
+
+// A Processing Activity (#646, slice 1 of #557): one way the Organization processes personal data, kept in the processing register.
+// The owner is any active User (Restrict: who owns it is part of the record). It can span Systems and Information Types and name
+// Vendors and international transfers. Screening and DPIA decisions are ProcessingActivityDecision (#647); nothing here changes a System's Controls, scoring
+// or gates. Who may read and edit it is decided in code (`src/lib/processing-activities.ts`).
+model ProcessingActivity {
+  id                 String   @id @default(cuid())
+  name               String
+  purpose            String
+  ownerId            String
+  owner              User     @relation("ProcessingActivityOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  // Free text: whose personal data (employees, customers, applicants, ...).
+  categoriesOfPeople String
+  retention          String
+  // Free text: who receives the data (internal teams, authorities, ...).
+  recipients         String
+  // A soft reference (no foreign key), like the history's actor.
+  createdById        String
+  // The screening cycle (#647). A material change (purpose, Systems, Information Types, transfers) after a decision starts the next
+  // cycle: the decisions of the earlier cycles stay as history, and the current cycle's decisions say where the activity stands.
+  decisionCycle      Int      @default(1)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  systems          ProcessingActivitySystem[]
+  informationTypes ProcessingActivityInformationType[]
+  vendors          ProcessingActivityVendor[]
+  transfers        ProcessingActivityTransfer[]
+  history          ProcessingActivityHistory[]
+  decisions        ProcessingActivityDecision[]
+
+  @@index([ownerId])
+}
+
+model ProcessingActivitySystem {
+  activityId String
+  activity   ProcessingActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  systemId   String
+  system     System             @relation(fields: [systemId], references: [id], onDelete: Cascade)
+
+  @@id([activityId, systemId])
+  @@index([systemId])
+}
+
+model ProcessingActivityInformationType {
+  activityId        String
+  activity          ProcessingActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  informationTypeId String
+  informationType   InformationType    @relation(fields: [informationTypeId], references: [id], onDelete: Restrict)
+
+  @@id([activityId, informationTypeId])
+  @@index([informationTypeId])
+}
+
+model ProcessingActivityVendor {
+  activityId String
+  activity   ProcessingActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  vendorId   String
+  vendor     Vendor             @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@id([activityId, vendorId])
+  @@index([vendorId])
+}
+
+// The safeguard that makes a transfer of personal data to a country outside the EU/EEA lawful.
+enum TransferSafeguard {
+  ADEQUACY_DECISION
+  STANDARD_CONTRACTUAL_CLAUSES
+  BINDING_CORPORATE_RULES
+  DEROGATION
+  NONE_IN_PLACE
+}
+
+// A transfer of the activity's data to a country, with its safeguard (#646). `vendorId` optionally names the Vendor that receives it.
+// `position` keeps the order the editor gave them.
+model ProcessingActivityTransfer {
+  id         String             @id @default(cuid())
+  activityId String
+  activity   ProcessingActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  position   Int
+  country    String
+  safeguard  TransferSafeguard
+  vendorId   String?
+  vendor     Vendor?            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  note       String?
+
+  @@index([activityId, position])
+  @@index([vendorId])
+}
+
+enum ProcessingActivityHistoryKind {
+  CREATED
+  EDITED
+  SCREENED
+  DPIA_DECIDED
+  REOPENED
+}
+
+// The activity's own history (#646): who created or changed it, when and what. Append-only, written in the same transaction as the
+// change (ADR 0019), and never a Change Event. `actorId` is a soft reference (no foreign key).
+model ProcessingActivityHistory {
+  id         String                        @id @default(cuid())
+  activityId String
+  activity   ProcessingActivity            @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  kind       ProcessingActivityHistoryKind
+  detail     String
+  actorId    String
+  createdAt  DateTime                      @default(now())
+
+  @@index([activityId, createdAt])
+}
+
+enum ProcessingDecisionStep {
+  SCREENING
+  DPIA
+}
+
+// SCREENING is DPIA_REQUIRED or DPIA_NOT_REQUIRED; DPIA is APPROVED, APPROVED_WITH_CONDITIONS or REJECTED (checked in code).
+enum ProcessingDecisionOutcome {
+  DPIA_REQUIRED
+  DPIA_NOT_REQUIRED
+  APPROVED
+  APPROVED_WITH_CONDITIONS
+  REJECTED
+}
+
+// A screening or DPIA decision of the Privacy Review Group on a Processing Activity (#647, slice 2 of #557). Immutable: never edited or
+// deleted (there is no route that does either). One per activity, cycle and step, so two concurrent decisions on the same step leave one.
+// `deciderId` is a soft reference (no foreign key), like the history's actor. Nothing here changes a gate, ATO or Control Assessment.
+model ProcessingActivityDecision {
+  id            String                    @id @default(cuid())
+  activityId    String
+  activity      ProcessingActivity        @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  cycle         Int
+  step          ProcessingDecisionStep
+  outcome       ProcessingDecisionOutcome
+  reason        String
+  // The DPIA's assessment document (an http or https link); null for a screening.
+  assessmentUrl String?
+  deciderId     String
+  decidedAt     DateTime                  @default(now())
+
+  @@unique([activityId, cycle, step])
 }
