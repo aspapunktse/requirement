@@ -13,7 +13,7 @@ import { logChangeEvent } from "@/lib/change-events";
  * (`APP_SETTINGS`, `SETTING_SECTIONS`) holds plain data, safe to read on the server and pass as props.
  */
 
-export type AppSettingKey = "systems.staleDraftDays" | "systems.underFulfilledPercent" | "organization.name" | "evaluation.stagedForNewSystems";
+export type AppSettingKey = "systems.staleDraftDays" | "systems.underFulfilledPercent" | "organization.name" | "evaluation.stagedForNewSystems" | "risk.appetiteThreshold";
 
 type AppSettingBase = {
   key: AppSettingKey;
@@ -49,7 +49,7 @@ export type BooleanSettingDefinition = AppSettingBase & {
 export type AppSettingDefinition = IntegerSettingDefinition | TextSettingDefinition | BooleanSettingDefinition;
 
 /** The sections of the settings page, in order. */
-export const SETTING_SECTIONS = ["Systems list", "Organization", "Evaluation"] as const;
+export const SETTING_SECTIONS = ["Systems list", "Organization", "Evaluation", "Risk"] as const;
 
 export const APP_SETTINGS: readonly AppSettingDefinition[] = [
   {
@@ -92,6 +92,18 @@ export const APP_SETTINGS: readonly AppSettingDefinition[] = [
     help: "When on, a System created from then on is evaluated in stages (first round, then OG1) instead of being submitted for one review. Systems already created keep the flow they have.",
     type: "boolean",
     default: false,
+  },
+  {
+    key: "risk.appetiteThreshold",
+    section: "Risk",
+    label: "Risk appetite",
+    help: "The highest residual score (likelihood × impact, 1 to 25) the Organization accepts. A Risk whose current residual score is above it is in breach and shows in the Risk owner's My tasks until it is re-rated to or below this score, the Risk closes or this changes. An Accept treatment decision doesn't clear it.",
+    unit: "of 25",
+    type: "integer",
+    min: 1,
+    max: 25,
+    default: 12,
+    affectsTrends: false,
   },
 ];
 

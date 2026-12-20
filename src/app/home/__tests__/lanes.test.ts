@@ -20,6 +20,7 @@ describe("classifyLane: whose move a Home task is (#226)", () => {
     ["Risk", "Medium", "soon"],
     ["Risk", "Low", "soon"],
     ["Check-up", "Overdue", "you"],
+    ["Risk", "Above appetite", "you"],
     ["Check-up", "Open", "soon"],
     ["Corrective Action", "Open", "soon"],
     ["Corrective Action", "Overdue", "you"],
