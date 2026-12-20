@@ -58,7 +58,7 @@ describe("/api/settings", () => {
     const response = await GET(requestAs(adminId));
     expect(response.status).toBe(200);
     const { settings } = await response.json();
-    expect(settings.map((s: { key: string }) => s.key)).toEqual([KEY, PERCENT, ORG, STAGED]);
+    expect(settings.map((s: { key: string }) => s.key)).toEqual([KEY, PERCENT, ORG, STAGED, "risk.appetiteThreshold"]);
     expect(settings.find((s: { key: string }) => s.key === PERCENT)).toMatchObject({ value: 70, isDefault: true, updatedAt: null });
   });
 

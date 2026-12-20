@@ -6,7 +6,8 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { logChangeEvent } from "@/lib/change-events";
 import { getApplicableControl, getApplicableControls, type SystemClassification } from "@/lib/control-assessments";
-import { ratingScore, type RatingBody } from "@/lib/risk-rating-rules";
+import { isCompleteRating, ratingScore, type RatingBody } from "@/lib/risk-rating-rules";
+import { breachOf, readRiskAppetiteThreshold } from "@/lib/risk-appetite";
 import { toCalendarDate } from "@/lib/calendar-date";
 
 export { isCompleteRating } from "@/lib/risk-rating-rules";
@@ -121,7 +122,11 @@ export function loadRatingPanel(client: Pick<PrismaClient, "$transaction">, risk
       const ratings = await listRiskRatings(tx, riskId);
       const rubric = await getCurrentRubric(tx);
       const controlOptions = await listMitigatingControlOptions(tx, system);
-      return { ratings, rubric, controlOptions };
+      // The Risk appetite and whether this Risk is in breach of it (#635): computed here, on the same snapshot, never stored.
+      const risk = await tx.risk.findUnique({ where: { id: riskId }, select: { status: true } });
+      const threshold = await readRiskAppetiteThreshold(tx);
+      const breach = risk ? breachOf({ status: risk.status, ratings: ratings.filter(isCompleteRating).slice(0, 1) }, threshold) : null;
+      return { ratings, rubric, controlOptions, appetite: { threshold, breach } };
     },
     { isolationLevel: "RepeatableRead", timeout: 30_000, maxWait: 30_000 },
   );

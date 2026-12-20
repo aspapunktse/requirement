@@ -15,6 +15,7 @@ import { getOwnerTasks, mergeTaskRows } from "@/lib/owner-tasks";
 import { getControlOwnerTasks } from "@/lib/control-owner-tasks";
 import { getNeedsNewOwnerTasks } from "@/lib/needs-new-owner-tasks";
 import { getRiskOwnerTasks } from "@/lib/risk-owner-tasks";
+import { breachOf, breachText, CURRENT_RATING_SELECT, readRiskAppetiteThreshold, type AppetiteBreach } from "@/lib/risk-appetite";
 import { getVendorReviewTasks } from "@/lib/vendor-review-tasks";
 import { getEvidenceRenewalTasks } from "@/lib/evidence-renewal-tasks";
 import { getRiskAnalysisTasks } from "@/lib/risk-analysis-tasks";
@@ -727,7 +728,7 @@ async function roleOwnView(user: { id: string; name: string; role: UserRole }, r
         ...(scopeNames.length > 0 && { scope: scopeNames.join(" · ") }),
         stats: [{ label: "Open risks in scope", value: openRisks.length }],
         picture: await loadPortfolioPicture(scope, openRisks),
-        tasks: riskAndQueryTasks(openRisks, openQueries),
+        tasks: riskAndQueryTasks(openRisks, openQueries, await appetiteBreaches(openRisks.map((risk) => risk.id))),
         tiles: [
           { title: "Your scoped dashboard", description: "Risks and compliance across your assigned scope.", href: "/business-risk-owner" },
         ],
@@ -752,21 +753,37 @@ async function roleOwnView(user: { id: string; name: string; role: UserRole }, r
 
 type OpenRisk = Awaited<ReturnType<typeof getAllOpenRisks>>[number];
 
+/** An Open Risk's appetite breach (#635), by Risk id: only the Risks in `riskIds` that are above the Risk appetite. */
+async function appetiteBreaches(riskIds: string[]): Promise<Map<string, AppetiteBreach>> {
+  const [threshold, risks] = await Promise.all([
+    readRiskAppetiteThreshold(),
+    prisma.risk.findMany({ where: { id: { in: riskIds } }, select: { id: true, status: true, ratings: CURRENT_RATING_SELECT } }),
+  ]);
+  return new Map(risks.flatMap((risk) => {
+    const breach = breachOf(risk, threshold);
+    return breach ? [[risk.id, breach] as const] : [];
+  }));
+}
+
 function riskAndQueryTasks(
   openRisks: OpenRisk[],
   openQueries: Awaited<ReturnType<typeof getActionableQueries>>,
+  breaches: Map<string, AppetiteBreach> = new Map(),
 ): TaskRow[] {
   return [
-    ...openRisks.map((risk): TaskRow => ({
-      id: risk.id,
-      kind: "Risk",
-      title: risk.title,
-      subtitle: risk.system?.name ?? ORGANIZATION_RISK_LABEL,
-      tone: riskSeverityTone(risk.severity),
-      status: titleCase(risk.severity),
-      updatedAt: risk.updatedAt,
-      href: riskHref(risk),
-    })),
+    ...openRisks.map((risk): TaskRow => {
+      const breach = breaches.get(risk.id);
+      return {
+        id: risk.id,
+        kind: "Risk",
+        title: risk.title,
+        subtitle: `${risk.system?.name ?? ORGANIZATION_RISK_LABEL}${breach ? ` · ${breachText(breach)}` : ""}`,
+        tone: breach ? "danger" : riskSeverityTone(risk.severity),
+        status: breach ? "Above appetite" : titleCase(risk.severity),
+        updatedAt: risk.updatedAt,
+        href: riskHref(risk),
+      };
+    }),
     ...openQueries.map((query): TaskRow => ({
       id: query.id,
       kind: "Query",

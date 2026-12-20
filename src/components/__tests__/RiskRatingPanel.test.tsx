@@ -54,6 +54,20 @@ describe("RiskRatingPanel (#634)", () => {
     expect(screen.getByText(/Not rated: no complete rating yet/)).toBeInTheDocument();
   });
 
+  it("marks a Risk above the appetite (#635) and says nothing when it is within", async () => {
+    const full = { id: "f", inherentLikelihood: 5, inherentImpact: 5, residualLikelihood: 4, residualImpact: 4, treatment: "ACCEPT", treatmentDecidedOn: null, rubric: { version: 1 }, actor: { name: "Ann" }, controls: [], ratedAt: "2026-12-20T10:00:00.000Z" };
+    vi.stubGlobal("fetch", vi.fn(() => ok({ ...panel([full]), appetite: { threshold: 12, breach: { score: 16, threshold: 12 } } })));
+    render(<RiskRatingPanel ratingsUrl="/r" riskTitle="Risk A" canRate={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "Rating" }));
+    expect(await screen.findByText("Above appetite: residual 16, appetite 12")).toBeInTheDocument();
+    cleanup();
+    vi.stubGlobal("fetch", vi.fn(() => ok({ ...panel([full]), appetite: { threshold: 16, breach: null } })));
+    render(<RiskRatingPanel ratingsUrl="/r" riskTitle="Risk A" canRate={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "Rating" }));
+    await screen.findByText(/Inherent 25, residual 16/);
+    expect(screen.queryByText(/Above appetite/)).toBeNull();
+  });
+
   it("shows a load error", async () => {
     vi.stubGlobal("fetch", vi.fn(() => ok({}, 500)));
     render(<RiskRatingPanel ratingsUrl="/r" riskTitle="Risk A" canRate />);

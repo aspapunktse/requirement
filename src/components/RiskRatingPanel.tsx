@@ -18,7 +18,7 @@ type Rating = {
   actor: { name: string } | null;
   controls: { controlId: string | null; controlCode: string }[];
 };
-type Panel = { ratings: Rating[]; rubric: { version: number; levels: RubricLevel[] } | null; controlOptions: { id: string; code: string; title: string }[] };
+type Panel = { ratings: Rating[]; appetite?: { threshold: number; breach: { score: number; threshold: number } | null }; rubric: { version: number; levels: RubricLevel[] } | null; controlOptions: { id: string; code: string; title: string }[] };
 
 const day = (value: string | null) => (value ? value.slice(0, 10) : "");
 
@@ -77,6 +77,11 @@ export function RiskRatingPanel({ ratingsUrl, riskTitle, canRate }: { ratingsUrl
                 : "Legacy assessment: not yet rated against the rubric"}
             {current && status?.inProgress && " · a newer rating is in progress"}
           </p>
+          {panel.appetite?.breach && (
+            <p role="status" className="text-xs font-medium text-rg-danger">
+              Above appetite: residual {panel.appetite.breach.score}, appetite {panel.appetite.breach.threshold}
+            </p>
+          )}
           {panel.ratings.length > 0 && (
             <ul aria-label="Rating history" className="flex flex-col gap-1 text-xs text-rg-muted">
               {panel.ratings.map((rating) => (

@@ -242,7 +242,7 @@ A review of a System that has an ATO (Approved) or is Onboarded when a change to
 One edit to the definition text of a Control (title, description, Self-Assessment Question, Intent, Examples) or of a Requirement of a Published Framework (title, text), kept as history: who made it, when, the earlier text, and the kind the editor chose, **substantive** (the default) or **cosmetic** (a typo, a rewording that keeps the meaning). Whoever may edit the definition may choose. A cosmetic change only adds the revision. A substantive one also writes a Change Event on each affected System (for a Control, the Systems with an Assessment on it; for a Requirement, the Systems with its Framework in effective scope that have Assessments on the Controls mapped to it) and starts a **Change Review** on each of those that has an ATO or is Onboarded, over the Controls concerned; a System still in evaluation gets only the Change Event. No Assessment status is reset, so Compliance Percentages and Boundary statements don't drop over a change that may still hold. The Control page and the Requirement in its Framework show the full history; a System's Assessment of a Control shows "definition changed since this was last confirmed" when a substantive change came after the Assessment was last saved. Requirements of a Draft Framework are edited freely, with no history and no re-check. The seed never updates an existing Control, so changes after the first seed go through the app. *(Decided with the product owner 2026-11-29, #46.)*
 
 **Risk rubric**:
-The versioned scale a Risk is rated on (#634): likelihood 1–5 × impact 1–5, so a score of 1–25, with a label for each level (Rare to Almost certain, Negligible to Severe in version 1). A new rubric is a new version; a rating keeps the version it was made against, so its labels never change under it. Not the Risk's `severity`, which is the older High/Medium/Low judgement. The appetite threshold built on it comes later (#635).
+The versioned scale a Risk is rated on (#634): likelihood 1–5 × impact 1–5, so a score of 1–25, with a label for each level (Rare to Almost certain, Negligible to Severe in version 1). A new rubric is a new version; a rating keeps the version it was made against, so its labels never change under it. Not the Risk's `severity`, which is the older High/Medium/Low judgement. The **Risk appetite** is built on it.
 
 **Inherent rating**:
 How bad a Risk is before its mitigating Controls count: a likelihood and an impact on the **Risk rubric**, and their score.
@@ -255,6 +255,12 @@ A Control a rating names as reducing the Risk. For a System Risk it must apply t
 
 **Treatment decision**:
 What is to be done about a rated Risk, with the date it was decided: Mitigate, Accept, Transfer or Avoid. Recorded with the rating by those who may log a Risk (an Admin, a Risk Owner, or the System's owner); never by a Business Risk Owner or a Risk Facilitator. Each rating is a new row, so the Risk's rating history shows who rated, when and on which rubric version. The current rating is the latest complete one; a later half-done one shows as in progress (agreed with the product owner 2026-12-20, #634).
+
+**Risk appetite**:
+The highest residual score (1–25) the Organization accepts: one Organization-wide value, an App Setting only an Admin changes (default 12, #635). Its history is the setting's own Change Events. Not per System or Business Unit.
+
+**Appetite breach**:
+An Open Risk whose current **Residual rating** has a score strictly above the **Risk appetite**; equal to it is within appetite. Computed on every read, never stored, so it clears by itself when the Risk is re-rated to or below the appetite, the appetite changes or the Risk is no longer Open. An Accept **Treatment decision** does not clear it (product owner, 2026-12-20). A Risk with no complete rating, a **Legacy assessment** included, is never in breach, and a newer half-done rating changes nothing. The Risk's owner has it in My tasks (an Organization Risk too, if the owner's role may read it); a Business Risk Owner has it for Systems in the portfolio, never for an Organization Risk (#635).
 
 **Legacy assessment**:
 A Risk with no rating yet: it keeps the severity and likelihood it was logged with, and shows as legacy until it is rated against the **Risk rubric**. Nothing rewrites an existing severity.
