@@ -149,6 +149,10 @@ model User {
   boundaryReleasesCreated            BoundaryRelease[]                   @relation("BoundaryReleaseCreatedBy")
   boundaryFrameworksAdded            ComplianceBoundaryFramework[]       @relation("BoundaryFrameworkAddedBy")
   boundarySystemsAdded               ComplianceBoundarySystem[]          @relation("BoundarySystemAddedBy")
+  // Leadership Reports this User created, wrote commentary on or froze (#642); deleting the User keeps the report and clears the link.
+  leadershipReportsCreated           LeadershipReport[]                  @relation("LeadershipReportCreatedBy")
+  leadershipReportsFrozen            LeadershipReport[]                  @relation("LeadershipReportFrozenBy")
+  leadershipCommentaryWritten        LeadershipReportMeasure[]           @relation("LeadershipCommentaryBy")
   boundaryJustificationsChanged      BoundaryExclusionJustification[]    @relation("BoundaryJustificationChangedBy")
   // Comparisons this User owns (#372). A User who owns one can't be deleted until it is handed over or deleted.
   ownedComparisons                   Comparison[]                        @relation("ComparisonOwner")
@@ -782,7 +786,9 @@ model BusinessUnit {
   riskOwners           User[]
   // The Business Area it is in (#665): at most one; removing the area leaves the unit in none.
   businessAreaId       String?
-  businessArea         BusinessArea? @relation(fields: [businessAreaId], references: [id], onDelete: SetNull)
+  businessArea         BusinessArea?        @relation(fields: [businessAreaId], references: [id], onDelete: SetNull)
+  // Leadership Reports of this Business Unit (#642). Restrict: a Business Unit with reports can't be deleted.
+  leadershipReports    LeadershipReport[]
 
   @@index([businessAreaId])
 }
@@ -1904,6 +1910,9 @@ enum ChangeEventAction {
   // System-less for an Organization Risk; the detail names the Risk, the rubric version and the scores.
   RISK_RATED
   BUSINESS_AREA_CHANGED
+  // A Leadership Report was created, its reporting date changed, its commentary on a measure written or changed, or it was frozen (#642).
+  // System-less, actor the User who did it; the detail names the scope, the month and what changed.
+  LEADERSHIP_REPORT_CHANGED
   ASSESSMENT_STATUS_CHANGED
   QUERY_OPENED
   QUERY_REPLIED
@@ -2810,6 +2819,8 @@ model ComplianceBoundary {
   complianceSnapshots     BoundaryComplianceSnapshot[]
   // Stored, immutable OSCAL packages of the whole Boundary (#470). Restrict: a Boundary with releases can't be deleted.
   releases                BoundaryRelease[]
+  // Leadership Reports of this Boundary (#642). Restrict: a Boundary with reports can't be deleted.
+  leadershipReports       LeadershipReport[]
 
   @@index([businessUnitId])
   @@index([boundaryOwnerId])
@@ -2913,6 +2924,67 @@ model BoundaryComplianceSnapshot {
   @@unique([boundaryId, frameworkId, day])
   @@index([frameworkId])
   @@index([day])
+}
+
+// The five measures of a Leadership Report (#642). The stored key says which measure a row is; its label and definition are in
+// `src/lib/leadership-report-rules.ts` and are copied into the row when the report is frozen.
+enum LeadershipMeasureKey {
+  COMPLIANCE_PERCENTAGE
+  OVERDUE_RISKS
+  OPEN_CORRECTIVE_ACTIONS
+  CURRENT_WAIVER_APPROVALS
+  EXPIRED_WAIVER_APPROVALS
+}
+
+// A Leadership Report (#642, slice 1 of #556): the monthly report on one scope, a Business Unit or a Compliance Boundary (exactly one
+// of the two, a CHECK in the migration; `prisma migrate diff` ignores it, keep it in any later migration of this table). `month` is
+// the first day of the reporting month and `reportingDate` the day (in that month, not in the future) the measures are computed as of.
+// One report per scope and month: the two unique indexes below do it for each scope kind (a NULL scope column is distinct in
+// Postgres, so a Business Unit report never collides with a Boundary one). A draft (`frozenAt` null) shows live values; freezing
+// (`freezeLeadershipReport`, called by approval in #643) stores every measure's values, labels and commentary and makes the report
+// read-only. Restrict on both scopes: a report is a record and nothing deletes the scope from under it.
+model LeadershipReport {
+  id              String                    @id @default(cuid())
+  businessUnitId  String?
+  businessUnit    BusinessUnit?             @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  boundaryId      String?
+  boundary        ComplianceBoundary?       @relation(fields: [boundaryId], references: [id], onDelete: Restrict)
+  month           DateTime                  @db.Date
+  reportingDate   DateTime                  @db.Date
+  createdById     String?
+  createdBy       User?                     @relation("LeadershipReportCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+  // Set once, when the report is frozen; never cleared. `frozenScopeName` is the scope's name at that moment.
+  frozenAt        DateTime?
+  frozenById      String?
+  frozenBy        User?                     @relation("LeadershipReportFrozenBy", fields: [frozenById], references: [id], onDelete: SetNull)
+  frozenScopeName String?
+  measures        LeadershipReportMeasure[]
+
+  @@unique([businessUnitId, month])
+  @@unique([boundaryId, month])
+  @@index([month])
+  @@index([createdById])
+  @@index([frozenById])
+}
+
+// One measure of a Leadership Report (#642). `commentary` is the owner's text, editable while the report is a draft. `frozen` is null
+// in a draft and, once the report is frozen, the whole measure as it was (label, definition, as-of date, every line with its numerator
+// and denominator, the trend, and the commentary): readers of a frozen report read this and nothing else.
+model LeadershipReportMeasure {
+  id                    String               @id @default(cuid())
+  reportId              String
+  report                LeadershipReport     @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  key                   LeadershipMeasureKey
+  commentary            String?
+  commentaryUpdatedAt   DateTime?
+  commentaryUpdatedById String?
+  commentaryUpdatedBy   User?                @relation("LeadershipCommentaryBy", fields: [commentaryUpdatedById], references: [id], onDelete: SetNull)
+  frozen                Json?
+
+  @@unique([reportId, key])
+  @@index([commentaryUpdatedById])
 }
 
 // Who a policy is for (#610): every active User, or the Users of the chosen roles (`OrganizationPolicy.audienceRoles`, never empty then).
