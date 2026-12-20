@@ -7,6 +7,8 @@ import { DELETE as DELETE_INFORMATION_TYPE } from "@/app/api/information-types/[
 import { readAppSettings } from "@/lib/app-settings";
 import { GET, POST } from "../route";
 import { GET as GET_ONE, PATCH } from "../[id]/route";
+import * as decisionsRoute from "../[id]/decisions/route";
+import { getPrivacyDecisionTasks } from "@/lib/privacy-decision-tasks";
 
 /**
  * The Processing Activity record (#646): who reads and edits, what must exist, the history, and the Privacy Review Group setting.
@@ -310,5 +312,408 @@ describe("the Privacy Review Group App Setting", () => {
     const probe = (await create("owner", { name: `Test 646 Cleared ${suffix}` })).json.activity.id;
     expect((await read("member", probe)).status).toBe(404);
     await save("admin", groupId);
+  });
+});
+
+/**
+ * Screening and DPIA decisions (#647). Here, in the same file, because they too need the global Privacy Review Group setting: it is set
+ * to `groupId` for the whole file, and tests that clear it put it back.
+ */
+describe("screening and DPIA decisions", () => {
+  const dUsers: Record<string, string> = {};
+  const dActivityIds: string[] = [];
+  let sysA: string; // owned by memberSys
+  let sysB: string; // owned by sysOwnerPlain
+  const D_ROLES: Record<string, UserRole> = {
+    dOwner: "SYSTEM_OWNER",
+    memberA: "VIEWER",
+    memberB: "VIEWER",
+    memberSys: "SYSTEM_OWNER",
+    sysOwnerPlain: "SYSTEM_OWNER",
+    adminPlain: "ADMIN",
+    adminMember: "ADMIN",
+    outsider: "SYSTEM_OWNER",
+  };
+  const MEMBERS = ["memberA", "memberB", "memberSys", "adminMember"];
+  const URL_OK = "https://docs.example.org/dpia/payroll";
+
+  const makeActivity = async (extra: Record<string, unknown> = {}, systems: string[] = [sysB]) => {
+    const created = await prisma.processingActivity.create({
+      data: {
+        name: `Test 647 Activity ${dActivityIds.length} ${suffix}`,
+        purpose: "Pay employees",
+        ownerId: dUsers.dOwner,
+        categoriesOfPeople: "Employees",
+        retention: "7 years",
+        recipients: "",
+        createdById: dUsers.dOwner,
+        systems: { create: systems.map((systemId) => ({ systemId })) },
+        ...extra,
+      },
+    });
+    dActivityIds.push(created.id);
+    return created.id;
+  };
+  const decide = async (userKey: string | null, id: string, payload: unknown) => {
+    const response = await decisionsRoute.POST(requestAs(`/api/processing-activities/${id}/decisions`, userKey ? dUsers[userKey] : null, "POST", payload), ctx(id));
+    return { status: response.status, json: await response.json() };
+  };
+  const screen = (userKey: string | null, id: string, outcome = "DPIA_REQUIRED", cycle = 1) => decide(userKey, id, { step: "SCREENING", outcome, reason: "Large scale profiling", cycle });
+  const dpia = (userKey: string | null, id: string, outcome = "APPROVED", cycle = 1, extra: Record<string, unknown> = {}) =>
+    decide(userKey, id, { step: "DPIA", outcome, reason: "Risks are mitigated", assessmentUrl: URL_OK, cycle, ...extra });
+  const view = async (userKey: string, id: string) => {
+    const response = await GET_ONE(requestAs(`/api/processing-activities/${id}`, dUsers[userKey], "GET"), ctx(id));
+    return { status: response.status, json: await response.json() };
+  };
+  const edit = async (userKey: string, id: string, payload: unknown) => {
+    const response = await PATCH(requestAs(`/api/processing-activities/${id}`, dUsers[userKey], "PATCH", payload), ctx(id));
+    return { status: response.status, json: await response.json() };
+  };
+  const dSnapshot = async (id: string) =>
+    JSON.stringify([
+      await prisma.processingActivityDecision.findMany({ where: { activityId: id }, orderBy: { id: "asc" } }),
+      await prisma.processingActivityHistory.findMany({ where: { activityId: id }, orderBy: { id: "asc" } }),
+      (await prisma.processingActivity.findUniqueOrThrow({ where: { id }, select: { decisionCycle: true } })).decisionCycle,
+    ]);
+  const setGroup = (value: string | null) =>
+    value === null
+      ? prisma.appSetting.deleteMany({ where: { key: SETTING_KEY } })
+      : prisma.appSetting.upsert({ where: { key: SETTING_KEY }, create: { key: SETTING_KEY, value }, update: { value } });
+
+  beforeAll(async () => {
+    for (const [key, role] of Object.entries(D_ROLES)) {
+      dUsers[key] = (await prisma.user.create({ data: { email: `test-647-${key}-${suffix}@example.com`, name: `Test 647 ${key}`, role } })).id;
+    }
+    await prisma.reviewGroup.update({ where: { id: groupId }, data: { members: { connect: MEMBERS.map((key) => ({ id: dUsers[key] })) } } });
+    sysA = (await prisma.system.create({ data: { name: `Test 647 System A ${suffix}`, ownerId: dUsers.memberSys, status: "ONBOARDED" } })).id;
+    sysB = (await prisma.system.create({ data: { name: `Test 647 System B ${suffix}`, ownerId: dUsers.sysOwnerPlain, status: "ONBOARDED" } })).id;
+    await setGroup(groupId);
+  });
+
+  afterAll(async () => {
+    await setGroup(groupId);
+    await prisma.processingActivity.deleteMany({ where: { id: { in: dActivityIds } } });
+    await prisma.system.deleteMany({ where: { id: { in: [sysA, sysB] } } });
+    await prisma.user.deleteMany({ where: { id: { in: Object.values(dUsers) } } });
+  });
+
+  it("starts every activity at Needs screening, and records a screening with a reason and a history row", async () => {
+    const id = await makeActivity();
+    expect((await view("memberA", id)).json.activity).toMatchObject({ state: "NEEDS_SCREENING", decisionCycle: 1, decide: { nextStep: "SCREENING", canDecide: true } });
+    const result = await screen("memberA", id);
+    expect(result.status).toBe(201);
+    expect(result.json.activity).toMatchObject({ state: "DPIA_IN_PROGRESS", decide: { nextStep: "DPIA", canDecide: true } });
+    expect(result.json.activity.decisions[0]).toMatchObject({ step: "SCREENING", outcome: "DPIA_REQUIRED", reason: "Large scale profiling", assessmentUrl: null, current: true });
+    const history = await prisma.processingActivityHistory.findMany({ where: { activityId: id, kind: "SCREENED" } });
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ actorId: dUsers.memberA, detail: "Screening: DPIA required" });
+  });
+
+  it("records the DPIA decision with the assessment link, and the cycle is then complete", async () => {
+    const id = await makeActivity();
+    await screen("memberA", id);
+    const result = await dpia("memberB", id, "APPROVED_WITH_CONDITIONS");
+    expect(result.status).toBe(201);
+    expect(result.json.activity).toMatchObject({ state: "DPIA_DECIDED", decide: { nextStep: null, canDecide: false, blockedReason: null } });
+    expect(result.json.activity.decisions[0]).toMatchObject({ step: "DPIA", outcome: "APPROVED_WITH_CONDITIONS", assessmentUrl: URL_OK, deciderName: "Test 647 memberB" });
+    expect((await prisma.processingActivityHistory.findMany({ where: { activityId: id, kind: "DPIA_DECIDED" } })).map((h) => h.detail)).toEqual(["DPIA decision: Approved with conditions"]);
+    const before = await dSnapshot(id);
+    expect((await dpia("memberA", id, "REJECTED")).status).toBe(409);
+    expect(await dSnapshot(id)).toBe(before);
+  });
+
+  it("ends at No DPIA needed when screening finds none required, and then takes no DPIA decision", async () => {
+    const id = await makeActivity();
+    const result = await screen("memberA", id, "DPIA_NOT_REQUIRED");
+    expect(result.json.activity).toMatchObject({ state: "NO_DPIA_NEEDED", decide: { nextStep: null } });
+    const before = await dSnapshot(id);
+    const refused = await dpia("memberA", id);
+    expect(refused.status).toBe(409);
+    expect(refused.json.error).toMatch(/no DPIA is required/);
+    expect(await dSnapshot(id)).toBe(before);
+  });
+
+  it("refuses a DPIA decision before screening, and a second screening, with nothing changed", async () => {
+    const id = await makeActivity();
+    const before = await dSnapshot(id);
+    expect((await dpia("memberA", id)).status).toBe(409);
+    expect(await dSnapshot(id)).toBe(before);
+    await screen("memberA", id);
+    const after = await dSnapshot(id);
+    expect((await screen("memberB", id, "DPIA_NOT_REQUIRED")).status).toBe(409);
+    expect(await dSnapshot(id)).toBe(after);
+  });
+
+  it("lets only a Privacy Review Group member decide: not the owner, an Admin who isn't a member, a linked System's owner or a stranger", async () => {
+    const id = await makeActivity({}, [sysB]);
+    const before = await dSnapshot(id);
+    // The activity's owner alone doesn't make someone a member; an Admin who isn't a member reads but can't decide (#645 design calls).
+    expect((await screen("dOwner", id)).status).toBe(403);
+    const admin = await screen("adminPlain", id);
+    expect(admin.status).toBe(403);
+    expect(admin.json.error).toMatch(/Admin who isn't a member/);
+    expect((await view("adminPlain", id)).json.activity.decide).toMatchObject({ canDecide: false, nextStep: "SCREENING" });
+    expect((await screen("sysOwnerPlain", id)).status).toBe(403);
+    expect((await screen("outsider", id)).status).toBe(404);
+    expect((await screen(null, id)).status).toBe(401);
+    expect(await dSnapshot(id)).toBe(before);
+    // A member who is an Admin may.
+    expect((await screen("adminMember", id)).status).toBe(201);
+  });
+
+  it("refuses a member who owns a linked System, even one the activity's owner is not, with nothing changed", async () => {
+    const id = await makeActivity({}, [sysA, sysB]);
+    const before = await dSnapshot(id);
+    const refused = await screen("memberSys", id);
+    expect(refused.status).toBe(403);
+    expect(refused.json.error).toMatch(/own a System linked/);
+    expect(await dSnapshot(id)).toBe(before);
+    expect((await view("memberSys", id)).json.activity.decide).toMatchObject({ canDecide: false, blockedReason: expect.stringMatching(/own a System linked/) });
+    expect((await screen("memberA", id)).status).toBe(201);
+    // ...and not the DPIA decision either.
+    expect((await dpia("memberSys", id)).status).toBe(403);
+    expect(await prisma.processingActivityDecision.count({ where: { activityId: id } })).toBe(1);
+  });
+
+  it("lets the activity's owner decide when they are a member and own none of its Systems", async () => {
+    const id = await makeActivity({ ownerId: dUsers.memberA });
+    expect((await screen("memberA", id)).status).toBe(201);
+  });
+
+  it("lets no one decide while no Privacy Review Group is chosen", async () => {
+    const id = await makeActivity();
+    await setGroup(null);
+    try {
+      const before = await dSnapshot(id);
+      const refused = await screen("adminMember", id);
+      expect(refused.status).toBe(403);
+      expect(refused.json.error).toMatch(/No Privacy Review Group is chosen/);
+      expect(await dSnapshot(id)).toBe(before);
+    } finally {
+      await setGroup(groupId);
+    }
+    expect((await screen("memberA", id)).status).toBe(201);
+  });
+
+  it.each([
+    ["no reason", { step: "SCREENING", outcome: "DPIA_REQUIRED", reason: "  ", cycle: 1 }],
+    ["a DPIA outcome on screening", { step: "SCREENING", outcome: "APPROVED", reason: "x", cycle: 1 }],
+    ["a screening outcome on the DPIA", { step: "DPIA", outcome: "DPIA_REQUIRED", reason: "x", assessmentUrl: URL_OK, cycle: 1 }],
+    ["an unknown step", { step: "AUDIT", outcome: "APPROVED", reason: "x", cycle: 1 }],
+    ["no cycle", { step: "SCREENING", outcome: "DPIA_REQUIRED", reason: "x" }],
+    ["an unknown field", { step: "SCREENING", outcome: "DPIA_REQUIRED", reason: "x", cycle: 1, decidedBy: "me" }],
+    ["a link on a screening", { step: "SCREENING", outcome: "DPIA_REQUIRED", reason: "x", cycle: 1, assessmentUrl: URL_OK }],
+    ["a DPIA without a link", { step: "DPIA", outcome: "APPROVED", reason: "x", cycle: 1 }],
+    ["a javascript: link", { step: "DPIA", outcome: "APPROVED", reason: "x", assessmentUrl: "javascript:alert(1)", cycle: 1 }],
+    ["a link that is not a URL", { step: "DPIA", outcome: "APPROVED", reason: "x", assessmentUrl: "the shared drive", cycle: 1 }],
+  ])("refuses %s with 400 and writes nothing", async (_label, payload) => {
+    const id = await makeActivity();
+    await prisma.processingActivityDecision.create({ data: { activityId: id, cycle: 1, step: "SCREENING", outcome: "DPIA_REQUIRED", reason: "Seeded", deciderId: dUsers.memberB } });
+    const before = await dSnapshot(id);
+    expect((await decide("memberA", id, payload)).status).toBe(400);
+    expect(await dSnapshot(id)).toBe(before);
+  });
+
+  it("refuses a decision on a cycle the activity has moved past (409), and on an id that doesn't exist (404)", async () => {
+    const id = await makeActivity();
+    const before = await dSnapshot(id);
+    const stale = await screen("memberA", id, "DPIA_REQUIRED", 2);
+    expect(stale.status).toBe(409);
+    expect(stale.json.error).toMatch(/re-opened/);
+    expect(await dSnapshot(id)).toBe(before);
+    expect((await screen("memberA", "no-such-activity")).status).toBe(404);
+  });
+
+  it("yields exactly one decision when two members decide the same step at once", async () => {
+    for (const step of ["screening", "dpia"] as const) {
+      const id = await makeActivity();
+      if (step === "dpia") await screen("memberA", id);
+      const attempt = (userKey: string, outcome: string) => (step === "screening" ? screen(userKey, id, outcome) : dpia(userKey, id, outcome === "DPIA_REQUIRED" ? "APPROVED" : "REJECTED"));
+      const results = await Promise.all([attempt("memberA", "DPIA_REQUIRED"), attempt("memberB", "DPIA_NOT_REQUIRED")]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(await prisma.processingActivityDecision.count({ where: { activityId: id, step: step === "screening" ? "SCREENING" : "DPIA" } })).toBe(1);
+      expect(await prisma.processingActivityHistory.count({ where: { activityId: id, kind: step === "screening" ? "SCREENED" : "DPIA_DECIDED" } })).toBe(1);
+      const loser = results.find((r) => r.status === 409)!;
+      expect(loser.json.error).toBeTruthy();
+    }
+  });
+
+  it("yields one decision when the same member double-submits", async () => {
+    const id = await makeActivity();
+    const results = await Promise.all([screen("memberA", id), screen("memberA", id), screen("memberA", id)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect(await prisma.processingActivityDecision.count({ where: { activityId: id } })).toBe(1);
+  });
+
+  it("has no route that edits or deletes a decision, and the database keeps one per activity, cycle and step", async () => {
+    expect(Object.keys(decisionsRoute).sort()).toEqual(["POST"]);
+    const id = await makeActivity();
+    await screen("memberA", id);
+    await expect(
+      prisma.processingActivityDecision.create({ data: { activityId: id, cycle: 1, step: "SCREENING", outcome: "DPIA_NOT_REQUIRED", reason: "Second", deciderId: dUsers.memberB } }),
+    ).rejects.toMatchObject({ code: "P2002" });
+  });
+
+  it("puts an activity back to screening on a material change, keeping the old decisions as history", async () => {
+    const id = await makeActivity();
+    await screen("memberA", id);
+    await dpia("memberB", id, "APPROVED");
+    const old = await prisma.processingActivityDecision.findMany({ where: { activityId: id }, orderBy: { id: "asc" } });
+
+    const changed = await edit("dOwner", id, { purpose: "Pay employees and contractors" });
+    expect(changed.status).toBe(200);
+    expect(changed.json.activity).toMatchObject({ state: "NEEDS_SCREENING", decisionCycle: 2, decide: { nextStep: "SCREENING", canDecide: false } });
+    expect(changed.json.activity.decisions.map((d: { current: boolean }) => d.current)).toEqual([false, false]);
+    expect(await prisma.processingActivityDecision.findMany({ where: { activityId: id }, orderBy: { id: "asc" } })).toEqual(old);
+    const reopened = await prisma.processingActivityHistory.findMany({ where: { activityId: id, kind: "REOPENED" } });
+    expect(reopened).toHaveLength(1);
+    expect(reopened[0].detail).toMatch(/Back to screening: purpose changed/);
+
+    // The earlier cycle's decisions don't answer the new cycle: a screening is open again, and a stale one is refused.
+    expect((await screen("memberA", id, "DPIA_REQUIRED", 1)).status).toBe(409);
+    expect((await screen("memberA", id, "DPIA_NOT_REQUIRED", 2)).status).toBe(201);
+    expect((await view("memberA", id)).json.activity).toMatchObject({ state: "NO_DPIA_NEEDED", decisionCycle: 2 });
+  });
+
+  it.each([
+    ["the linked Systems", () => ({ systemIds: [sysA] })],
+    ["the Information Types", () => ({ informationTypeIds: [typeId] })],
+    ["the transfers", () => ({ transfers: [{ country: "Brazil", safeguard: "DEROGATION" }] })],
+  ])("re-opens screening when %s change", async (_label, payload) => {
+    const id = await makeActivity();
+    await screen("memberA", id, "DPIA_NOT_REQUIRED");
+    const result = await edit("dOwner", id, payload());
+    expect(result.status).toBe(200);
+    expect(result.json.activity).toMatchObject({ state: "NEEDS_SCREENING", decisionCycle: 2 });
+  });
+
+  it("doesn't re-open for other edits: name, retention, recipients, categories, owner, Vendors", async () => {
+    const id = await makeActivity();
+    await screen("memberA", id, "DPIA_NOT_REQUIRED");
+    const before = await prisma.processingActivityDecision.findMany({ where: { activityId: id } });
+    const result = await edit("memberA", id, {
+      name: `Test 647 Renamed ${suffix}`,
+      retention: "3 years",
+      recipients: "Payroll bureau",
+      categoriesOfPeople: "Employees and interns",
+      vendorIds: [vendorId],
+      ownerId: dUsers.memberB,
+    });
+    expect(result.status).toBe(200);
+    expect(result.json.activity).toMatchObject({ state: "NO_DPIA_NEEDED", decisionCycle: 1 });
+    expect(await prisma.processingActivityDecision.findMany({ where: { activityId: id } })).toEqual(before);
+    expect(await prisma.processingActivityHistory.count({ where: { activityId: id, kind: "REOPENED" } })).toBe(0);
+    // Unchanged purpose and links sent again are not a change either.
+    expect((await edit("memberA", id, { purpose: "Pay employees", systemIds: [sysB] })).json.activity.state).toBe("NO_DPIA_NEEDED");
+  });
+
+  it("changes nothing about the cycle for a material change before any decision", async () => {
+    const id = await makeActivity();
+    const result = await edit("dOwner", id, { purpose: "A clearer purpose" });
+    expect(result.json.activity).toMatchObject({ state: "NEEDS_SCREENING", decisionCycle: 1 });
+    expect(await prisma.processingActivityHistory.count({ where: { activityId: id, kind: "REOPENED" } })).toBe(0);
+  });
+
+  it("shows the decisions to the activity's owner and a linked System's owner, who can't decide, and nothing to a stranger", async () => {
+    const id = await makeActivity();
+    await screen("memberA", id);
+    for (const key of ["dOwner", "sysOwnerPlain"]) {
+      const { status, json } = await view(key, id);
+      expect(status).toBe(200);
+      expect(json.activity.decisions).toHaveLength(1);
+      expect(json.activity.decide).toMatchObject({ canDecide: false, nextStep: "DPIA" });
+    }
+    expect((await view("outsider", id)).status).toBe(404);
+  });
+
+  it("lists the state and who it is waiting on", async () => {
+    const id = await makeActivity();
+    const asMember = await (await GET(requestAs("/api/processing-activities", dUsers.memberA, "GET"))).json();
+    expect(asMember.activities.find((a: { id: string }) => a.id === id)).toMatchObject({ state: "NEEDS_SCREENING", canDecide: true });
+    const asOwner = await (await GET(requestAs("/api/processing-activities", dUsers.dOwner, "GET"))).json();
+    expect(asOwner.activities.find((a: { id: string }) => a.id === id)).toMatchObject({ state: "NEEDS_SCREENING", canDecide: false });
+  });
+
+  it("changes no gate, System status, Change Event or Control Assessment", async () => {
+    const id = await makeActivity({}, [sysA]);
+    const systemState = async () =>
+      JSON.stringify([
+        await prisma.system.findUniqueOrThrow({ where: { id: sysA } }),
+        await prisma.changeEvent.count({ where: { systemId: sysA } }),
+        await prisma.controlAssessment.count({ where: { systemId: sysA } }),
+        await prisma.changeEvent.count({ where: { actorId: { in: Object.values(dUsers) } } }),
+      ]);
+    const before = await systemState();
+    expect((await screen("memberA", id)).status).toBe(201);
+    expect((await dpia("memberB", id, "REJECTED")).status).toBe(201);
+    expect((await edit("dOwner", id, { purpose: "Something else" })).status).toBe(200);
+    expect((await screen("memberB", id, "DPIA_NOT_REQUIRED", 2)).status).toBe(201);
+    expect(await systemState()).toBe(before);
+  });
+});
+
+describe("the privacy decision My tasks rows (#647)", () => {
+  const tUsers: Record<string, string> = {};
+  const tActivities: string[] = [];
+  let sysMine: string;
+  let sysOther: string;
+  let activityId: string;
+  let ownedActivityId: string;
+  const rows = async (key: string) => (await getPrivacyDecisionTasks({ id: tUsers[key], role: "VIEWER" })).filter((row) => row.id.startsWith(`${activityId}:`) || row.id.startsWith(`${ownedActivityId}:`));
+  const asRows = async (key: string) => (await rows(key)).filter((row) => row.id.startsWith(`${activityId}:`));
+
+  beforeAll(async () => {
+    for (const key of ["owner", "member", "memberSys", "plain", "admin"]) {
+      tUsers[key] = (await prisma.user.create({ data: { email: `test-647t-${key}-${suffix}@example.com`, name: `Test 647t ${key}`, role: key === "admin" ? "ADMIN" : "VIEWER" } })).id;
+    }
+    await prisma.reviewGroup.update({ where: { id: groupId }, data: { members: { connect: [{ id: tUsers.member }, { id: tUsers.memberSys }] } } });
+    sysMine = (await prisma.system.create({ data: { name: `Test 647t Mine ${suffix}`, ownerId: tUsers.memberSys, status: "ONBOARDED" } })).id;
+    sysOther = (await prisma.system.create({ data: { name: `Test 647t Other ${suffix}`, ownerId: tUsers.owner, status: "ONBOARDED" } })).id;
+    const base = { purpose: "p", categoriesOfPeople: "c", retention: "r", recipients: "", ownerId: tUsers.owner, createdById: tUsers.owner };
+    activityId = (await prisma.processingActivity.create({ data: { ...base, name: `Test 647t A ${suffix}`, systems: { create: [{ systemId: sysMine }, { systemId: sysOther }] } } })).id;
+    ownedActivityId = (await prisma.processingActivity.create({ data: { ...base, name: `Test 647t B ${suffix}`, ownerId: tUsers.member, systems: { create: [{ systemId: sysOther }] } } })).id;
+    tActivities.push(activityId, ownedActivityId);
+    await prisma.appSetting.upsert({ where: { key: SETTING_KEY }, create: { key: SETTING_KEY, value: groupId }, update: { value: groupId } });
+  });
+
+  afterAll(async () => {
+    await prisma.appSetting.upsert({ where: { key: SETTING_KEY }, create: { key: SETTING_KEY, value: groupId }, update: { value: groupId } });
+    await prisma.processingActivity.deleteMany({ where: { id: { in: tActivities } } });
+    await prisma.system.deleteMany({ where: { id: { in: [sysMine, sysOther] } } });
+    await prisma.user.deleteMany({ where: { id: { in: Object.values(tUsers) } } });
+  });
+
+  it("gives an eligible member a row per activity waiting on them, and nobody else", async () => {
+    expect((await rows("member")).map((row) => [row.id, row.status, row.kind])).toEqual([
+      [`${activityId}:privacy-screening`, "Needs screening", "Privacy screening"],
+      [`${ownedActivityId}:privacy-screening`, "Needs screening", "Privacy screening"],
+    ]);
+    expect((await rows("member"))[0].href).toBe(`/systems/processing-activities/${activityId}`);
+    // A member who owns a linked System, a non-member, and an Admin who isn't a member get none of that activity.
+    expect(await asRows("memberSys")).toEqual([]);
+    expect(await rows("plain")).toEqual([]);
+    expect(await rows("admin")).toEqual([]);
+    // Owning the activity alone doesn't remove it from a member's list: the owner is a member here.
+    expect((await rows("member")).some((row) => row.id.startsWith(`${ownedActivityId}:`))).toBe(true);
+  });
+
+  it("follows the decisions: DPIA pending after a required screening, gone once decided, back after a re-opening", async () => {
+    const decideRow = (step: "SCREENING" | "DPIA", outcome: "DPIA_REQUIRED" | "APPROVED", cycle: number) =>
+      prisma.processingActivityDecision.create({ data: { activityId, cycle, step, outcome, reason: "r", deciderId: tUsers.member, ...(step === "DPIA" && { assessmentUrl: "https://docs.example.org/d" }) } });
+    await decideRow("SCREENING", "DPIA_REQUIRED", 1);
+    expect((await asRows("member")).map((row) => [row.id, row.status, row.kind])).toEqual([[`${activityId}:privacy-dpia`, "DPIA pending", "DPIA"]]);
+    await decideRow("DPIA", "APPROVED", 1);
+    expect(await asRows("member")).toEqual([]);
+    await prisma.processingActivity.update({ where: { id: activityId }, data: { decisionCycle: 2 } });
+    expect((await asRows("member")).map((row) => row.status)).toEqual(["Needs screening"]);
+  });
+
+  it("gives no rows while no Privacy Review Group is chosen", async () => {
+    await prisma.appSetting.deleteMany({ where: { key: SETTING_KEY } });
+    try {
+      expect(await rows("member")).toEqual([]);
+    } finally {
+      await prisma.appSetting.upsert({ where: { key: SETTING_KEY }, create: { key: SETTING_KEY, value: groupId }, update: { value: groupId } });
+    }
   });
 });

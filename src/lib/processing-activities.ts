@@ -1,9 +1,23 @@
-import type { Prisma, UserRole } from "@prisma/client";
+import { Prisma, type UserRole } from "@prisma/client";
 import { readAppSettings } from "@/lib/app-settings";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
-import { SAFEGUARD_LABELS, type ActivityCreateInput, type ActivityUpdateInput, type TransferInput, type TransferSafeguardValue } from "@/lib/processing-activity-rules";
+import {
+  deriveProcessingState,
+  NO_PRIVACY_GROUP_TEXT,
+  nextStepOf,
+  OUTCOME_LABELS,
+  SAFEGUARD_LABELS,
+  type ActivityCreateInput,
+  type ActivityUpdateInput,
+  type DecisionInput,
+  type DecisionOutcomeValue,
+  type DecisionStepValue,
+  type ProcessingStateValue,
+  type TransferInput,
+  type TransferSafeguardValue,
+} from "@/lib/processing-activity-rules";
 
 /**
  * The Processing Activity record (#646): who may read and edit it, reading it, creating and changing it. Every write and its history
@@ -11,6 +25,10 @@ import { SAFEGUARD_LABELS, type ActivityCreateInput, type ActivityUpdateInput, t
  *
  * - **Edit:** the activity's owner, members of the Privacy Review Group (an App Setting, by the group's id) and Admins.
  * - **Read:** those, plus the owner of any linked System. Anyone else gets "not found", exactly as for an id that doesn't exist.
+ * - **Decide (#647):** only a member of the Privacy Review Group who owns none of the linked Systems, and only while a group is chosen. The
+ *   activity's owner alone doesn't block; an Admin who isn't a member reads but can't decide. A decision is immutable and one per
+ *   activity, cycle and step (the row is locked, and a unique constraint backs it). A material change (purpose, Systems, Information
+ *   Types, transfers) after a decision starts the next cycle, which is back to screening; the old decisions stay as history.
  * - A reader sees the linked Systems they can see (`visibleSystemsWhere`) and a count of the rest, never their names. History is
  *   shown to editors only.
  */
@@ -18,7 +36,7 @@ import { SAFEGUARD_LABELS, type ActivityCreateInput, type ActivityUpdateInput, t
 type Actor = { id: string; role: UserRole };
 type Db = Prisma.TransactionClient;
 
-export type ActivityAccess = { isAdmin: boolean; isPrivacyMember: boolean };
+export type ActivityAccess = { isAdmin: boolean; isPrivacyMember: boolean; /** A Privacy Review Group is chosen (and still exists). */ groupSet: boolean };
 
 /** The Privacy Review Group's id; null while unset or after that group was deleted. */
 export async function readPrivacyReviewGroupId(tx: Db): Promise<string | null> {
@@ -31,10 +49,32 @@ export async function loadActivityAccess(tx: Db, user: Actor): Promise<ActivityA
   const isPrivacyMember = groupId
     ? (await tx.reviewGroup.count({ where: { id: groupId, members: { some: { id: user.id } } } })) > 0
     : false;
-  return { isAdmin: user.role === "ADMIN", isPrivacyMember };
+  return { isAdmin: user.role === "ADMIN", isPrivacyMember, groupSet: groupId !== null };
 }
 
 export const canEditActivity = (access: ActivityAccess, user: Actor, ownerId: string) => access.isAdmin || access.isPrivacyMember || ownerId === user.id;
+
+export type DecisionView = {
+  id: string;
+  cycle: number;
+  step: DecisionStepValue;
+  outcome: DecisionOutcomeValue;
+  reason: string;
+  assessmentUrl: string | null;
+  deciderName: string | null;
+  decidedAt: string;
+  /** In the activity's current cycle; earlier cycles are history. */
+  current: boolean;
+};
+
+export type DecideView = {
+  /** The step open for a decision now, or null when the current cycle is complete. */
+  nextStep: DecisionStepValue | null;
+  /** The viewer may record `nextStep`. */
+  canDecide: boolean;
+  /** Why the viewer may not, when a step is open; null when they may or nothing is open. */
+  blockedReason: string | null;
+};
 
 export type ProcessingActivityView = {
   id: string;
@@ -54,8 +94,15 @@ export type ProcessingActivityView = {
   createdAt: string;
   updatedAt: string;
   canEdit: boolean;
+  /** The cycle the decisions are in; a material change after a decision starts the next one. */
+  decisionCycle: number;
+  /** Derived from the current cycle's decisions. */
+  state: ProcessingStateValue;
+  /** Every decision, newest first, earlier cycles included. Shown to everyone who can read the activity. */
+  decisions: DecisionView[];
+  decide: DecideView;
   /** Newest first; null for a reader who can't edit. */
-  history: { id: string; kind: "CREATED" | "EDITED"; detail: string; actorName: string | null; createdAt: string }[] | null;
+  history: { id: string; kind: "CREATED" | "EDITED" | "SCREENED" | "DPIA_DECIDED" | "REOPENED"; detail: string; actorName: string | null; createdAt: string }[] | null;
 };
 
 export type ProcessingActivityListItem = {
@@ -64,6 +111,9 @@ export type ProcessingActivityListItem = {
   ownerName: string;
   systemCount: number;
   canEdit: boolean;
+  state: ProcessingStateValue;
+  /** The viewer may record the step that is open. */
+  canDecide: boolean;
   updatedAt: string;
 };
 
@@ -73,6 +123,7 @@ const ACTIVITY_INCLUDE = {
   informationTypes: { select: { informationType: { select: { id: true, name: true } } } },
   vendors: { select: { vendor: { select: { id: true, name: true, retiredAt: true } } } },
   transfers: { orderBy: { position: "asc" }, include: { vendor: { select: { name: true } } } },
+  decisions: { orderBy: [{ decidedAt: "desc" }, { id: "desc" }] },
 } satisfies Prisma.ProcessingActivityInclude;
 
 type ActivityRow = Prisma.ProcessingActivityGetPayload<{ include: typeof ACTIVITY_INCLUDE }>;
@@ -80,6 +131,31 @@ type ActivityRow = Prisma.ProcessingActivityGetPayload<{ include: typeof ACTIVIT
 /** Reads: the owner, an Admin, a Privacy Review Group member, or the owner of a linked System. */
 function canReadActivity(access: ActivityAccess, user: Actor, row: ActivityRow) {
   return canEditActivity(access, user, row.ownerId) || row.systems.some((link) => link.system.ownerId === user.id);
+}
+
+const currentDecisions = (row: ActivityRow) => row.decisions.filter((decision) => decision.cycle === row.decisionCycle);
+const stateOf = (row: ActivityRow) => deriveProcessingState(currentDecisions(row));
+
+/**
+ * Whether the viewer may record the open step, and why not when they may not. Every linked System counts, the ones the viewer can't
+ * see too. The activity's owner alone doesn't block; an Admin who isn't a member can read but not decide.
+ */
+function decideRights(access: ActivityAccess, user: Actor, row: ActivityRow): DecideView {
+  const nextStep = nextStepOf(stateOf(row));
+  if (nextStep === null) return { nextStep, canDecide: false, blockedReason: null };
+  const refusal = decideRefusal(access, user, row);
+  return { nextStep, canDecide: refusal === null, blockedReason: refusal };
+}
+
+function decideRefusal(access: ActivityAccess, user: Actor, row: ActivityRow): string | null {
+  if (!access.groupSet) return NO_PRIVACY_GROUP_TEXT;
+  if (!access.isPrivacyMember) {
+    return access.isAdmin
+      ? "An Admin who isn't a member of the Privacy Review Group can read this activity but not decide it"
+      : "Only members of the Privacy Review Group decide screening and DPIA";
+  }
+  if (row.systems.some((link) => link.system.ownerId === user.id)) return "You own a System linked to this activity, so you can't decide it";
+  return null;
 }
 
 async function toView(tx: Db, user: Actor, access: ActivityAccess, row: ActivityRow): Promise<ProcessingActivityView> {
@@ -90,7 +166,8 @@ async function toView(tx: Db, user: Actor, access: ActivityAccess, row: Activity
   const history = canEdit
     ? await tx.processingActivityHistory.findMany({ where: { activityId: row.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })
     : null;
-  const actors = history ? await tx.user.findMany({ where: { id: { in: [...new Set(history.map((entry) => entry.actorId))] } }, select: { id: true, name: true } }) : [];
+  const actorIds = [...new Set([...(history ?? []).map((entry) => entry.actorId), ...row.decisions.map((decision) => decision.deciderId)])];
+  const actors = actorIds.length > 0 ? await tx.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } }) : [];
   const actorName = new Map(actors.map((actor) => [actor.id, actor.name]));
   return {
     id: row.id,
@@ -117,6 +194,20 @@ async function toView(tx: Db, user: Actor, access: ActivityAccess, row: Activity
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     canEdit,
+    decisionCycle: row.decisionCycle,
+    state: stateOf(row),
+    decisions: row.decisions.map((decision) => ({
+      id: decision.id,
+      cycle: decision.cycle,
+      step: decision.step,
+      outcome: decision.outcome,
+      reason: decision.reason,
+      assessmentUrl: decision.assessmentUrl,
+      deciderName: actorName.get(decision.deciderId) ?? null,
+      decidedAt: decision.decidedAt.toISOString(),
+      current: decision.cycle === row.decisionCycle,
+    })),
+    decide: decideRights(access, user, row),
     history: history
       ? history.map((entry) => ({ id: entry.id, kind: entry.kind, detail: entry.detail, actorName: actorName.get(entry.actorId) ?? null, createdAt: entry.createdAt.toISOString() }))
       : null,
@@ -142,6 +233,8 @@ export async function listProcessingActivities(user: Actor): Promise<ProcessingA
       ownerName: row.owner.name,
       systemCount: row.systems.filter((link) => visible.has(link.systemId)).length,
       canEdit: canEditActivity(access, user, row.ownerId),
+      state: stateOf(row),
+      canDecide: decideRights(access, user, row).canDecide,
       updatedAt: row.updatedAt.toISOString(),
     }));
   }, READ_SNAPSHOT);
@@ -282,6 +375,8 @@ export async function updateProcessingActivity(user: Actor, id: string, input: A
     if (linkProblem) return refuse(400, linkProblem);
 
     const changes: string[] = [];
+    // What changed that is material: purpose, linked Systems, Information Types and transfers re-open screening (#647).
+    const material: string[] = [];
     const data: Prisma.ProcessingActivityUpdateInput = {};
     const scalar = (field: "name" | "purpose" | "categoriesOfPeople" | "retention" | "recipients", label: string, quote: boolean) => {
       const next = input[field];
@@ -291,6 +386,7 @@ export async function updateProcessingActivity(user: Actor, id: string, input: A
     };
     scalar("name", "Name", true);
     scalar("purpose", "Purpose", false);
+    if (data.purpose !== undefined) material.push("purpose");
     scalar("categoriesOfPeople", "Categories of people", false);
     scalar("retention", "Retention", false);
     scalar("recipients", "Recipients", false);
@@ -313,6 +409,7 @@ export async function updateProcessingActivity(user: Actor, id: string, input: A
         await tx.processingActivitySystem.deleteMany({ where: { activityId: id, systemId: { in: removed.map(([systemId]) => systemId) } } });
         await tx.processingActivitySystem.createMany({ data: addedIds.map((systemId) => ({ activityId: id, systemId })) });
         // History is shown to every editor, so it carries counts, never System names (the editor may not see the System).
+        material.push("Systems");
         changes.push(`Systems: ${[addedIds.length ? `${addedIds.length} added` : "", removed.length ? `${removed.length} removed` : ""].filter(Boolean).join(", ")}`);
       }
     }
@@ -325,6 +422,7 @@ export async function updateProcessingActivity(user: Actor, id: string, input: A
         const added = await tx.informationType.findMany({ where: { id: { in: addedIds } }, select: { name: true } });
         await tx.processingActivityInformationType.deleteMany({ where: { activityId: id, informationTypeId: { in: removed.map(([typeId]) => typeId) } } });
         await tx.processingActivityInformationType.createMany({ data: addedIds.map((informationTypeId) => ({ activityId: id, informationTypeId })) });
+        material.push("Information Types");
         changes.push(`Information Types: ${[added.length ? `added ${joinNames(added.map((t) => t.name))}` : "", removed.length ? `removed ${joinNames(removed.map(([, name]) => name))}` : ""].filter(Boolean).join("; ")}`);
       }
     }
@@ -350,6 +448,7 @@ export async function updateProcessingActivity(user: Actor, id: string, input: A
         await tx.processingActivityTransfer.createMany({
           data: input.transfers.map((transfer, position) => ({ activityId: id, position, country: transfer.country, safeguard: transfer.safeguard, vendorId: transfer.vendorId ?? null, note: transfer.note })),
         });
+        material.push("transfers");
         const vendorNames = new Map((await tx.vendor.findMany({ where: { id: { in: input.transfers.flatMap((t) => (t.vendorId ? [t.vendorId] : [])) } }, select: { id: true, name: true } })).map((v) => [v.id, v.name]));
         changes.push(
           `Transfers changed: ${input.transfers.length === 0 ? "none" : joinNames(input.transfers.map((transfer) => transferText({ ...transfer, vendorName: transfer.vendorId ? vendorNames.get(transfer.vendorId) : null })))}`,
@@ -360,11 +459,82 @@ export async function updateProcessingActivity(user: Actor, id: string, input: A
     if (changes.length === 0) {
       return { ok: true as const, changed: false, canRead: true, activity: await toView(tx, user, access, row) };
     }
+    // A material change after a decision starts the next cycle, in the same transaction: the old decisions stay, the activity is back to
+    // screening. Before any decision there is nothing to re-open.
+    const reopens = material.length > 0 && currentDecisions(row).length > 0;
+    if (reopens) data.decisionCycle = { increment: 1 };
     if (Object.keys(data).length > 0) await tx.processingActivity.update({ where: { id }, data });
     else await tx.processingActivity.update({ where: { id }, data: { updatedAt: new Date() } });
     await tx.processingActivityHistory.create({ data: { activityId: id, kind: "EDITED", detail: changes.join("; "), actorId: user.id } });
+    if (reopens) {
+      await tx.processingActivityHistory.create({
+        data: { activityId: id, kind: "REOPENED", detail: `Back to screening: ${material.join(", ")} changed. The earlier decisions stay as history`, actorId: user.id },
+      });
+    }
     const fresh = await tx.processingActivity.findUniqueOrThrow({ where: { id }, include: ACTIVITY_INCLUDE });
     // The editor may have just handed the activity over: the view is built for what they may now do.
     return { ok: true as const, changed: true, canRead: canReadActivity(access, user, fresh), activity: await toView(tx, user, access, fresh) };
   });
+}
+
+export type DecisionWriteResult =
+  | { ok: true; activity: ProcessingActivityView }
+  | { ok: false; status: 403 | 404 | 409; error: string };
+
+const conflict = (error: string) => ({ ok: false as const, status: 409 as const, error });
+
+/**
+ * Records a screening or DPIA decision. The activity row is locked first, so two decisions on the same step run one after the other
+ * and the second finds the step taken (409); the unique constraint on activity, cycle and step backs that up. Anyone who may not read
+ * the activity gets 404; a reader who may not decide gets 403 (the reason says why); nothing is written for either. The decision and its
+ * history row commit together. A decision changes no Control Assessment, score, gate, ATO or Change Review.
+ */
+export async function decideProcessingActivity(user: Actor, id: string, input: DecisionInput): Promise<DecisionWriteResult> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "ProcessingActivity" WHERE "id" = ${id} FOR UPDATE`;
+      if (locked.length === 0) return { ok: false as const, status: 404 as const, error: NOT_FOUND };
+      const row = await tx.processingActivity.findUniqueOrThrow({ where: { id }, include: ACTIVITY_INCLUDE });
+      const access = await loadActivityAccess(tx, user);
+      if (!canReadActivity(access, user, row)) return { ok: false as const, status: 404 as const, error: NOT_FOUND };
+      const refusal = decideRefusal(access, user, row);
+      if (refusal) return { ok: false as const, status: 403 as const, error: refusal };
+
+      if (input.cycle !== row.decisionCycle) return conflict("This activity was re-opened after a material change. Reload it and decide on what it says now");
+      const state = stateOf(row);
+      const open = nextStepOf(state);
+      if (open !== input.step) {
+        if (input.step === "SCREENING") return conflict("Screening is already recorded for this cycle");
+        if (state === "NEEDS_SCREENING") return conflict("Screening must be recorded before a DPIA decision");
+        if (state === "NO_DPIA_NEEDED") return conflict("Screening found that no DPIA is required");
+        return conflict("The DPIA decision is already recorded for this cycle");
+      }
+
+      await tx.processingActivityDecision.create({
+        data: {
+          activityId: id,
+          cycle: row.decisionCycle,
+          step: input.step,
+          outcome: input.outcome,
+          reason: input.reason,
+          assessmentUrl: input.step === "DPIA" ? input.assessmentUrl : null,
+          deciderId: user.id,
+        },
+      });
+      await tx.processingActivityHistory.create({
+        data: {
+          activityId: id,
+          kind: input.step === "SCREENING" ? "SCREENED" : "DPIA_DECIDED",
+          detail: `${input.step === "SCREENING" ? "Screening" : "DPIA decision"}: ${OUTCOME_LABELS[input.outcome]}`,
+          actorId: user.id,
+        },
+      });
+      const fresh = await tx.processingActivity.findUniqueOrThrow({ where: { id }, include: ACTIVITY_INCLUDE });
+      return { ok: true as const, activity: await toView(tx, user, access, fresh) };
+    });
+  } catch (error) {
+    // Belt and braces: the lock already serialises decisions, so a duplicate can only come from the unique constraint.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return conflict("This step was just decided by someone else");
+    throw error;
+  }
 }

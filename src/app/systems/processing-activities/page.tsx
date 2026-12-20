@@ -3,7 +3,8 @@ import { getActingUser } from "@/lib/acting-user";
 import { buttonClassName } from "@/components/ui/Button";
 import { prisma } from "@/lib/prisma";
 import { listProcessingActivities, readPrivacyReviewGroupId } from "@/lib/processing-activities";
-import { NO_PRIVACY_GROUP_TEXT } from "@/lib/processing-activity-rules";
+import { StatusChip } from "@/components/ui/StatusChip";
+import { NO_PRIVACY_GROUP_TEXT, STATE_LABELS, STATE_TONES } from "@/lib/processing-activity-rules";
 
 /**
  * The processing register (#646, slice 1): the Processing Activities the acting User may read. Minimal for now; the full register
@@ -47,6 +48,10 @@ export default async function ProcessingActivitiesPage({ searchParams }: PagePro
               <Link href={`/systems/processing-activities/${activity.id}`} className="font-semibold text-rg-ink">
                 {activity.name}
               </Link>
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                <StatusChip tone={STATE_TONES[activity.state]}>{STATE_LABELS[activity.state]}</StatusChip>
+                {activity.canDecide && <span className="text-rg-ink">Waiting on you</span>}
+              </p>
               <p className="text-sm text-rg-muted">
                 Owner {activity.ownerName} · {activity.systemCount} System{activity.systemCount === 1 ? "" : "s"}
               </p>
