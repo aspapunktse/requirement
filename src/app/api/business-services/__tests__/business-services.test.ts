@@ -275,6 +275,33 @@ describe("changing a Business Service", () => {
   });
 });
 
+describe("a vendor-only change keeps the dependency set complete", () => {
+  it("refuses Vendors on a service with no System and changes nothing", async () => {
+    const id = (await create("owner", { name: `Test 650 Empty ${suffix}`, systems: [], vendors: [] })).json.service.id;
+    const before = await snapshot(id);
+    const result = await patch("owner", id, { vendors: [vdep(vendorId)] });
+    expect(result.status).toBe(400);
+    expect(await snapshot(id)).toBe(before);
+  });
+
+  it("still works on a valid service", async () => {
+    const id = (await create("owner", { name: `Test 650 VendorOnly ${suffix}`, systems: [dep(sysB, "PRIMARY")] })).json.service.id;
+    expect((await patch("owner", id, { vendors: [vdep(vendorId)] })).status).toBe(200);
+    expect(await prisma.businessServiceVendor.count({ where: { serviceId: id } })).toBe(1);
+  });
+
+  it("after the primary was cascade-deleted, allows removing a Vendor and refuses adding one", async () => {
+    const doomed = (await prisma.system.create({ data: { name: `Test 650 Doomed2 ${suffix}`, ownerId: users.owner, status: "ONBOARDED" } })).id;
+    const id = (await create("owner", { name: `Test 650 NoPrimary ${suffix}`, systems: [dep(doomed, "PRIMARY"), dep(sysA, "STANDBY")], vendors: [vdep(vendorId), vdep(otherVendorId)] })).json.service.id;
+    await prisma.system.delete({ where: { id: doomed } });
+    const before = await snapshot(id);
+    expect((await patch("owner", id, { vendors: [vdep(vendorId), vdep(otherVendorId), vdep(retiredVendorId)] })).status).toBe(400);
+    expect(await snapshot(id)).toBe(before);
+    expect((await patch("owner", id, { vendors: [vdep(vendorId, "SUPPORTING", 1, 1)] })).status).toBe(200);
+    expect(await prisma.businessServiceVendor.count({ where: { serviceId: id } })).toBe(1);
+  });
+});
+
 describe("the primary System in the database", () => {
   it("refuses a second primary System even when the code is bypassed, and a Vendor with the Primary role", async () => {
     const id = (await create("owner", { name: `Test 650 Index ${suffix}`, systems: [dep(sysB, "PRIMARY")] })).json.service.id;

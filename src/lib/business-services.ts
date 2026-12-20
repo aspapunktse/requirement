@@ -311,6 +311,18 @@ export async function updateBusinessService(user: Actor, id: string, input: Serv
       const vendorProblem = await checkNewVendors(tx, input.vendors.map((entry) => entry.vendorId), new Set(currentVendors.keys()));
       if (vendorProblem) return refuse(400, vendorProblem);
     }
+    if (input.vendors && !input.systems) {
+      // Vendors sent alone: the stored System rows (read on `tx` above) decide whether the resulting set is complete.
+      const storedRoles = row.systems.map((link) => link.role);
+      const addsVendor = input.vendors.some((entry) => !currentVendors.has(entry.vendorId));
+      if (storedRoles.length > 0 && !storedRoles.includes("PRIMARY")) {
+        // A cascade deleted the primary: removing or editing Vendors is fine, adding one is not until a primary is picked.
+        if (addsVendor) return refuse(400, "Pick a primary System first: this service has no primary System, so no Vendor can be added");
+      } else {
+        const problem = completeDependenciesProblem(storedRoles, input.vendors.length);
+        if (problem) return refuse(400, storedRoles.length === 0 ? "Add a System and pick a primary System before adding a Vendor" : problem);
+      }
+    }
 
     const changes: string[] = [];
     const data: Prisma.BusinessServiceUpdateInput = {};
