@@ -5,6 +5,7 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { DOCUMENTATION_STAGES, STAGE_LABEL, TRACK_LABEL } from "@/lib/document-requirement";
 import { checkDocumentFile, DOCUMENT_FILE_ACCEPT, DOCUMENT_FILE_TYPES_TEXT, formatFileSize, MAX_DOCUMENT_FILE_BYTES } from "@/lib/system-document-file";
 import type { SystemDocumentRow } from "@/lib/system-documentation";
+import { SystemProcessingReference } from "./SystemProcessingReference";
 import { useRemote } from "./use-remote";
 
 type Documents = { documents: SystemDocumentRow[]; canEdit: boolean };
@@ -163,6 +164,7 @@ export function SystemDocumentation({ systemId }: { systemId: string }) {
   const { data, failed, reload, setData } = useRemote(read);
 
   return (
+    <>
     <section className="hc-card" aria-labelledby="sc-docs-h">
       <div className="hc-card-h">
         <h2 id="sc-docs-h">Documentation</h2>
@@ -229,5 +231,7 @@ export function SystemDocumentation({ systemId }: { systemId: string }) {
         )}
       </div>
     </section>
+    <SystemProcessingReference systemId={systemId} />
+    </>
   );
 }

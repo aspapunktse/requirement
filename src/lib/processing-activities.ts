@@ -109,6 +109,8 @@ export type ProcessingActivityListItem = {
   id: string;
   name: string;
   ownerName: string;
+  /** The linked Systems the viewer can see. */
+  systems: { id: string; name: string }[];
   systemCount: number;
   canEdit: boolean;
   state: ProcessingStateValue;
@@ -214,29 +216,128 @@ async function toView(tx: Db, user: Actor, access: ActivityAccess, row: Activity
   };
 }
 
-/** The activities the viewer may read, by name. Systems the viewer can't see are counted out of `systemCount`. */
+/** Which activities a viewer may read (`canReadActivity` as a `where`). The list, the System view and the export all filter with this one rule. */
+function readableWhere(access: ActivityAccess, user: Actor): Prisma.ProcessingActivityWhereInput {
+  return access.isAdmin || access.isPrivacyMember ? {} : { OR: [{ ownerId: user.id }, { systems: { some: { system: { ownerId: user.id } } } }] };
+}
+
+/** The activities the viewer may read (optionally narrowed by `extra`), with the ids of their linked Systems the viewer can see. */
+async function loadReadable(tx: Db, user: Actor, extra?: Prisma.ProcessingActivityWhereInput) {
+  const access = await loadActivityAccess(tx, user);
+  const rows = await tx.processingActivity.findMany({
+    where: extra ? { AND: [readableWhere(access, user), extra] } : readableWhere(access, user),
+    include: ACTIVITY_INCLUDE,
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+  const linked = [...new Set(rows.flatMap((row) => row.systems.map((link) => link.systemId)))];
+  const visible = new Set(
+    linked.length === 0 ? [] : (await tx.system.findMany({ where: { AND: [await visibleSystemsWhere(user, tx), { id: { in: linked } }] }, select: { id: true } })).map((system) => system.id),
+  );
+  return { access, rows, visible };
+}
+
+/** The activities the viewer may read, by name. Systems the viewer can't see are counted out of `systemCount` and never named. */
 export async function listProcessingActivities(user: Actor): Promise<ProcessingActivityListItem[]> {
   return prisma.$transaction(async (tx) => {
-    const access = await loadActivityAccess(tx, user);
-    const everything = access.isAdmin || access.isPrivacyMember;
-    const rows = await tx.processingActivity.findMany({
-      where: everything ? {} : { OR: [{ ownerId: user.id }, { systems: { some: { system: { ownerId: user.id } } } }] },
-      include: ACTIVITY_INCLUDE,
-      orderBy: [{ name: "asc" }, { id: "asc" }],
+    const { access, rows, visible } = await loadReadable(tx, user);
+    return rows.map((row) => {
+      const systems = row.systems.filter((link) => visible.has(link.systemId)).map((link) => ({ id: link.system.id, name: link.system.name }));
+      return {
+        id: row.id,
+        name: row.name,
+        ownerName: row.owner.name,
+        systems: systems.sort((a, b) => a.name.localeCompare(b.name)),
+        systemCount: systems.length,
+        canEdit: canEditActivity(access, user, row.ownerId),
+        state: stateOf(row),
+        canDecide: decideRights(access, user, row).canDecide,
+        updatedAt: row.updatedAt.toISOString(),
+      };
     });
-    const visible = new Set(
-      (await tx.system.findMany({ where: { AND: [await visibleSystemsWhere(user, tx), { processingActivities: { some: { activityId: { in: rows.map((row) => row.id) } } } }] }, select: { id: true } })).map((system) => system.id),
-    );
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      ownerName: row.owner.name,
-      systemCount: row.systems.filter((link) => visible.has(link.systemId)).length,
-      canEdit: canEditActivity(access, user, row.ownerId),
-      state: stateOf(row),
-      canDecide: decideRights(access, user, row).canDecide,
-      updatedAt: row.updatedAt.toISOString(),
-    }));
+  }, READ_SNAPSHOT);
+}
+
+/** An activity on a System, for System Documentation and the System view: where it stands and the latest decision of the current cycle. */
+export type SystemActivityItem = {
+  id: string;
+  name: string;
+  ownerName: string;
+  purpose: string;
+  retention: string;
+  state: ProcessingStateValue;
+  /** The newest decision of the current cycle; null before screening. Earlier cycles are history. */
+  latestDecision: { step: DecisionStepValue; outcome: DecisionOutcomeValue; decidedAt: string } | null;
+  canDecide: boolean;
+};
+
+/**
+ * The activities linked to a System that the viewer may read, or null when the System doesn't exist or the viewer can't see it (the
+ * two look the same). An activity the viewer may not read is neither listed nor counted.
+ */
+export async function listProcessingActivitiesForSystem(user: Actor, systemId: string): Promise<SystemActivityItem[] | null> {
+  return prisma.$transaction(async (tx) => {
+    const system = await tx.system.findFirst({ where: { AND: [{ id: systemId }, await visibleSystemsWhere(user, tx)] }, select: { id: true } });
+    if (!system) return null;
+    const { access, rows } = await loadReadable(tx, user, { systems: { some: { systemId } } });
+    return rows.map((row) => {
+      const latest = currentDecisions(row)[0];
+      return {
+        id: row.id,
+        name: row.name,
+        ownerName: row.owner.name,
+        purpose: row.purpose,
+        retention: row.retention,
+        state: stateOf(row),
+        latestDecision: latest ? { step: latest.step, outcome: latest.outcome, decidedAt: latest.decidedAt.toISOString() } : null,
+        canDecide: decideRights(access, user, row).canDecide,
+      };
+    });
+  }, READ_SNAPSHOT);
+}
+
+/** One row of the processing register export: the record, the Systems the reader can see, and the current cycle's decisions. */
+export type RegisterExportRow = {
+  name: string;
+  purpose: string;
+  owner: string;
+  categoriesOfPeople: string;
+  retention: string;
+  recipients: string;
+  systems: string[];
+  informationTypes: string[];
+  vendors: string[];
+  transfers: { country: string; safeguard: TransferSafeguardValue; vendorName: string | null }[];
+  state: ProcessingStateValue;
+  screening: { outcome: DecisionOutcomeValue; decidedAt: string } | null;
+  dpia: { outcome: DecisionOutcomeValue; decidedAt: string } | null;
+};
+
+/** The register export's rows: exactly the activities `listProcessingActivities` returns, and only the Systems the reader can see. */
+export async function loadProcessingRegisterExport(user: Actor): Promise<RegisterExportRow[]> {
+  return prisma.$transaction(async (tx) => {
+    const { rows, visible } = await loadReadable(tx, user);
+    return rows.map((row) => {
+      const current = currentDecisions(row);
+      const of = (step: DecisionStepValue) => {
+        const found = current.find((decision) => decision.step === step);
+        return found ? { outcome: found.outcome, decidedAt: found.decidedAt.toISOString() } : null;
+      };
+      return {
+        name: row.name,
+        purpose: row.purpose,
+        owner: row.owner.name,
+        categoriesOfPeople: row.categoriesOfPeople,
+        retention: row.retention,
+        recipients: row.recipients,
+        systems: row.systems.filter((link) => visible.has(link.systemId)).map((link) => link.system.name).sort((a, b) => a.localeCompare(b)),
+        informationTypes: row.informationTypes.map((link) => link.informationType.name).sort((a, b) => a.localeCompare(b)),
+        vendors: row.vendors.map((link) => link.vendor.name).sort((a, b) => a.localeCompare(b)),
+        transfers: row.transfers.map((transfer) => ({ country: transfer.country, safeguard: transfer.safeguard, vendorName: transfer.vendor?.name ?? null })),
+        state: stateOf(row),
+        screening: of("SCREENING"),
+        dpia: of("DPIA"),
+      };
+    });
   }, READ_SNAPSHOT);
 }
 

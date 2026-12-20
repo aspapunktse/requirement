@@ -30,6 +30,8 @@ let canEdit: boolean;
 beforeEach(() => {
   canEdit = true;
   fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+    // The Processing activities part (#648) reads its own route; these tests are about the documents.
+    if (String(input).includes("/processing-activities")) return respond({ activities: [] });
     if (init?.method === "PUT") {
       const body = JSON.parse(String(init.body));
       return respond({ document: { ...DOCUMENTS[1], ...body, updatedAt: "2026-11-09T09:00:00.000Z", updatedBy: { id: "u1", name: "Elena Voss" } } });
@@ -47,7 +49,7 @@ afterEach(() => {
 describe("the Documentation tab", () => {
   it("lists each applicable Document Requirement under its stage, with description, Tracks and provided or not provided", async () => {
     render(<SystemDocumentation systemId="s1" />);
-    expect(screen.getByRole("status")).toHaveTextContent("Loading documentation");
+    expect(screen.getByText("Loading documentation…")).toBeInTheDocument();
 
     const first = within(await screen.findByRole("list", { name: "First documentation" }));
     const architecture = within(first.getByRole("form", { name: "Architecture description" }));
@@ -222,7 +224,15 @@ describe("the Documentation tab", () => {
 
   it("shows an error with a retry when loading fails", async () => {
     const user = userEvent.setup();
-    fetchMock.mockImplementationOnce(() => respond({ error: "boom" }, 500));
+    const working = fetchMock.getMockImplementation()!;
+    let failed = false;
+    fetchMock.mockImplementation((input: string | URL | Request, init?: RequestInit) => {
+      if (!String(input).includes("/processing-activities") && !failed) {
+        failed = true;
+        return respond({ error: "boom" }, 500);
+      }
+      return working(input, init);
+    });
     render(<SystemDocumentation systemId="s1" />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the documentation");
 
