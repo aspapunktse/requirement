@@ -254,7 +254,7 @@ How bad a Risk is with its **mitigating Controls** in place, on the same rubric.
 A Control a rating names as reducing the Risk. For a System Risk it must apply to that System; for an Organization Risk it must be an Organizational Control (applicability Organizational or Both).
 
 **Treatment decision**:
-What is to be done about a rated Risk, with the date it was decided: Mitigate, Accept, Transfer or Avoid. Recorded with the rating by those who may log a Risk (an Admin, a Risk Owner, or the System's owner); never by a Business Risk Owner or a Risk Facilitator. Each rating is a new row, so the Risk's rating history shows who rated, when and on which rubric version. The current rating is the latest complete one; a later half-done one shows as in progress (default pending the product owner, #634).
+What is to be done about a rated Risk, with the date it was decided: Mitigate, Accept, Transfer or Avoid. Recorded with the rating by those who may log a Risk (an Admin, a Risk Owner, or the System's owner); never by a Business Risk Owner or a Risk Facilitator. Each rating is a new row, so the Risk's rating history shows who rated, when and on which rubric version. The current rating is the latest complete one; a later half-done one shows as in progress (agreed with the product owner 2026-12-20, #634).
 
 **Legacy assessment**:
 A Risk with no rating yet: it keeps the severity and likelihood it was logged with, and shows as legacy until it is rated against the **Risk rubric**. Nothing rewrites an existing severity.
