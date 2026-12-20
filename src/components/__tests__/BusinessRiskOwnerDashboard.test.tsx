@@ -24,9 +24,12 @@ const portfolio = [
 ];
 
 const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+// The Risk appetite roll-up (#636) has its own tests; these ones only need it out of the way.
+const EMPTY_ROLLUP = { threshold: 12, businessUnits: [], businessAreas: [], area: null };
 
 describe("BusinessRiskOwnerDashboard compliance copy (#90)", () => {
   const fetchMock = vi.fn((url: string) => {
+    if (url.includes("/risk-appetite")) return json(EMPTY_ROLLUP);
     if (url.includes("/compliance")) {
       return json({ compliance: complianceFor(url.includes("frameworkId=nis2") ? nis2 : iso, !url.includes("frameworkId=nis2")) });
     }
@@ -78,6 +81,7 @@ describe("BusinessRiskOwnerDashboard compliance copy (#90)", () => {
   it("shows each Risk's source and asks the Risk queue alone to filter by it (#322)", async () => {
     const adHoc = { id: "r1", title: "Weak passwords", description: "d", severity: "HIGH", likelihood: "LOW", status: "OPEN", source: "AD_HOC", system: { id: "s1", name: "Jira" }, controlAssessment: null };
     fetchMock.mockImplementation((url: string) => {
+      if (url.includes("/risk-appetite")) return json(EMPTY_ROLLUP);
       if (url.includes("/compliance")) return json({ compliance: complianceFor(iso, true) });
       if (url.includes("/portfolio")) return json({ portfolio });
       return json({ risks: url.includes("source=AD_HOC") ? [adHoc] : [adHoc, { ...adHoc, id: "r2", title: "Finding", source: "AUDIT_FINDING" }] });
@@ -110,6 +114,7 @@ describe("BusinessRiskOwnerDashboard portfolio status labels (#333)", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string) => {
+        if (url.includes("/risk-appetite")) return json(EMPTY_ROLLUP);
         if (url.includes("/compliance")) return json({ compliance: complianceFor(iso, true) });
         if (url.includes("/portfolio")) {
           return json({

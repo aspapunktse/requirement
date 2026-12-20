@@ -29,7 +29,8 @@ export const residualScoreOf = (rating: ResidualPair | null | undefined): number
 /** The one rule: strictly above the threshold. A score equal to it is within appetite. */
 export const isAboveAppetite = (score: number | null, threshold: number): boolean => score !== null && score > threshold;
 
-export type AppetiteBreach = { score: number; threshold: number };
+import type { AppetiteBreach } from "@/lib/risk-appetite-text";
+export { breachText, type AppetiteBreach } from "@/lib/risk-appetite-text";
 
 /** Prisma `select` for a Risk's current rating: its latest complete one (a newer half-done rating doesn't replace it). */
 export const CURRENT_RATING_SELECT = {
@@ -45,6 +46,3 @@ export function breachOf(risk: { status: string; ratings: ResidualPair[] }, thre
   const score = residualScoreOf(risk.ratings[0]);
   return isAboveAppetite(score, threshold) ? { score: score!, threshold } : null;
 }
-
-/** The text a breach reads as wherever a Risk is listed. */
-export const breachText = (breach: AppetiteBreach) => `above risk appetite (residual ${breach.score}, appetite ${breach.threshold})`;
