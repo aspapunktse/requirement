@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { InternalAuditStatus } from "@prisma/client";
 import { WORKPAPER_STATUS_LABEL, type EvidenceReference, type WorkpaperView } from "@/lib/workpaper-rules";
+import "@/app/audit-plans/audit-planning.css";
 
 /**
  * The Workpaper of an Internal Audit (#639): a minimal section on the audit page, shown to Internal Auditors only (the page doesn't
@@ -51,11 +52,14 @@ export function WorkpaperPanel({
   auditStatus,
   workpaper,
   userId,
+  embedded = false,
 }: {
   internalAuditId: string;
   auditStatus: InternalAuditStatus;
   workpaper: WorkpaperView | null;
   userId: string;
+  /** Inside the Audit Plan page's own card: no card and heading of its own. */
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>(() => toDraft(workpaper));
@@ -116,12 +120,14 @@ export function WorkpaperPanel({
     setDraft({ ...draft, references: draft.references.map((reference, i) => (i === index ? { ...reference, ...patch } : reference)) });
 
   return (
-    <section id="workpaper" className="hc-card" aria-label="Workpaper">
-      <div className="hc-card-h">
-        <h2>Workpaper</h2>
-        <small>Private to Internal Auditors</small>
-      </div>
-      <div className="hc-card-b">
+    <section id="workpaper" className={embedded ? "wp-panel" : "hc-card wp-panel"} aria-label="Workpaper">
+      {!embedded && (
+        <div className="hc-card-h">
+          <h2>Workpaper</h2>
+          <small>Private to Internal Auditors</small>
+        </div>
+      )}
+      <div className={embedded ? undefined : "hc-card-b"}>
         {workpaper === null && !launched && <p className="hc-empty">A Workpaper can be prepared while the Internal Audit is launched.</p>}
         {workpaper !== null && (
           <p>
@@ -178,7 +184,7 @@ export function WorkpaperPanel({
                 Add a reference
               </button>
             </fieldset>
-            <div>
+            <div className="wp-actions">
               <button type="submit" className="hc-btn" disabled={busy}>
                 {workpaper === null ? "Create the Workpaper" : "Save"}
               </button>
@@ -219,12 +225,14 @@ export function WorkpaperPanel({
               Reason, if you return it
               <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
             </label>
+            <div className="wp-actions">
             <button type="button" className="hc-btn primary" disabled={busy} onClick={() => void sequence(() => request(`/api/workpapers/${workpaper.id}/sign-off`, "POST", { revision: latestRevision }))}>
               Sign off
             </button>
             <button type="button" className="hc-btn" disabled={busy || reason.trim() === ""} onClick={() => void sequence(() => request(`/api/workpapers/${workpaper.id}/return`, "POST", { revision: latestRevision, reason }))}>
               Return with a reason
             </button>
+            </div>
           </div>
         )}
         {error && <p role="alert">{error}</p>}

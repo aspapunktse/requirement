@@ -224,7 +224,7 @@ export type EntryView = {
   override: { rank: number; reason: string; byName: string | null; at: string } | null;
   /** Every override ever made on the entry, oldest first, including removals. */
   overrideHistory: OverrideRecord[];
-  internalAudit: { id: string; title: string; status: string } | null;
+  internalAudit: { id: string; title: string; status: string; dueDate: string } | null;
 };
 
 export type PlanSummary = {

@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/Button";
 
-/** The minimal form that starts the Audit Plan of a year (#638): a year and how many audits the plan holds. */
+/** The form that starts the Audit Plan of a year (#638, restyled in #640): a year and how many audits the plan holds. Lives inside the `.ap` page. */
 export function AuditPlanCreateForm({ defaultYear }: { defaultYear: number }) {
   const router = useRouter();
   const [year, setYear] = useState(String(defaultYear));
@@ -36,24 +35,25 @@ export function AuditPlanCreateForm({ defaultYear }: { defaultYear: number }) {
   }
 
   return (
-    <form onSubmit={submit} className="flex max-w-sm flex-col gap-2 border-t border-rg-line pt-4">
-      <h2 className="text-base">Start an Audit Plan</h2>
-      <label className="flex flex-col gap-1 text-sm">
+    <form onSubmit={submit} className="ap-fm" style={{ maxWidth: 360 }}>
+      <label>
         Year
-        <input type="number" min={2000} max={2100} className="rounded border border-rg-control p-2" value={year} onChange={(event) => setYear(event.target.value)} required />
+        <input type="number" min={2000} max={2100} value={year} onChange={(event) => setYear(event.target.value)} required />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label>
         Audits the plan holds
-        <input type="number" min={1} max={200} className="rounded border border-rg-control p-2" value={capacity} onChange={(event) => setCapacity(event.target.value)} required />
+        <input type="number" min={1} max={200} value={capacity} onChange={(event) => setCapacity(event.target.value)} required />
       </label>
       {error && (
-        <p role="alert" className="text-sm text-rg-danger">
+        <p role="alert" className="ap-err">
           {error}
         </p>
       )}
-      <Button type="submit" variant="primary" disabled={busy}>
-        {busy ? "Creating…" : "Create draft"}
-      </Button>
+      <div className="actions">
+        <button type="submit" className="hc-btn primary" disabled={busy}>
+          {busy ? "Creating…" : "Create draft"}
+        </button>
+      </div>
     </form>
   );
 }
