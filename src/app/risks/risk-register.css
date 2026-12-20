@@ -11,3 +11,49 @@
 .rr-table .muted { color: var(--rg-muted); }
 .rr-links { font-size: 0.82rem; color: var(--rg-muted); }
 .rr-links a { color: var(--rg-accent); }
+
+/* Risk appetite (#636, design A of #633): lane cards, the heat map, the register's score cells and the detail panel. */
+.rr .rr-hint { font-size: 0.76rem; color: var(--rg-muted); grid-column: 1 / -1; }
+.rr .rr-chip { display: inline-flex; align-items: center; border: 1px solid var(--rg-line); background: var(--rg-surface); color: var(--rg-ink); border-radius: 999px; padding: 3px 12px; font-size: 0.82rem; font-weight: 650; }
+.rr .rr-lane.danger .v { color: var(--rg-danger); }
+.rr .rr-lane.ok .v { color: var(--rg-success); }
+.rr .rr-lane.warn .v { color: var(--rg-gold-ink); }
+.rr .rr-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 18px; align-items: start; }
+.rr .rr-main { display: grid; gap: 18px; min-width: 0; }
+.rr .rr-detail { position: sticky; top: 16px; }
+@media (max-width: 1000px) { .rr .rr-cols { grid-template-columns: 1fr; } .rr .rr-detail { position: static; } }
+.rr .rr-stack { display: grid; gap: 12px; }
+.rr .rr-note { border: 1px solid var(--rg-line); border-radius: 10px; padding: 8px 10px; font-size: 0.84rem; background: var(--hc-raised); }
+.rr .rr-note.bad { border-color: var(--rg-danger); background: var(--rg-danger-soft); color: var(--rg-danger); }
+.rr .rr-pair { display: flex; align-items: center; gap: 14px; }
+.rr .rr-pair > div { display: grid; gap: 2px; }
+.rr .rr-pick { background: none; border: 0; padding: 0; font: inherit; font-weight: 650; color: var(--rg-ink); text-align: left; cursor: pointer; }
+.rr .rr-pick:hover { color: var(--rg-accent); text-decoration: underline; }
+.rr-table tr[aria-current="true"] td { background: var(--rg-accent-soft); }
+.rr-table tr.breach td:first-child { box-shadow: inset 3px 0 0 var(--rg-danger); }
+.rr .rr-score { display: inline-flex; align-items: baseline; gap: 5px; border-radius: 8px; padding: 1px 8px; font-variant-numeric: tabular-nums; border: 1px solid var(--rg-line); }
+.rr .rr-score small { color: var(--rg-muted); font-size: 0.72rem; }
+.rr .rr-score.over { background: var(--rg-danger-soft); color: var(--rg-danger); border-color: var(--rg-danger); }
+.rr .rr-score.near { background: var(--rg-gold-soft); color: var(--rg-gold-ink); }
+.rr .rr-score.ok { background: var(--rg-success-soft); color: var(--rg-success); }
+.rr .rr-mapbar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+.rr .rr-seg { display: inline-flex; border: 1px solid var(--rg-line); border-radius: 10px; overflow: hidden; }
+.rr .rr-seg button { border: 0; background: var(--rg-surface); color: var(--rg-ink); padding: 5px 12px; font: inherit; font-size: 0.84rem; font-weight: 650; cursor: pointer; }
+.rr .rr-seg button[aria-pressed="true"] { background: var(--rg-accent); color: var(--rg-on-accent); }
+.rr .rr-heat { display: grid; gap: 4px; }
+.rr .rr-heat-row { display: grid; grid-template-columns: 5.5rem repeat(5, minmax(0, 1fr)); gap: 4px; }
+.rr .rr-ax { font-size: 0.78rem; font-weight: 700; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; }
+.rr .rr-ax.x { align-items: center; text-align: center; }
+.rr .rr-ax small { font-weight: 500; color: var(--rg-muted); font-size: 0.68rem; }
+.rr .rr-hc { position: relative; aspect-ratio: 1.5; border-radius: 8px; border: 1px solid var(--rg-line); cursor: pointer; font: inherit; display: grid; place-items: center; color: var(--rg-ink); }
+.rr .rr-hc.ok { background: var(--rg-success-soft); }
+.rr .rr-hc.near { background: var(--rg-gold-soft); }
+.rr .rr-hc.over { background: repeating-linear-gradient(45deg, var(--rg-danger-soft), var(--rg-danger-soft) 6px, var(--surface-hatch, var(--rg-surface)) 6px, var(--surface-hatch, var(--rg-surface)) 8px); border-color: var(--rg-danger); }
+.rr .rr-hc[aria-pressed="true"] { outline: 3px solid var(--rg-accent); outline-offset: 1px; }
+.rr .rr-hc-n { font-size: 1.1rem; font-weight: 760; font-variant-numeric: tabular-nums; }
+.rr .rr-hc-s { position: absolute; right: 5px; bottom: 2px; font-size: 0.64rem; color: var(--rg-muted); }
+.rr .rr-key { margin-top: 10px; font-size: 0.74rem; color: var(--rg-muted); }
+.rr .rr-k { display: inline-block; width: 10px; height: 10px; border-radius: 3px; border: 1px solid var(--rg-line); vertical-align: middle; margin: 0 2px 0 8px; }
+.rr .rr-k.over { background: var(--rg-danger-soft); border-color: var(--rg-danger); }
+.rr .rr-k.near { background: var(--rg-gold-soft); }
+.rr .rr-k.ok { background: var(--rg-success-soft); }

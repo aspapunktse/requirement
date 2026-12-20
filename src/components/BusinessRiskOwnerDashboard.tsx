@@ -6,6 +6,7 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { frameworkLabel } from "@/lib/framework-label";
 import { formatCompliancePercentage } from "@/lib/requirement-status-rules";
 import { RISK_SOURCES, RISK_SOURCE_LABELS, type RiskSourceValue } from "@/lib/risk-source";
+import { RiskAppetiteRollup } from "@/components/RiskAppetiteRollup";
 import { onboardingStatusTone, riskStatusTone } from "@/lib/status-tones";
 import { ONBOARDING_STATUS_LABEL } from "@/lib/internal-audit-system-filter";
 import type { OnboardingStatus } from "@prisma/client";
@@ -264,6 +265,8 @@ export function BusinessRiskOwnerDashboard({
           </div>
         )}
       </section>
+
+      <RiskAppetiteRollup businessUnitId={businessUnitId} />
 
       <section>
         <h2 className="mb-2 text-lg">Risks</h2>

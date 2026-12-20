@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { RISK_TREATMENTS, RISK_TREATMENT_LABEL, ratingScore, ratingStatus, type RiskTreatmentValue } from "@/lib/risk-rating-rules";
 
@@ -27,15 +27,27 @@ const day = (value: string | null) => (value ? value.slice(0, 10) : "");
  * unchanged) and a half-done rating (no residual or no treatment decision) as not rated. Those who `canRate` get a form that records a
  * new rating against the current rubric version; the history lists every rating with its actor, time and rubric version.
  */
-export function RiskRatingPanel({ ratingsUrl, riskTitle, canRate }: { ratingsUrl: string; riskTitle: string; canRate: boolean }) {
-  const [open, setOpen] = useState(false);
+export function RiskRatingPanel({
+  ratingsUrl,
+  riskTitle,
+  canRate,
+  alwaysOpen = false,
+  onRated,
+}: {
+  ratingsUrl: string;
+  riskTitle: string;
+  canRate: boolean;
+  /** Open from the start, without the toggle: the Risk register's detail panel (#636). */
+  alwaysOpen?: boolean;
+  /** Called after a rating is saved, so a page that shows the Risk's current rating can read it again. */
+  onRated?: () => void;
+}) {
+  const [open, setOpen] = useState(alwaysOpen);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(alwaysOpen);
 
-  async function load() {
-    setLoading(true);
-    setLoadError(null);
+  async function fetchPanel() {
     try {
       const response = await fetch(ratingsUrl);
       if (!response.ok) throw new Error();
@@ -46,6 +58,26 @@ export function RiskRatingPanel({ ratingsUrl, riskTitle, canRate }: { ratingsUrl
       setLoading(false);
     }
   }
+
+  function load() {
+    setLoading(true);
+    setLoadError(null);
+    return fetchPanel();
+  }
+
+  // Opened from the start: load once on mount (`loading` already starts true, so nothing is set before the request).
+  useEffect(() => {
+    if (!alwaysOpen) return;
+    fetch(ratingsUrl)
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(setPanel)
+      .catch(() => setLoadError("Failed to load the rating"))
+      .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function toggle() {
     const next = !open;
@@ -58,14 +90,21 @@ export function RiskRatingPanel({ ratingsUrl, riskTitle, canRate }: { ratingsUrl
 
   return (
     <div role="group" aria-label={`Rating of ${riskTitle}`} className="mt-2 flex flex-col gap-2 border-t border-rg-line pt-2 text-sm">
-      <Button variant="outline" aria-expanded={open} onClick={toggle}>
-        {open ? "Hide rating" : "Rating"}
-      </Button>
+      {!alwaysOpen && (
+        <Button variant="outline" aria-expanded={open} onClick={toggle}>
+          {open ? "Hide rating" : "Rating"}
+        </Button>
+      )}
       {open && loading && <p className="text-xs text-rg-muted">Loading…</p>}
       {open && loadError && (
-        <p role="alert" className="text-rg-danger">
-          {loadError}
-        </p>
+        <div className="flex items-center gap-2">
+          <p role="alert" className="text-rg-danger">
+            {loadError}
+          </p>
+          <Button variant="outline" onClick={() => void load()}>
+            Try again
+          </Button>
+        </div>
       )}
       {open && panel && (
         <>
@@ -97,7 +136,10 @@ export function RiskRatingPanel({ ratingsUrl, riskTitle, canRate }: { ratingsUrl
               ))}
             </ul>
           )}
-          {canRate && panel.rubric && <RatingForm key={panel.ratings[0]?.id ?? "none"} ratingsUrl={ratingsUrl} panel={panel} onSaved={() => void load()} />}
+          {canRate && panel.rubric && <RatingForm key={panel.ratings[0]?.id ?? "none"} ratingsUrl={ratingsUrl} panel={panel} onSaved={() => {
+            void load();
+            onRated?.();
+          }} />}
         </>
       )}
     </div>
