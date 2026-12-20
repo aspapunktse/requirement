@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { RISK_TREATMENTS, RISK_TREATMENT_LABEL, isCompleteRating, ratingScore, ratingStatus, type RiskTreatmentValue } from "@/lib/risk-rating-rules";
+import { RISK_TREATMENTS, RISK_TREATMENT_LABEL, ratingScore, ratingStatus, type RiskTreatmentValue } from "@/lib/risk-rating-rules";
 
 type RubricLevel = { axis: "LIKELIHOOD" | "IMPACT"; level: number; label: string };
 type Rating = {
@@ -83,7 +83,7 @@ export function RiskRatingPanel({ ratingsUrl, riskTitle, canRate }: { ratingsUrl
                 <li key={rating.id}>
                   {new Date(rating.ratedAt).toISOString().slice(0, 16).replace("T", " ")} · {rating.actor?.name ?? "Unknown"} · rubric v{rating.rubric.version} · inherent{" "}
                   {rating.inherentLikelihood}×{rating.inherentImpact}={ratingScore(rating.inherentLikelihood, rating.inherentImpact)}
-                  {isCompleteRating(rating)
+                  {rating.residualLikelihood !== null && rating.residualImpact !== null
                     ? `, residual ${rating.residualLikelihood}×${rating.residualImpact}=${ratingScore(rating.residualLikelihood!, rating.residualImpact!)}`
                     : ", no residual yet"}
                   {rating.treatment && `, ${RISK_TREATMENT_LABEL[rating.treatment]} on ${day(rating.treatmentDecidedOn)}`}

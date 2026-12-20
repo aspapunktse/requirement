@@ -44,6 +44,16 @@ describe("RiskRatingPanel (#634)", () => {
     expect(screen.getByText(/a newer rating is in progress/)).toBeInTheDocument();
   });
 
+  it("shows a saved residual even when there is no treatment yet", async () => {
+    const noTreatment = { id: "n", inherentLikelihood: 4, inherentImpact: 4, residualLikelihood: 2, residualImpact: 3, treatment: null, treatmentDecidedOn: null, ratedAt: "2026-12-20T10:00:00.000Z", rubric: { version: 1 }, actor: { name: "Ann" }, controls: [] };
+    vi.stubGlobal("fetch", vi.fn(() => ok(panel([noTreatment]))));
+    render(<RiskRatingPanel ratingsUrl="/r" riskTitle="Risk A" canRate={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "Rating" }));
+    expect(await screen.findByText(/residual 2×3=6/)).toBeInTheDocument();
+    expect(screen.queryByText(/no residual yet/)).toBeNull();
+    expect(screen.getByText(/Not rated: no complete rating yet/)).toBeInTheDocument();
+  });
+
   it("shows a load error", async () => {
     vi.stubGlobal("fetch", vi.fn(() => ok({}, 500)));
     render(<RiskRatingPanel ratingsUrl="/r" riskTitle="Risk A" canRate />);

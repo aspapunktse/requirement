@@ -5,7 +5,7 @@
  * to account for it. A rating with no residual pair or no treatment decision is half-done and counts as not rated.
  */
 import { z } from "zod";
-import { calendarDate } from "@/lib/risk-remediation";
+import { calendarDate } from "@/lib/calendar-date";
 
 export const RISK_TREATMENTS = ["MITIGATE", "ACCEPT", "TRANSFER", "AVOID"] as const;
 export type RiskTreatmentValue = (typeof RISK_TREATMENTS)[number];

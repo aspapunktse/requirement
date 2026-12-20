@@ -3,11 +3,11 @@
  * with its Change Event in the caller's transaction. Everything here takes the transaction client; nothing uses the global one.
  * A Risk with no rating row is a legacy assessment: it keeps its `severity` and `likelihood`, and nothing here changes them.
  */
-import type { Prisma } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { logChangeEvent } from "@/lib/change-events";
 import { getApplicableControl, getApplicableControls, type SystemClassification } from "@/lib/control-assessments";
 import { ratingScore, type RatingBody } from "@/lib/risk-rating-rules";
-import { toCalendarDate } from "@/lib/risk-remediation";
+import { toCalendarDate } from "@/lib/calendar-date";
 
 export { isCompleteRating } from "@/lib/risk-rating-rules";
 
@@ -111,8 +111,18 @@ export async function listMitigatingControlOptions(
   return controls.map((control) => ({ id: control.id, code: control.code, title: control.title }));
 }
 
-/** What the rating panel reads: the history (newest first), the current rubric and the Controls that may be picked. */
-export async function loadRatingPanel(db: Pick<Prisma.TransactionClient, "riskRating" | "riskRubric" | "control">, riskId: string, system: (SystemClassification & { id: string }) | null) {
-  const [ratings, rubric, controlOptions] = await Promise.all([listRiskRatings(db, riskId), getCurrentRubric(db), listMitigatingControlOptions(db, system)]);
-  return { ratings, rubric, controlOptions };
+/**
+ * What the rating panel reads: the history (newest first), the current rubric and the Controls that may be picked. Every read is on
+ * one RepeatableRead snapshot, with the transaction client throughout, so a concurrent rating or Control change can't split them.
+ */
+export function loadRatingPanel(client: Pick<PrismaClient, "$transaction">, riskId: string, system: (SystemClassification & { id: string }) | null) {
+  return client.$transaction(
+    async (tx) => {
+      const ratings = await listRiskRatings(tx, riskId);
+      const rubric = await getCurrentRubric(tx);
+      const controlOptions = await listMitigatingControlOptions(tx, system);
+      return { ratings, rubric, controlOptions };
+    },
+    { isolationLevel: "RepeatableRead", timeout: 30_000, maxWait: 30_000 },
+  );
 }
