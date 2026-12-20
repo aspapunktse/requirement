@@ -2,11 +2,16 @@ import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_USER } from "@/lib/active-user";
-import { loadLeadershipReport } from "@/lib/leadership-reports";
-import { ApproveButton, SharePanel } from "@/components/LeadershipReportApproval";
-import { CommentaryForm, ReportingDateForm } from "@/components/LeadershipReportDraftEditor";
+import { listLeadershipReports, loadLeadershipReport } from "@/lib/leadership-reports";
+import { ReportPicker } from "@/components/LeadershipReportPicker";
+import { ReportSheet, scopeKindLabel } from "@/components/LeadershipReportSheet";
+import { ReportSide } from "@/components/LeadershipReportSide";
+import { monthLabel } from "@/lib/leadership-report-rules";
 
-/** One Leadership Report (#642): live figures and commentary forms for a draft, the stored copy for a approved (frozen) one; the owner approves and shares it, a reader it was shared with only reads it (#643). The fuller design is #644. */
+/**
+ * One Leadership Report as one page (#642, #643, #644; design A of #641): live figures and commentary forms for a draft, the stored copy for
+ * an approved one. The owner approves and shares it, a reader it was shared with only reads it and can export the PDF.
+ */
 export default async function LeadershipReportPage({ params }: PageProps<"/leadership-reports/[id]">) {
   const { id } = await params;
   const user = await getActingUser();
@@ -16,55 +21,41 @@ export default async function LeadershipReportPage({ params }: PageProps<"/leade
   if (result.kind === "not-found") return <p className="p-6 text-rg-muted">Leadership Report not found.</p>;
   if (result.kind === "forbidden") return <p className="p-6 text-rg-muted">Only an Admin, the scope&apos;s Business Risk Owner or the Boundary Owner can open this Leadership Report.</p>;
   const { report } = result;
-  const frozen = report.frozenAt !== null;
   const manages = report.access === "manage";
-  const candidates = manages && frozen ? await prisma.user.findMany({ where: ACTIVE_USER, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }) : [];
+  const [reports, candidates] = await Promise.all([
+    listLeadershipReports(user),
+    manages && report.frozenAt !== null ? prisma.user.findMany({ where: ACTIVE_USER, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }) : [],
+  ]);
 
   return (
-    <div className="mx-auto max-w-2xl p-6">
-      <p className="mb-2 text-sm">
-        <Link href="/leadership-reports" className="underline">
-          Leadership Reports
-        </Link>
-      </p>
-      <h1 className="mb-1 text-2xl">
-        {frozen ? (report.frozenScopeName ?? report.scope.name) : report.scope.name} — {report.month}
-      </h1>
-      <p className="mb-4 text-sm text-rg-muted">
-        {report.scope.kind === "BUSINESS_UNIT" ? "Business Unit" : "Compliance Boundary"} · {frozen ? `Approved${report.approvedByName ? ` by ${report.approvedByName}` : ""}, figures as of ${report.reportingDate}` : `Draft: live figures as of ${report.reportingDate}`}
-      </p>
-      {!frozen && <ReportingDateForm reportId={report.id} reportingDate={report.reportingDate} month={report.month} />}
-      {!frozen && <ApproveButton reportId={report.id} />}
-      <div className="mt-4 flex flex-col gap-4">
-        {report.measures.map((measure) => (
-          <section key={measure.key} className="rounded border border-rg-line p-3">
-            <h2 className="text-base">{measure.label}</h2>
-            <p className="mb-2 text-xs text-rg-muted">{measure.definition}</p>
-            {measure.lines.length === 0 ? (
-              <p className="text-sm text-rg-muted">No figures: nothing was recorded for this scope as of the reporting date.</p>
-            ) : (
-              <ul className="flex flex-col gap-1 text-sm">
-                {measure.lines.map((line) => (
-                  <li key={line.label}>
-                    {line.label}: <strong>{line.value === null ? "—" : `${line.value}%`}</strong> ({line.numerator} of {line.denominator})
-                    {line.trend && (
-                      <span className="block text-xs text-rg-muted">
-                        Trend: {line.trend.map((point) => `${point.asked.slice(0, 7)} ${point.value === null ? "—" : `${point.value}%`}`).join(" · ")}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {frozen ? (
-              <p className="mt-2 text-sm">{measure.commentary ?? <span className="text-rg-muted">No commentary.</span>}</p>
-            ) : (
-              <CommentaryForm reportId={report.id} measureKey={measure.key} label={measure.label} commentary={measure.commentary} />
-            )}
-          </section>
-        ))}
+    <div className="hc lr">
+      <section className="hc-hero" aria-labelledby="lr-title">
+        <div>
+          <span className="hc-eyebrow">Boundaries · Leadership reports</span>
+          <h1 id="lr-title">
+            {report.frozenAt ? (report.frozenScopeName ?? report.scope.name) : report.scope.name}, {monthLabel(report.month)}
+          </h1>
+          <p className="hc-lede">
+            {scopeKindLabel(report.scope.kind)} · {report.frozenAt ? "Approved and frozen." : "A draft: the owner writes the commentary and approves it."}{" "}
+            <Link href="/leadership-reports" className="lr-link">
+              All Leadership Reports
+            </Link>
+          </p>
+        </div>
+      </section>
+      <div className="hc-card">
+        <div className="hc-card-b">
+          <ReportPicker reports={reports} selectedId={report.id} />
+        </div>
       </div>
-      {manages && frozen && <SharePanel reportId={report.id} shares={report.shares} candidates={candidates} />}
+      <div className="lr-cols">
+        <section className="hc-card" aria-labelledby="lr-sheet-h">
+          <div className="hc-card-b">
+            <ReportSheet report={report} />
+          </div>
+        </section>
+        <ReportSide report={report} candidates={candidates} />
+      </div>
     </div>
   );
 }

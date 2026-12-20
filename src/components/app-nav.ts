@@ -60,7 +60,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "corrective-actions", label: "Corrective actions", icon: "audit", href: "/corrective-actions", prefixes: ["/corrective-actions"], allows: (role) => canReadCorrectiveAction({ role }) },
   { key: "soa", label: "SoA", title: "Statement of Applicability", icon: "doc", href: "/statement-of-applicability", prefixes: ["/statement-of-applicability"], allows: everyone },
   // Compliance Boundaries (#418): every signed-in role reads them, so the item sits beside SoA for everyone.
-  { key: "boundaries", label: "Boundaries", title: "Compliance Boundaries", icon: "layers", href: "/compliance-boundaries", prefixes: ["/compliance-boundaries"], allows: everyone },
+  // Leadership Reports (#644) sit under Boundaries, not as an item of their own (product-owner decision on #644): their pages mark Boundaries as current.
+  { key: "boundaries", label: "Boundaries", title: "Compliance Boundaries", icon: "layers", href: "/compliance-boundaries", prefixes: ["/compliance-boundaries", "/leadership-reports"], allows: everyone },
   { key: "frameworks", label: "Frameworks", icon: "layers", href: "/frameworks", prefixes: ["/frameworks"], allows: everyone },
   { key: "help", label: "Help", icon: "book", href: "/help", prefixes: ["/help"], allows: everyone },
   // Product-owner decision 1a on #256: only the role whose page it is. The page admits an Admin too, but the item shows to a Business Risk Owner only.

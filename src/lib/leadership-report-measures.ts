@@ -9,7 +9,9 @@ import {
   percent,
   type ComputedMeasure,
   type MeasureLine,
+  type SystemContribution,
   type TrendPoint,
+  withoutContributions,
 } from "@/lib/leadership-report-rules";
 
 /**
@@ -21,6 +23,8 @@ import {
  * started. Records whose history the app keeps (Risk status, Corrective Action verification, Waiver Approval decision, end and
  * supersession, the daily compliance snapshots) are read as they were. Two things are not versioned and are read as they are now: the
  * scope's membership (a Business Unit's Systems, a Boundary's Systems and the Systems' status) and a Risk's deadline.
+ *
+ * `options.contributions` keeps, on each line, what every System added to it (`MeasureLine.contributions`); the freeze asks for it (#644).
  *
  * Scope: a Business Unit is the Systems that declare it; a Compliance Boundary is its member Systems. Records that belong to no System
  * (an Organization Risk, an Organization-level Corrective Action) are in no scope.
@@ -84,7 +88,8 @@ async function complianceMeasure(db: Db, scope: ReportScope, systems: { counted:
 
   const lines: MeasureLine[] = [];
   for (const framework of frameworks) {
-    const bySeries = [...(series.get(framework.id)?.values() ?? [])];
+    const seriesEntries = [...(series.get(framework.id)?.entries() ?? [])];
+    const bySeries = seriesEntries.map(([, snapshots]) => snapshots);
     const trend: TrendPoint[] = asked.map((date) => {
       let met = 0;
       let applicable = 0;
@@ -107,7 +112,16 @@ async function complianceMeasure(db: Db, scope: ReportScope, systems: { counted:
       };
     });
     const headline = trend[trend.length - 1];
-    lines.push({ label: framework.name, numerator: headline.numerator ?? 0, denominator: headline.denominator ?? 0, value: headline.value, trend });
+    // Each System's own share of the headline: its latest usable snapshot on or before the reporting date (a Business Unit's report only; a Boundary has one series).
+    const contributions: SystemContribution[] = [];
+    for (const [systemId, snapshots] of seriesEntries) {
+      if (systemId === "") continue;
+      let found: SnapshotRow | undefined;
+      for (const row of snapshots) if (row.day.getTime() <= reportingDate.getTime() && (!found || row.day.getTime() > found.day.getTime())) found = row;
+      if (!found || reportingDate.getTime() - found.day.getTime() > MAX_SNAPSHOT_AGE_DAYS * DAY_MS) continue;
+      contributions.push({ systemId, numerator: found.met, denominator: found.met + found.partiallyMet + found.notMet });
+    }
+    lines.push({ label: framework.name, numerator: headline.numerator ?? 0, denominator: headline.denominator ?? 0, value: headline.value, trend, ...(contributions.length > 0 ? { contributions } : {}) });
   }
   return lines;
 }
@@ -123,19 +137,26 @@ function statusAsOf(current: RiskStatus, history: { fromStatus: string | null; t
 
 async function overdueRisksMeasure(db: Db, systemIds: string[], reportingDate: Date): Promise<MeasureLine[]> {
   const end = endOfDay(reportingDate);
-  const risks = systemIds.length === 0 ? [] : await db.risk.findMany({ where: { systemId: { in: systemIds }, createdAt: { lt: end } }, select: { id: true, status: true, deadline: true } });
+  const risks = systemIds.length === 0 ? [] : await db.risk.findMany({ where: { systemId: { in: systemIds }, createdAt: { lt: end } }, select: { id: true, systemId: true, status: true, deadline: true } });
   const history = risks.length === 0 ? [] : await db.statusChange.findMany({ where: { subjectType: "RISK", subjectId: { in: risks.map((risk) => risk.id) } }, orderBy: [{ changedAt: "asc" }, { id: "asc" }], select: { subjectId: true, fromStatus: true, toStatus: true, changedAt: true } });
   const byRisk = new Map<string, typeof history>();
   for (const change of history) byRisk.set(change.subjectId, [...(byRisk.get(change.subjectId) ?? []), change]);
   let open = 0;
   let overdue = 0;
+  const bySystem = new Map<string, SystemContribution>();
   for (const risk of risks) {
     if (statusAsOf(risk.status, byRisk.get(risk.id) ?? [], end) !== "OPEN") continue;
     open += 1;
+    const share = bySystem.get(risk.systemId!) ?? { systemId: risk.systemId!, numerator: 0, denominator: 0 };
+    share.denominator += 1;
     // Overdue: the deadline day has passed; the deadline day itself is not overdue (as for a Check-up's due date).
-    if (risk.deadline !== null && risk.deadline.getTime() < reportingDate.getTime()) overdue += 1;
+    if (risk.deadline !== null && risk.deadline.getTime() < reportingDate.getTime()) {
+      overdue += 1;
+      share.numerator += 1;
+    }
+    bySystem.set(risk.systemId!, share);
   }
-  return [{ label: "Overdue of open Risks", numerator: overdue, denominator: open, value: percent(overdue, open) }];
+  return [{ label: "Overdue of open Risks", numerator: overdue, denominator: open, value: percent(overdue, open), contributions: [...bySystem.values()] }];
 }
 
 async function correctiveActionsMeasure(db: Db, systemIds: string[], reportingDate: Date): Promise<MeasureLine[]> {
@@ -145,29 +166,37 @@ async function correctiveActionsMeasure(db: Db, systemIds: string[], reportingDa
       ? []
       : await db.correctiveAction.findMany({
           where: { checkUp: { is: { systemId: { in: systemIds } } }, createdAt: { lt: end } },
-          select: { status: true, updatedAt: true, revisions: { where: { decision: "VERIFIED" }, select: { decidedAt: true } } },
+          select: { status: true, updatedAt: true, checkUp: { select: { systemId: true } }, revisions: { where: { decision: "VERIFIED" }, select: { decidedAt: true } } },
         });
   let open = 0;
+  const bySystem = new Map<string, SystemContribution>();
   for (const action of actions) {
     // Verified is final. The day it was verified is the decision on its last Verified revision.
     const decided = action.revisions.map((revision) => revision.decidedAt).filter((at): at is Date => at !== null);
     const verifiedAt = action.status !== "VERIFIED" ? null : decided.length > 0 ? new Date(Math.max(...decided.map((at) => at.getTime()))) : action.updatedAt;
-    if (verifiedAt === null || verifiedAt.getTime() >= end.getTime()) open += 1;
+    const systemId = action.checkUp.systemId!;
+    const share = bySystem.get(systemId) ?? { systemId, numerator: 0, denominator: 0 };
+    share.denominator += 1;
+    if (verifiedAt === null || verifiedAt.getTime() >= end.getTime()) {
+      open += 1;
+      share.numerator += 1;
+    }
+    bySystem.set(systemId, share);
   }
-  return [{ label: "Open of all Corrective Actions", numerator: open, denominator: actions.length, value: percent(open, actions.length) }];
+  return [{ label: "Open of all Corrective Actions", numerator: open, denominator: actions.length, value: percent(open, actions.length), contributions: [...bySystem.values()] }];
 }
 
 /** The Waiver Approvals standing on the reporting date: approved by then and not ended, revoked or superseded by then. */
-async function standingWaivers(db: Db, systemIds: string[], reportingDate: Date): Promise<{ expiresOn: Date }[]> {
+async function standingWaivers(db: Db, systemIds: string[], reportingDate: Date): Promise<{ systemId: string; expiresOn: Date }[]> {
   if (systemIds.length === 0) return [];
   const end = endOfDay(reportingDate);
   const rows = await db.waiverApproval.findMany({
     where: { systemId: { in: systemIds }, status: { in: ["APPROVED", "SUPERSEDED", "REVOKED", "ENDED"] }, decidedAt: { lt: end }, expiresOn: { not: null } },
-    select: { expiresOn: true, endedAt: true, supersededBy: { select: { decidedAt: true } } },
+    select: { systemId: true, expiresOn: true, endedAt: true, supersededBy: { select: { decidedAt: true } } },
   });
   return rows
     .filter((row) => (row.endedAt === null || row.endedAt.getTime() >= end.getTime()) && (row.supersededBy?.decidedAt == null || row.supersededBy.decidedAt.getTime() >= end.getTime()))
-    .map((row) => ({ expiresOn: row.expiresOn! }));
+    .map((row) => ({ systemId: row.systemId, expiresOn: row.expiresOn! }));
 }
 
 /** One measure's lines, for the key. */
@@ -183,8 +212,15 @@ async function linesFor(db: Db, key: LeadershipMeasureKey, scope: ReportScope, s
     case "EXPIRED_WAIVER_APPROVALS": {
       const standing = await standingWaivers(db, systems.all, reportingDate);
       const current = key === "CURRENT_WAIVER_APPROVALS";
-      const count = standing.filter((row) => (row.expiresOn.getTime() >= reportingDate.getTime()) === current).length;
-      return [{ label: current ? "Current of standing approvals" : "Expired of standing approvals", numerator: count, denominator: standing.length, value: percent(count, standing.length) }];
+      const matching = standing.filter((row) => (row.expiresOn.getTime() >= reportingDate.getTime()) === current);
+      const bySystem = new Map<string, SystemContribution>();
+      for (const row of standing) {
+        const share = bySystem.get(row.systemId) ?? { systemId: row.systemId, numerator: 0, denominator: 0 };
+        share.denominator += 1;
+        if (matching.includes(row)) share.numerator += 1;
+        bySystem.set(row.systemId, share);
+      }
+      return [{ label: current ? "Current of standing approvals" : "Expired of standing approvals", numerator: matching.length, denominator: standing.length, value: percent(matching.length, standing.length), contributions: [...bySystem.values()] }];
     }
   }
 }
@@ -193,11 +229,12 @@ async function linesFor(db: Db, key: LeadershipMeasureKey, scope: ReportScope, s
  * Every measure of a report for `scope` as of `reportingDate` (a midnight-UTC calendar date), in display order. Call it on a
  * transaction client; the whole report is read from one snapshot when that transaction is RepeatableRead.
  */
-export async function computeLeadershipMeasures(db: Db, scope: ReportScope, reportingDate: Date): Promise<ComputedMeasure[]> {
+export async function computeLeadershipMeasures(db: Db, scope: ReportScope, reportingDate: Date, options: { contributions?: boolean } = {}): Promise<ComputedMeasure[]> {
   const systems = await scopeSystems(db, scope);
   const measures: ComputedMeasure[] = [];
   for (const key of MEASURE_ORDER) {
-    measures.push({ key, label: MEASURE_LABEL[key], definition: MEASURE_DEFINITION[key], asOf: isoDay(reportingDate), lines: await linesFor(db, key, scope, systems, reportingDate) });
+    const measure: ComputedMeasure = { key, label: MEASURE_LABEL[key], definition: MEASURE_DEFINITION[key], asOf: isoDay(reportingDate), lines: await linesFor(db, key, scope, systems, reportingDate) };
+    measures.push(options.contributions ? measure : withoutContributions(measure));
   }
   return measures;
 }

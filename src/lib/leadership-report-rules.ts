@@ -55,7 +55,27 @@ export type MeasureLine = {
   value: number | null;
   /** The compliance trend only: the same figure at earlier dates, oldest first. */
   trend?: TrendPoint[];
+  /**
+   * What each System added to the numerator and the denominator (#644). Stored in a frozen report so a Business Area total can count a
+   * System once even when it declares several of the area's Business Units. Never shown to a reader and never sent by a route: strip it
+   * with `withoutContributions`. A report frozen before #644 has none.
+   */
+  contributions?: SystemContribution[];
 };
+
+export type SystemContribution = { systemId: string; numerator: number; denominator: number };
+
+/** The measure without the per-System contributions behind it: the shape every route and page returns. */
+export function withoutContributions<T extends ComputedMeasure>(measure: T): T {
+  return {
+    ...measure,
+    lines: measure.lines.map((line) => {
+      const copy = { ...line };
+      delete copy.contributions;
+      return copy;
+    }),
+  };
+}
 
 export type TrendPoint = {
   /** The date this point was asked for (`YYYY-MM-DD`). */
@@ -92,6 +112,9 @@ export const percent = (numerator: number, denominator: number): number | null =
 export function monthStart(month: string): Date {
   return new Date(`${month}-01T00:00:00.000Z`);
 }
+
+/** "October 2026" for `2026-10`, in UTC so the server and the browser agree. */
+export const monthLabel = (month: string) => monthStart(month).toLocaleString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
 export const monthKey = (date: Date) => date.toISOString().slice(0, 7);
 
@@ -147,6 +170,8 @@ export const DUPLICATE_REFUSAL = "A Leadership Report for that scope and month a
 // --- Input --------------------------------------------------------------------------------------------------------------------------
 
 const monthString = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use a month like 2026-11");
+
+export const areaMonthSchema = monthString;
 
 export const createLeadershipReportSchema = z
   .object({
