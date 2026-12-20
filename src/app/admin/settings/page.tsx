@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import { getActingUser } from "@/lib/acting-user";
 import { APP_SETTINGS, readAppSettings, SETTING_SECTIONS } from "@/lib/app-settings";
 import { AppSettingsForm } from "@/components/AppSettingsForm";
@@ -22,7 +23,7 @@ export default async function SettingsPage() {
       <h1 className="mb-1 text-2xl">Settings</h1>
       <p className="mb-5 text-sm text-rg-muted">Changes take effect at once. Each App Settings change is recorded in Recent activity.</p>
       <div className="max-w-2xl">
-        <AppSettingsForm sections={SETTING_SECTIONS} definitions={APP_SETTINGS} values={await readAppSettings()} />
+        <AppSettingsForm sections={SETTING_SECTIONS} definitions={APP_SETTINGS} values={await readAppSettings()} reviewGroups={await prisma.reviewGroup.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } })} />
       </div>
       <div className="mt-5">
         <SensitivityLevelsForm levels={await listSensitivityLevels()} defaults={DEFAULT_SENSITIVITY_LEVELS} />
