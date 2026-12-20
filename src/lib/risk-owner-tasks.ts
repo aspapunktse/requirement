@@ -2,6 +2,7 @@ import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TaskRow } from "@/lib/task-row";
 import { OPEN_RISK_STATUS } from "@/lib/risk-analysis";
+import { isCompleteRating } from "@/lib/risk-rating-rules";
 import { systemRiskHref } from "@/lib/risk-roles";
 import { riskSeverityTone } from "@/lib/status-tones";
 import { STRICTLY_READ_ONLY_ROLES } from "@/lib/system-permissions";
@@ -22,7 +23,15 @@ export async function getRiskOwnerTasks(user: { id: string; role: UserRole }): P
   const visible = await visibleSystemsWhere(user);
   const risks = await prisma.risk.findMany({
     where: { ownerId: user.id, status: OPEN_RISK_STATUS, system: { is: visible } },
-    select: { id: true, title: true, severity: true, updatedAt: true, system: { select: { id: true, name: true } } },
+    select: {
+      id: true,
+      title: true,
+      severity: true,
+      updatedAt: true,
+      system: { select: { id: true, name: true } },
+      // The newest rating decides whether the Risk still needs one (#634): none, or a half-done one, is not rated.
+      ratings: { orderBy: [{ ratedAt: "desc" }, { id: "desc" }], take: 1, select: { residualLikelihood: true, residualImpact: true, treatment: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
   return risks.flatMap((risk): TaskRow[] =>
@@ -32,7 +41,7 @@ export async function getRiskOwnerTasks(user: { id: string; role: UserRole }): P
             id: risk.id,
             kind: "Risk",
             title: risk.title,
-            subtitle: `${risk.system.name} · you are the owner`,
+            subtitle: `${risk.system.name} · you are the owner${risk.ratings[0] && isCompleteRating(risk.ratings[0]) ? "" : " · not yet rated"}`,
             tone: riskSeverityTone(risk.severity),
             status: risk.severity.charAt(0) + risk.severity.slice(1).toLowerCase(),
             updatedAt: risk.updatedAt,

@@ -39,6 +39,8 @@ export function OrganizationRiskList({
           canOpenCheckUp={canOpenCheckUp}
           canOpenCorrectiveAction={canOpenCorrectiveAction}
           owners={canManage ? owners : undefined}
+          ratingsUrl={`/api/risks/${risk.id}/ratings`}
+          canRate={canManage}
           onUpdated={(updated) => setRisks((previous) => previous.map((r) => (r.id === updated.id ? updated : r)))}
         />
       ))}

@@ -202,6 +202,8 @@ model User {
   systemDocumentFilesUploaded        SystemDocumentFile[]                @relation("SystemDocumentFileUploadedBy")
   oscalReleasesCreated               OscalRelease[]                      @relation("OscalReleaseCreatedBy")
   statusChanges                      StatusChange[]                      @relation("StatusChangeActor")
+  // The Risk ratings this User recorded (#634); the rating is kept if they are removed.
+  riskRatings                        RiskRating[]                        @relation("RiskRatingActor")
   evidenceItemsCreated               EvidenceItem[]                      @relation("EvidenceItemCreatedBy")
   organizationEvidenceCreated        OrganizationEvidenceItem[]          @relation("OrganizationEvidenceItemCreatedBy")
   evidenceRenewalsReviewed           EvidenceRenewalSetup[]              @relation("EvidenceRenewalReviewer")
@@ -1056,6 +1058,8 @@ model Control {
   // Waiver Approvals of this Control, and the ones that name it as a compensating Control (#603).
   waiverApprovals         WaiverApproval[]
   waiverCompensations     WaiverApprovalCompensatingControl[]
+  // The Risk ratings that name it as a mitigating Control (#634).
+  riskRatings             RiskRatingControl[]
 
   // Deployment Facets this Control is scoped to. Empty means "applies
   // regardless of facet" (how the Annex A seed ships). Must stay empty for
@@ -1549,6 +1553,9 @@ model Risk {
   // Waiver Approvals that link this Risk (#603); deleting the Risk clears the link.
   waiverApprovals WaiverApproval[]
 
+  // Its inherent and residual ratings against the Risk rubric (#634), newest last; none means a legacy assessment.
+  ratings RiskRating[]
+
   @@index([raisedInAnalysisId])
 }
 
@@ -1566,6 +1573,79 @@ model RiskMilestone {
   updatedAt     DateTime  @updatedAt
 
   @@index([riskId])
+}
+
+// The Risk rubric (#634): likelihood 1-5 x impact 1-5, score 1-25, with a label per level. Versioned: a new version is a new row
+// and never edits an old one, so every rating keeps the labels it was made against. Version 1 is seeded by a migration.
+model RiskRubric {
+  id        String            @id @default(cuid())
+  version   Int               @unique
+  name      String
+  createdAt DateTime          @default(now())
+  levels    RiskRubricLevel[]
+  ratings   RiskRating[]
+}
+
+enum RiskRubricAxis {
+  LIKELIHOOD
+  IMPACT
+}
+
+model RiskRubricLevel {
+  id          String         @id @default(cuid())
+  rubricId    String
+  rubric      RiskRubric     @relation(fields: [rubricId], references: [id], onDelete: Cascade)
+  axis        RiskRubricAxis
+  level       Int
+  label       String
+  description String
+
+  @@unique([rubricId, axis, level])
+}
+
+enum RiskTreatment {
+  MITIGATE
+  ACCEPT
+  TRANSFER
+  AVOID
+}
+
+// One rating of a Risk (#634): an inherent and, once made, a residual likelihood and impact against one rubric version, the
+// mitigating Controls and a dated treatment decision. Append-only: a new rating is a new row, so the rows are the Risk's rating
+// history (who, when, which rubric version), and the newest is the current one. A row without a residual rating (or a treatment)
+// is half-done and counts as not rated. The Risk's own `severity` is left as it is. `ratedAt` is when it was recorded;
+// `treatmentDecidedOn` is the calendar date of the decision. `actorId` is cleared if the User is removed.
+model RiskRating {
+  id                 String               @id @default(cuid())
+  riskId             String
+  risk               Risk                 @relation(fields: [riskId], references: [id], onDelete: Cascade)
+  rubricId           String
+  rubric             RiskRubric           @relation(fields: [rubricId], references: [id], onDelete: Restrict)
+  inherentLikelihood Int
+  inherentImpact     Int
+  residualLikelihood Int?
+  residualImpact     Int?
+  treatment          RiskTreatment?
+  treatmentDecidedOn DateTime?            @db.Date
+  controls           RiskRatingControl[]
+  actorId            String?
+  actor              User?                @relation("RiskRatingActor", fields: [actorId], references: [id], onDelete: SetNull)
+  ratedAt            DateTime             @default(now())
+
+  @@index([riskId, ratedAt])
+}
+
+// A mitigating Control a rating names. The Control's code is kept, so history still reads if the Control is later deleted
+// (the link goes with it, Cascade).
+model RiskRatingControl {
+  ratingId    String
+  rating      RiskRating @relation(fields: [ratingId], references: [id], onDelete: Cascade)
+  controlId   String
+  control     Control    @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  controlCode String
+
+  @@id([ratingId, controlId])
+  @@index([controlId])
 }
 
 enum StatusChangeSubject {
@@ -1801,6 +1881,9 @@ enum ChangeEventAction {
   APPROVAL_DECIDED
   SYSTEM_ONBOARDED
   RISK_STATUS_CHANGED
+  // A Risk Owner, an Admin or the System's owner recorded an inherent and residual rating on a Risk (#634). System-scoped, or
+  // System-less for an Organization Risk; the detail names the Risk, the rubric version and the scores.
+  RISK_RATED
   ASSESSMENT_STATUS_CHANGED
   QUERY_OPENED
   QUERY_REPLIED

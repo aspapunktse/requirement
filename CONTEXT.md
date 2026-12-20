@@ -241,6 +241,24 @@ A review of a System that has an ATO (Approved) or is Onboarded when a change to
 **Definition Revision**:
 One edit to the definition text of a Control (title, description, Self-Assessment Question, Intent, Examples) or of a Requirement of a Published Framework (title, text), kept as history: who made it, when, the earlier text, and the kind the editor chose, **substantive** (the default) or **cosmetic** (a typo, a rewording that keeps the meaning). Whoever may edit the definition may choose. A cosmetic change only adds the revision. A substantive one also writes a Change Event on each affected System (for a Control, the Systems with an Assessment on it; for a Requirement, the Systems with its Framework in effective scope that have Assessments on the Controls mapped to it) and starts a **Change Review** on each of those that has an ATO or is Onboarded, over the Controls concerned; a System still in evaluation gets only the Change Event. No Assessment status is reset, so Compliance Percentages and Boundary statements don't drop over a change that may still hold. The Control page and the Requirement in its Framework show the full history; a System's Assessment of a Control shows "definition changed since this was last confirmed" when a substantive change came after the Assessment was last saved. Requirements of a Draft Framework are edited freely, with no history and no re-check. The seed never updates an existing Control, so changes after the first seed go through the app. *(Decided with the product owner 2026-11-29, #46.)*
 
+**Risk rubric**:
+The versioned scale a Risk is rated on (#634): likelihood 1–5 × impact 1–5, so a score of 1–25, with a label for each level (Rare to Almost certain, Negligible to Severe in version 1). A new rubric is a new version; a rating keeps the version it was made against, so its labels never change under it. Not the Risk's `severity`, which is the older High/Medium/Low judgement. The appetite threshold built on it comes later (#635).
+
+**Inherent rating**:
+How bad a Risk is before its mitigating Controls count: a likelihood and an impact on the **Risk rubric**, and their score.
+
+**Residual rating**:
+How bad a Risk is with its **mitigating Controls** in place, on the same rubric. It can't be above the **inherent rating** on either axis, and one below it needs at least one mitigating Control. A rating with an inherent rating but no residual rating or no **treatment decision** is half-done and counts as not rated.
+
+**Mitigating Control**:
+A Control a rating names as reducing the Risk. For a System Risk it must apply to that System; for an Organization Risk it must be an Organizational Control (applicability Organizational or Both).
+
+**Treatment decision**:
+What is to be done about a rated Risk, with the date it was decided: Mitigate, Accept, Transfer or Avoid. Recorded with the rating by those who may log a Risk (an Admin, a Risk Owner, or the System's owner); never by a Business Risk Owner or a Risk Facilitator. Each rating is a new row, so the Risk's rating history shows who rated, when and on which rubric version.
+
+**Legacy assessment**:
+A Risk with no rating yet: it keeps the severity and likelihood it was logged with, and shows as legacy until it is rated against the **Risk rubric**. Nothing rewrites an existing severity.
+
 **Risk Source**:
 Where a Risk came from: requirement non-conformance (a "No" Self-Assessment answer), an audit finding (a Nonconformity), or ad hoc. A Risk Analysis groups Risks by it; other kinds of risk will be added as new sources.
 
