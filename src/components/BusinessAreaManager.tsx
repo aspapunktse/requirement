@@ -62,11 +62,10 @@ export function BusinessAreaManager() {
 
   return (
     <div className="flex flex-col gap-8">
-      <CatalogManager resourcePath="/api/business-areas" resourceKey="businessAreas" itemLabel="Business Area" />
+      <CatalogManager resourcePath="/api/business-areas" resourceKey="businessAreas" itemLabel="Business Area" onChange={reload} />
 
       <section className="border-t border-rg-line pt-4">
         <h2 className="mb-2 text-base">Business Units in each Business Area</h2>
-        <p className="mb-2 text-sm text-rg-muted">Reload this page after adding or removing an area to refresh the choices.</p>
         {error && <p className="mb-2 text-sm text-rg-danger">{error}</p>}
         {loading ? (
           <p>Loading Business Units…</p>
