@@ -261,6 +261,15 @@ describe("Leadership Reports: approval, freeze and sharing (#643)", () => {
       expect({ shares: await shareCount(), events: await events() }).toEqual(before);
     });
 
+    it("refuses a deactivated User with 400, writing no share and no Change Event", async () => {
+      const gone = await prisma.user.create({ data: { email: `test-643-gone-${suffix}@example.com`, name: "Test 643 gone", role: "VIEWER", deactivatedAt: new Date() } });
+      userIds.push(gone.id);
+      const before = { shares: await shareCount(), events: await events() };
+      expect((await shareAs(broId, approvedId, { userIds: [gone.id] })).status).toBe(400);
+      expect((await shareAs(broId, approvedId, { userIds: [readerId, gone.id] })).status).toBe(400);
+      expect({ shares: await shareCount(), events: await events() }).toEqual(before);
+    });
+
     it("keeps an unshared User out of the report, then lets the approver share it with chosen Users, one Change Event for each", async () => {
       expect((await read(readerId, approvedId)).status).toBe(403);
       expect(await listIds(readerId)).not.toContain(approvedId);

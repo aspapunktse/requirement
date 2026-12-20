@@ -1,6 +1,7 @@
 import { Prisma, type LeadershipMeasureKey, type UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
+import { ACTIVE_USER } from "@/lib/active-user";
 import { logChangeEvent } from "@/lib/change-events";
 import { getAssignedScope } from "@/lib/business-risk-owner";
 import { computeLeadershipMeasures, type ReportScope } from "@/lib/leadership-report-measures";
@@ -377,7 +378,7 @@ export async function shareLeadershipReport(user: User, id: string, userIds: str
     const found = await reportForSharing(tx, user, id);
     if (found.kind !== "ok") return found;
     if (found.row.frozenAt === null) return { kind: "not-approved" } as const;
-    const readers = await tx.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } });
+    const readers = await tx.user.findMany({ where: { id: { in: userIds }, ...ACTIVE_USER }, select: { id: true, name: true } });
     if (readers.length !== new Set(userIds).size) return { kind: "unknown-users" } as const;
     const created = await tx.leadershipReportShare.createManyAndReturn({
       data: readers.map((reader) => ({ reportId: id, userId: reader.id, sharedById: user.id })),

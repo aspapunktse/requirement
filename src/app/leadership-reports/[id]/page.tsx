@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
+import { ACTIVE_USER } from "@/lib/active-user";
 import { loadLeadershipReport } from "@/lib/leadership-reports";
 import { ApproveButton, SharePanel } from "@/components/LeadershipReportApproval";
 import { CommentaryForm, ReportingDateForm } from "@/components/LeadershipReportDraftEditor";
@@ -17,7 +18,7 @@ export default async function LeadershipReportPage({ params }: PageProps<"/leade
   const { report } = result;
   const frozen = report.frozenAt !== null;
   const manages = report.access === "manage";
-  const candidates = manages && frozen ? await prisma.user.findMany({ select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }) : [];
+  const candidates = manages && frozen ? await prisma.user.findMany({ where: ACTIVE_USER, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }) : [];
 
   return (
     <div className="mx-auto max-w-2xl p-6">
