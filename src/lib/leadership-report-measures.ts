@@ -121,7 +121,7 @@ async function complianceMeasure(db: Db, scope: ReportScope, systems: { counted:
       if (!found || reportingDate.getTime() - found.day.getTime() > MAX_SNAPSHOT_AGE_DAYS * DAY_MS) continue;
       contributions.push({ systemId, numerator: found.met, denominator: found.met + found.partiallyMet + found.notMet });
     }
-    lines.push({ label: framework.name, numerator: headline.numerator ?? 0, denominator: headline.denominator ?? 0, value: headline.value, trend, ...(contributions.length > 0 ? { contributions } : {}) });
+    lines.push({ label: framework.name, frameworkId: framework.id, numerator: headline.numerator ?? 0, denominator: headline.denominator ?? 0, value: headline.value, trend, ...(contributions.length > 0 ? { contributions } : {}) });
   }
   return lines;
 }
@@ -234,6 +234,8 @@ export async function computeLeadershipMeasures(db: Db, scope: ReportScope, repo
   const measures: ComputedMeasure[] = [];
   for (const key of MEASURE_ORDER) {
     const measure: ComputedMeasure = { key, label: MEASURE_LABEL[key], definition: MEASURE_DEFINITION[key], asOf: isoDay(reportingDate), lines: await linesFor(db, key, scope, systems, reportingDate) };
+    // The freeze also keeps which Systems the measure covers (compliance: those with a Compliance Snapshot series, i.e. the counted ones).
+    if (options.contributions) measure.systemIds = [...(key === "COMPLIANCE_PERCENTAGE" ? systems.counted : systems.all)].sort();
     measures.push(options.contributions ? measure : withoutContributions(measure));
   }
   return measures;

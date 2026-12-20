@@ -216,7 +216,8 @@ describe("Business Area view of Leadership Reports (#644)", () => {
       // An old frozen report: no contributions in its stored measures.
       const measures = await prisma.leadershipReportMeasure.findMany({ where: { reportId: two } });
       for (const measure of measures) {
-        const frozen = measure.frozen as { lines: Record<string, unknown>[] };
+        const frozen = { ...(measure.frozen as { lines: Record<string, unknown>[]; systemIds?: string[] }) };
+        delete frozen.systemIds;
         await prisma.leadershipReportMeasure.update({ where: { id: measure.id }, data: { frozen: { ...frozen, lines: frozen.lines.map((line) => Object.fromEntries(Object.entries(line).filter(([name]) => name !== "contributions"))) } as never } });
       }
       const { json } = await area(adminId, areaId, "2026-09");
@@ -225,17 +226,73 @@ describe("Business Area view of Leadership Reports (#644)", () => {
     });
   });
 
+  describe("a report covers its Systems, so a later report supersedes an earlier one even with nothing to contribute (#644)", () => {
+    it("drops an earlier overdue Risk once the System's last open Risk is closed before the later reporting date", async () => {
+      // A System in units one and two with a single overdue Risk. Unit one reports on 2026-08-10 (the Risk is open and overdue); the Risk is
+      // then closed and unit two reports on 2026-08-31, where the System has no open Risk and so no contribution at all.
+      const x = await prisma.system.create({ data: { name: `Test 644 System x ${suffix}`, vendor: "v", ownerId: roleUserIds.SYSTEM_OWNER, status: "ONBOARDED", businessUnits: { connect: [{ id: unit.one }, { id: unit.two }] } } });
+      systemIds.push(x.id);
+      const risk = await prisma.risk.create({ data: { systemId: x.id, title: `Test 644 Closing ${suffix}`, description: "d", severity: "MEDIUM", likelihood: "MEDIUM", status: "OPEN", deadline: d("2026-07-10"), createdAt: d("2026-07-01") } });
+      const report = async (businessUnitId: string, reportingDate: string) => {
+        const created = await createReport(requestAs(adminId, "/api/leadership-reports", { method: "POST", body: { businessUnitId, month: "2026-08", reportingDate } }));
+        expect(created.status).toBe(201);
+        const id = (await created.json()).report.id as string;
+        expect((await approve(requestAs(adminId, `/api/leadership-reports/${id}/approve`, { method: "POST" }), ctx({ id }))).status).toBe(200);
+      };
+      await report(unit.one, "2026-08-10");
+      const early = await area(adminId, areaId, "2026-08");
+      expect(totalLine(early.json, "OVERDUE_RISKS")[0]).toMatchObject({ numerator: 1 }); // the overdue Risk counts while it is the latest word
+      await prisma.risk.update({ where: { id: risk.id }, data: { status: "CLOSED" } });
+      await report(unit.two, "2026-08-31");
+      const { json } = await area(adminId, areaId, "2026-08");
+      expect(json.view.total.mayCountSystemTwice).toBe(false);
+      // a, the shared System and b each have one open Risk, none overdue on those dates; the closed Risk no longer counts.
+      expect(totalLine(json, "OVERDUE_RISKS")).toEqual([{ label: "Overdue of open Risks", numerator: 0, denominator: 3, value: 0 }]);
+    });
+  });
+
   describe("buildAreaTotal", () => {
+    const risks = (reportingDate: string, unitName: string, systemIds: string[], contributions: { systemId: string; numerator: number; denominator: number }[]) => ({
+      unitName,
+      reportingDate,
+      measures: [{ key: "OVERDUE_RISKS" as const, label: "Overdue Risks", definition: "d", asOf: reportingDate, commentary: null, systemIds, lines: [{ label: "L", numerator: 0, denominator: 0, value: null, contributions }] }],
+    });
+    const pooledRisks = (total: ReturnType<typeof buildAreaTotal>) => total!.measures.find((m) => m.key === "OVERDUE_RISKS")!.lines;
+
     it("takes a System's contribution from the report with the later reporting date, and is null with no report", () => {
       expect(buildAreaTotal([])).toBeNull();
-      const measure = (reportingDate: string, numerator: number) => ({
-        unitName: reportingDate,
-        reportingDate,
-        measures: [{ key: "OVERDUE_RISKS" as const, label: "Overdue Risks", definition: "d", asOf: reportingDate, commentary: null, lines: [{ label: "L", numerator, denominator: 4, value: null, contributions: [{ systemId: "s1", numerator, denominator: 4 }] }] }],
-      });
-      const total = buildAreaTotal([measure("2026-10-15", 1), measure("2026-10-31", 3)])!;
-      expect(total.measures.find((m) => m.key === "OVERDUE_RISKS")!.lines).toEqual([{ label: "L", numerator: 3, denominator: 4, value: 75 }]);
+      const total = buildAreaTotal([risks("2026-10-15", "A", ["s1"], [{ systemId: "s1", numerator: 1, denominator: 4 }]), risks("2026-10-31", "B", ["s1"], [{ systemId: "s1", numerator: 3, denominator: 4 }])])!;
+      expect(pooledRisks(total)).toEqual([{ label: "L", numerator: 3, denominator: 4, value: 75 }]);
       expect(total.systems).toBe(1);
+    });
+
+    it("lets a later report with no contribution for a System supersede an earlier nonzero one (the last open Risk closed)", () => {
+      const early = risks("2026-10-15", "A", ["s1", "s2"], [{ systemId: "s1", numerator: 1, denominator: 1 }, { systemId: "s2", numerator: 0, denominator: 1 }]);
+      const late = risks("2026-10-31", "B", ["s1"], []); // s1 now has no open Risk, so nothing to contribute
+      const total = buildAreaTotal([early, late])!;
+      expect(pooledRisks(total)).toEqual([{ label: "L", numerator: 0, denominator: 1, value: 0 }]); // s1 from the later report (zero), s2 from the early one
+      expect(total.systems).toBe(2);
+    });
+
+    it("pools compliance by Framework id: two versions with the same name stay apart, and a rename does not split one", () => {
+      const compliance = (reportingDate: string, unitName: string, lines: { label: string; frameworkId: string; contributions: { systemId: string; numerator: number; denominator: number }[] }[]) => ({
+        unitName,
+        reportingDate,
+        measures: [{ key: "COMPLIANCE_PERCENTAGE" as const, label: "Compliance", definition: "d", asOf: reportingDate, commentary: null, systemIds: ["s1", "s2"], lines: lines.map((line) => ({ ...line, numerator: 0, denominator: 0, value: null })) }],
+      });
+      const one = compliance("2026-10-31", "A", [
+        { label: "ISO 27001", frameworkId: "f-v1", contributions: [{ systemId: "s1", numerator: 5, denominator: 10 }] },
+        { label: "ISO 27001", frameworkId: "f-v2", contributions: [{ systemId: "s1", numerator: 8, denominator: 10 }] },
+      ]);
+      one.measures[0].systemIds = ["s1"]; // unit A declares s1 only; unit B declares both
+      const two = compliance("2026-10-30", "B", [{ label: "ISO 27001 (renamed)", frameworkId: "f-v1", contributions: [{ systemId: "s2", numerator: 3, denominator: 10 }] }]);
+      const lines = buildAreaTotal([one, two])!.measures.find((m) => m.key === "COMPLIANCE_PERCENTAGE")!.lines;
+      expect(lines).toHaveLength(2);
+      expect(lines.map((line) => [line.numerator, line.denominator])).toEqual(expect.arrayContaining([[8, 10], [8, 20]])); // v2: s1 (8 of 10); v1: s1 from A and s2 from B (5+3 of 20)
+      // A compliance line without a Framework id (frozen before it) makes the total fall back and say so.
+      const old = compliance("2026-10-31", "C", [{ label: "ISO 27001", frameworkId: "x", contributions: [] }]);
+      delete (old.measures[0].lines[0] as { frameworkId?: string }).frameworkId;
+      expect(buildAreaTotal([old, two])!.mayCountSystemTwice).toBe(true);
     });
   });
 });

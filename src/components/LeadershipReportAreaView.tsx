@@ -165,8 +165,8 @@ export function AreaView({ areas, defaultMonth }: { areas: { id: string; name: s
                                     </td>
                                   </tr>,
                                 ]
-                              : measure.lines.map((line) => (
-                                  <tr key={`${measure.key}:${line.label}`}>
+                              : measure.lines.map((line, index) => (
+                                  <tr key={`${measure.key}:${index}`}>
                                     <td>{measure.label}</td>
                                     <td>{line.label}</td>
                                     <td>
