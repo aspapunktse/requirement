@@ -362,6 +362,14 @@ function refuseDueDate(dueDate: string, now: Date) {
 
 /** Creates a draft Internal Audit by `createdById`, or throws an `InternalAuditError` (400). */
 export async function createInternalAudit(input: InternalAuditInput, createdById: string, now = new Date()) {
+  return prisma.$transaction((tx) => createInternalAuditIn(tx, input, createdById, now));
+}
+
+/**
+ * `createInternalAudit` in the caller's transaction, so a caller can make the audit and something that points at it (an Audit Plan
+ * entry, #638) together. Every query uses `tx`; a refusal throws before anything is written.
+ */
+export async function createInternalAuditIn(tx: Prisma.TransactionClient, input: InternalAuditInput, createdById: string, now = new Date()) {
   const draft = {
     title: input.title ?? "",
     controlIds: unique(input.controlIds ?? []),
@@ -373,23 +381,21 @@ export async function createInternalAudit(input: InternalAuditInput, createdById
   refuseDueDate(draft.dueDate!, now);
   refuseLongQuestions(input.firstQuestions);
 
-  return prisma.$transaction(async (tx) => {
-    await requireExisting(tx, draft.controlIds, draft.systemIds);
-    const audit = await tx.internalAudit.create({
-      data: {
-        title: draft.title.trim(),
-        scopeDescription: (input.scopeDescription ?? "").trim(),
-        dueDate: parseCalendarDate(draft.dueDate!)!,
-        includeOrganization: draft.includeOrganization,
-        createdById,
-        controls: { create: draft.controlIds.map((controlId) => ({ controlId })) },
-        systems: { create: draft.systemIds.map((systemId) => ({ systemId })) },
-      },
-      select: { id: true },
-    });
-    await seedDefaultQuestions(tx, audit.id, draft.controlIds, input.firstQuestions);
-    return audit.id;
+  await requireExisting(tx, draft.controlIds, draft.systemIds);
+  const audit = await tx.internalAudit.create({
+    data: {
+      title: draft.title.trim(),
+      scopeDescription: (input.scopeDescription ?? "").trim(),
+      dueDate: parseCalendarDate(draft.dueDate!)!,
+      includeOrganization: draft.includeOrganization,
+      createdById,
+      controls: { create: draft.controlIds.map((controlId) => ({ controlId })) },
+      systems: { create: draft.systemIds.map((systemId) => ({ systemId })) },
+    },
+    select: { id: true },
   });
+  await seedDefaultQuestions(tx, audit.id, draft.controlIds, input.firstQuestions);
+  return audit.id;
 }
 
 /**
