@@ -56,7 +56,7 @@ describe("Leadership Reports: the record, measures and freeze (#642)", () => {
   const createdReportIds: string[] = [];
   const userIds: string[] = [];
 
-  const events = () => prisma.changeEvent.count({ where: { action: "LEADERSHIP_REPORT_CHANGED" } });
+  const events = () => prisma.changeEvent.count({ where: { action: "LEADERSHIP_REPORT_CHANGED", actorId: { in: userIds } } });
   const reports = () => prisma.leadershipReport.count({ where: { OR: [{ businessUnitId: { in: [unitId, otherUnitId] } }, { boundaryId: { in: [boundaryId, otherBoundaryId, retiredBoundaryId] } }] } });
   async function create(userId: string | null, body: Record<string, unknown>) {
     const response = await createReport(requestAs(userId, "/api/leadership-reports", { method: "POST", body }));

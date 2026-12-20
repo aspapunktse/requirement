@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
+import { prisma } from "@/lib/prisma";
+import { ACTIVE_USER } from "@/lib/active-user";
 import { loadLeadershipReport } from "@/lib/leadership-reports";
+import { ApproveButton, SharePanel } from "@/components/LeadershipReportApproval";
 import { CommentaryForm, ReportingDateForm } from "@/components/LeadershipReportDraftEditor";
 
-/** One Leadership Report (#642): live figures and commentary forms for a draft, the stored copy for a frozen one. The fuller design is #644. */
+/** One Leadership Report (#642): live figures and commentary forms for a draft, the stored copy for a approved (frozen) one; the owner approves and shares it, a reader it was shared with only reads it (#643). The fuller design is #644. */
 export default async function LeadershipReportPage({ params }: PageProps<"/leadership-reports/[id]">) {
   const { id } = await params;
   const user = await getActingUser();
@@ -14,6 +17,8 @@ export default async function LeadershipReportPage({ params }: PageProps<"/leade
   if (result.kind === "forbidden") return <p className="p-6 text-rg-muted">Only an Admin, the scope&apos;s Business Risk Owner or the Boundary Owner can open this Leadership Report.</p>;
   const { report } = result;
   const frozen = report.frozenAt !== null;
+  const manages = report.access === "manage";
+  const candidates = manages && frozen ? await prisma.user.findMany({ where: ACTIVE_USER, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }) : [];
 
   return (
     <div className="mx-auto max-w-2xl p-6">
@@ -26,9 +31,10 @@ export default async function LeadershipReportPage({ params }: PageProps<"/leade
         {frozen ? (report.frozenScopeName ?? report.scope.name) : report.scope.name} — {report.month}
       </h1>
       <p className="mb-4 text-sm text-rg-muted">
-        {report.scope.kind === "BUSINESS_UNIT" ? "Business Unit" : "Compliance Boundary"} · {frozen ? `Frozen, figures as of ${report.reportingDate}` : `Draft: live figures as of ${report.reportingDate}`}
+        {report.scope.kind === "BUSINESS_UNIT" ? "Business Unit" : "Compliance Boundary"} · {frozen ? `Approved${report.approvedByName ? ` by ${report.approvedByName}` : ""}, figures as of ${report.reportingDate}` : `Draft: live figures as of ${report.reportingDate}`}
       </p>
       {!frozen && <ReportingDateForm reportId={report.id} reportingDate={report.reportingDate} month={report.month} />}
+      {!frozen && <ApproveButton reportId={report.id} />}
       <div className="mt-4 flex flex-col gap-4">
         {report.measures.map((measure) => (
           <section key={measure.key} className="rounded border border-rg-line p-3">
@@ -58,6 +64,7 @@ export default async function LeadershipReportPage({ params }: PageProps<"/leade
           </section>
         ))}
       </div>
+      {manages && frozen && <SharePanel reportId={report.id} shares={report.shares} candidates={candidates} />}
     </div>
   );
 }

@@ -20,7 +20,7 @@ export function writeResponse(result: WriteResult): NextResponse | null {
   }
 }
 
-/** One report: live values for a draft, the stored copy for a frozen one. Only the scope's owners and Admins read it until sharing arrives (#643). */
+/** One report: live values for a draft, the stored copy for a frozen one. The scope's owners and Admins read a draft or an approved report; a User it was shared with reads the approved report only (#643). */
 export async function GET(request: NextRequest, ctx: RouteContext<"/api/leadership-reports/[id]">) {
   const auth = await authenticate(request);
   if ("response" in auth) return auth.response;
