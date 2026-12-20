@@ -154,6 +154,12 @@ model User {
   leadershipReportsFrozen            LeadershipReport[]                  @relation("LeadershipReportFrozenBy")
   // Leadership Reports shared with this User (#643); the shares go with the User. And the shares this User made (the share stays, who made it clears).
   leadershipReportShares             LeadershipReportShare[]             @relation("LeadershipReportShareReader")
+  auditPlansCreated                  AuditPlan[]                         @relation("AuditPlanCreatedBy")
+  auditPlansSubmitted                AuditPlan[]                         @relation("AuditPlanSubmittedBy")
+  auditPlansReturned                 AuditPlan[]                         @relation("AuditPlanReturnedBy")
+  auditPlansApproved                 AuditPlan[]                         @relation("AuditPlanApprovedBy")
+  auditPlanOverrides                 AuditPlanOverride[]                 @relation("AuditPlanOverrideBy")
+  auditPlanLinks                     AuditPlanEntry[]                    @relation("AuditPlanEntryLinkedBy")
   leadershipReportSharesMade         LeadershipReportShare[]             @relation("LeadershipReportShareSharedBy")
   leadershipCommentaryWritten        LeadershipReportMeasure[]           @relation("LeadershipCommentaryBy")
   boundaryJustificationsChanged      BoundaryExclusionJustification[]    @relation("BoundaryJustificationChangedBy")
@@ -300,6 +306,8 @@ enum DataProcessingAgreementStatus {
 // A system or cloud solution being onboarded into the enterprise.
 model System {
   id                          String                         @id @default(cuid())
+  // Audit Plan entries for this System (#638). Restrict: a System on a plan can't be deleted.
+  auditPlanEntries            AuditPlanEntry[]
   name                        String
   // The legacy free-text vendor name (#357). Since #561 a System links to a shared Vendor (`vendorRecord`) instead; this string
   // is no longer edited, and is shown only while the System has no link (an unresolved legacy row). Linking them is #562.
@@ -1056,6 +1064,8 @@ enum ControlApplicability {
 // A reusable control definition (security, legal, compliance, operational, etc.)
 model Control {
   id                     String               @id @default(cuid())
+  // Audit Plan entries for this Control (#638). Restrict: a Control on a plan can't be deleted.
+  auditPlanEntries       AuditPlanEntry[]
   code                   String               @unique // e.g. SEC-001
   title                  String
   description            String
@@ -1643,21 +1653,21 @@ enum RiskTreatment {
 // is half-done and counts as not rated. The Risk's own `severity` is left as it is. `ratedAt` is when it was recorded;
 // `treatmentDecidedOn` is the calendar date of the decision. `actorId` is cleared if the User is removed.
 model RiskRating {
-  id                 String               @id @default(cuid())
+  id                 String              @id @default(cuid())
   riskId             String
-  risk               Risk                 @relation(fields: [riskId], references: [id], onDelete: Cascade)
+  risk               Risk                @relation(fields: [riskId], references: [id], onDelete: Cascade)
   rubricId           String
-  rubric             RiskRubric           @relation(fields: [rubricId], references: [id], onDelete: Restrict)
+  rubric             RiskRubric          @relation(fields: [rubricId], references: [id], onDelete: Restrict)
   inherentLikelihood Int
   inherentImpact     Int
   residualLikelihood Int?
   residualImpact     Int?
   treatment          RiskTreatment?
-  treatmentDecidedOn DateTime?            @db.Date
+  treatmentDecidedOn DateTime?           @db.Date
   controls           RiskRatingControl[]
   actorId            String?
-  actor              User?                @relation("RiskRatingActor", fields: [actorId], references: [id], onDelete: SetNull)
-  ratedAt            DateTime             @default(now())
+  actor              User?               @relation("RiskRatingActor", fields: [actorId], references: [id], onDelete: SetNull)
+  ratedAt            DateTime            @default(now())
 
   @@index([riskId, ratedAt])
 }
@@ -1916,6 +1926,8 @@ enum ChangeEventAction {
   // A Leadership Report was created, its reporting date changed, its commentary on a measure written or changed, or it was frozen (#642).
   // System-less, actor the User who did it; the detail names the scope, the month and what changed.
   LEADERSHIP_REPORT_CHANGED
+  // An Audit Plan was created, changed, submitted, decided or revised, or an entry's audit was started or linked (#638). System-less.
+  AUDIT_PLAN_CHANGED
   ASSESSMENT_STATUS_CHANGED
   QUERY_OPENED
   QUERY_REPLIED
@@ -2121,6 +2133,8 @@ enum CheckUpAnswer {
 // Change Event: F-CE.1 logs Check-ups being evaluated, not an audit being planned.
 model InternalAudit {
   id                  String              @id @default(cuid())
+  // The Audit Plan entries this audit was started from or linked to (#638). SetNull: deleting a draft audit just clears the link.
+  auditPlanEntries    AuditPlanEntry[]
   title               String
   scopeDescription    String              @default("")
   // A calendar date (UTC), the due date every Check-up of the audit will carry.
@@ -2799,21 +2813,23 @@ model ControlPackControl {
 // Boundary Owner (#418, ADR 0016, CONTEXT.md "Compliance Boundary"). Unique by name. Deleting the Business Unit or the
 // Boundary Owner's User keeps the Boundary and clears the field. Nothing reads the Frameworks for applicability yet (#419).
 model ComplianceBoundary {
-  id                String        @id @default(cuid())
-  name              String        @unique
+  id                String           @id @default(cuid())
+  // Audit Plan entries for this Boundary (#638). Restrict: a Boundary on a plan can't be deleted.
+  auditPlanEntries  AuditPlanEntry[]
+  name              String           @unique
   description       String?
   businessUnitId    String?
-  businessUnit      BusinessUnit? @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+  businessUnit      BusinessUnit?    @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
   boundaryOwnerId   String?
-  boundaryOwner     User?         @relation("BoundaryOwner", fields: [boundaryOwnerId], references: [id], onDelete: SetNull)
+  boundaryOwner     User?            @relation("BoundaryOwner", fields: [boundaryOwnerId], references: [id], onDelete: SetNull)
   // Retired for good (#424): set once, never cleared. A retired Boundary brings no Framework into any scope and is read-only;
   // its Frameworks and members stay as the record.
   retiredAt         DateTime?
   retiredById       String?
-  retiredBy         User?         @relation("BoundaryRetiredBy", fields: [retiredById], references: [id], onDelete: SetNull)
+  retiredBy         User?            @relation("BoundaryRetiredBy", fields: [retiredById], references: [id], onDelete: SetNull)
   retirementComment String?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   frameworks              ComplianceBoundaryFramework[]
   systems                 ComplianceBoundarySystem[]
@@ -3293,4 +3309,114 @@ model LeadershipReportShare {
   @@unique([reportId, userId])
   @@index([userId])
   @@index([sharedById])
+}
+
+// The Audit Plan (#638, slice 1 of #555): the annual plan of which Systems, Compliance Boundaries and Organization Controls the Internal
+// Auditors will audit in a calendar year, ranked by a transparent score. One row per revision: (year, revision) is unique and the first
+// revision is 1. An Internal Auditor drafts and submits it (DRAFT, then SUBMITTED), an Admin approves it (APPROVED) or sends it back with
+// a reason (RETURNED, which the auditor edits and submits again). Approval stores every entry's score parts, score and rank as at that
+// moment (`AuditPlanEntry.frozen`) and nothing about the entries changes afterwards. A later change is a new revision (DRAFT again) made
+// from the approved one; approving it makes the earlier revision SUPERSEDED. Two partial unique indexes, written by hand in the migration
+// (`prisma migrate diff` ignores them), keep one open revision (DRAFT, SUBMITTED or RETURNED) and one APPROVED revision per year.
+// The first `capacity` entries by rank are "in plan"; only those start or link an Internal Audit.
+enum AuditPlanStatus {
+  DRAFT
+  SUBMITTED
+  RETURNED
+  APPROVED
+  SUPERSEDED
+}
+
+enum AuditPlanEntryKind {
+  SYSTEM
+  BOUNDARY
+  CONTROL
+}
+
+model AuditPlan {
+  id            String          @id @default(cuid())
+  year          Int
+  revision      Int             @default(1)
+  status        AuditPlanStatus @default(DRAFT)
+  // How many audits the year holds: the top `capacity` entries by rank are in the plan.
+  capacity      Int             @default(8)
+  createdById   String?
+  createdBy     User?           @relation("AuditPlanCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  submittedAt   DateTime?
+  submittedById String?
+  submittedBy   User?           @relation("AuditPlanSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  // The latest send-back: kept while the plan is RETURNED and after it is submitted again, as history.
+  returnedAt    DateTime?
+  returnedById  String?
+  returnedBy    User?           @relation("AuditPlanReturnedBy", fields: [returnedById], references: [id], onDelete: SetNull)
+  returnReason  String?
+  // Set together with APPROVED: the moment the scores were taken.
+  approvedAt    DateTime?
+  approvedById  String?
+  approvedBy    User?           @relation("AuditPlanApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  entries AuditPlanEntry[]
+
+  @@unique([year, revision])
+  @@index([createdById])
+  @@index([submittedById])
+  @@index([returnedById])
+  @@index([approvedById])
+}
+
+// One thing on the plan: exactly one of a System, a Compliance Boundary or an Organization Control (CHECK in the migration, ignored by
+// `migrate diff`). Restrict on all three: a plan is a record, so what it names can't be deleted from under it. `frozen` is null while the
+// plan is open and holds the name, score parts, score, ranks and in-plan flag as at approval afterwards. `internalAuditId` links the
+// Internal Audit started from the entry or linked to it; deleting a draft audit clears the link.
+model AuditPlanEntry {
+  id              String              @id @default(cuid())
+  planId          String
+  plan            AuditPlan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  kind            AuditPlanEntryKind
+  systemId        String?
+  system          System?             @relation(fields: [systemId], references: [id], onDelete: Restrict)
+  boundaryId      String?
+  boundary        ComplianceBoundary? @relation(fields: [boundaryId], references: [id], onDelete: Restrict)
+  controlId       String?
+  control         Control?            @relation(fields: [controlId], references: [id], onDelete: Restrict)
+  createdAt       DateTime            @default(now())
+  frozen          Json?
+  internalAuditId String?
+  internalAudit   InternalAudit?      @relation(fields: [internalAuditId], references: [id], onDelete: SetNull)
+  auditLinkedAt   DateTime?
+  auditLinkedById String?
+  auditLinkedBy   User?               @relation("AuditPlanEntryLinkedBy", fields: [auditLinkedById], references: [id], onDelete: SetNull)
+
+  overrides AuditPlanOverride[]
+
+  @@unique([planId, systemId])
+  @@unique([planId, boundaryId])
+  @@unique([planId, controlId])
+  @@unique([planId, internalAuditId])
+  @@index([systemId])
+  @@index([boundaryId])
+  @@index([controlId])
+  @@index([internalAuditId])
+  @@index([auditLinkedById])
+}
+
+// The history of an entry's rank overrides, append-only: setting or changing an override adds a row with the rank asked for and the
+// required reason, removing it adds a row with a null rank and a reason. The entry's current override is its newest row, if that row's
+// rank is not null. Cascade from the entry (only test fixtures delete plans).
+model AuditPlanOverride {
+  id          String         @id @default(cuid())
+  entryId     String
+  entry       AuditPlanEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  rank        Int?
+  reason      String
+  // The rank the score alone gave the entry when the override was made (context for the approver).
+  scoreRank   Int
+  createdById String?
+  createdBy   User?          @relation("AuditPlanOverrideBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime       @default(now())
+
+  @@index([entryId, createdAt])
+  @@index([createdById])
 }
