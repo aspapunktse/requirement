@@ -15,6 +15,7 @@ import {
   type ComputedMeasure,
   type FrozenMeasure,
   type ReportScopeRef,
+  withoutContributions,
 } from "@/lib/leadership-report-rules";
 
 /**
@@ -209,7 +210,7 @@ export async function loadLeadershipReport(user: User, id: string): Promise<Load
       // A frozen report is read from what was stored, and nothing else.
       measures = MEASURE_ORDER.flatMap((key) => {
         const frozen = stored.get(key)?.frozen as FrozenMeasure | null | undefined;
-        return frozen ? [frozen] : [];
+        return frozen ? [withoutContributions(frozen)] : [];
       });
     } else {
       const scope: ReportScope = row.businessUnitId !== null ? { businessUnitId: row.businessUnitId } : { boundaryId: row.boundaryId! };
@@ -221,6 +222,20 @@ export async function loadLeadershipReport(user: User, id: string): Promise<Load
       : [];
     return { kind: "ok", report: { ...summary, frozenScopeName: row.frozenScopeName, approvedByName: row.frozenBy?.name ?? null, shares, measures } } as const;
   }, READ_SNAPSHOT);
+}
+
+export type PrintableResult = LoadResult | { kind: "not-approved" };
+
+/**
+ * The report for the print view (#644): the approved report exactly as `loadLeadershipReport` reads it for this user, so the same people
+ * may print it, with the share list removed (a PDF holds the frozen figures, definitions and commentary only). A draft is `not-approved`
+ * for whoever may read it, and a refusal stays a refusal.
+ */
+export async function loadPrintableReport(user: User, id: string): Promise<PrintableResult> {
+  const result = await loadLeadershipReport(user, id);
+  if (result.kind !== "ok") return result;
+  if (result.report.frozenAt === null) return { kind: "not-approved" };
+  return { kind: "ok", report: { ...result.report, shares: [] } };
 }
 
 // --- Writes on a draft ---------------------------------------------------------------------------------------------------------------
@@ -302,7 +317,8 @@ export async function freezeLeadershipReport(tx: Tx, reportId: string, actorId: 
   });
   const scope = scopeOf(row);
   const refScope: ReportScope = row.businessUnitId !== null ? { businessUnitId: row.businessUnitId } : { boundaryId: row.boundaryId! };
-  const live = await computeLeadershipMeasures(tx, refScope, row.reportingDate);
+  // The freeze keeps each System's contribution too, for the Business Area total (#644).
+  const live = await computeLeadershipMeasures(tx, refScope, row.reportingDate, { contributions: true });
   const commentary = new Map(row.measures.map((measure) => [measure.key, measure]));
   const frozen: FrozenMeasure[] = [];
   for (const measure of live) {
@@ -313,7 +329,7 @@ export async function freezeLeadershipReport(tx: Tx, reportId: string, actorId: 
   }
   await tx.leadershipReport.update({ where: { id: reportId }, data: { frozenScopeName: scope.name } });
   await logChangeEvent(null, "LEADERSHIP_REPORT_CHANGED", `Leadership Report for ${scopeText(scope)}, ${monthName(row.month)}, as of ${row.reportingDate.toISOString().slice(0, 10)}, approved and frozen`, actorId, tx);
-  return { kind: "frozen", measures: frozen };
+  return { kind: "frozen", measures: frozen.map(withoutContributions) };
 }
 
 // --- Approval -------------------------------------------------------------------------------------------------------------------------

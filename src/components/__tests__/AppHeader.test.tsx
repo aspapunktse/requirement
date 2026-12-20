@@ -173,6 +173,8 @@ describe("AppHeader: main navigation", () => {
     ["/internal-audits/a1", "Internal Audits"],
     ["/statement-of-applicability", "SoA"],
     ["/compliance-boundaries/b1", "Boundaries"],
+    ["/leadership-reports", "Boundaries"],
+    ["/leadership-reports/r1/print", "Boundaries"],
     ["/frameworks/f1", "Frameworks"],
     ["/help/tasks/compare-candidates", "Help"],
   ])("marks only the item for %s as current", (path, label) => {
