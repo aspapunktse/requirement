@@ -403,6 +403,7 @@ describe("AppHeader: Ctrl+K palette", () => {
       "Systems",
       "Comparisons",
       "Vendors",
+      "Processing Activities",
       "Waiver Approvals",
       "Information Types",
       "Document Requirements",
@@ -446,7 +447,7 @@ describe("AppHeader: Ctrl+K palette", () => {
     const dialog = screen.getByRole("dialog");
     const options = within(dialog).getAllByRole("option");
     expect(options[0]).toHaveTextContent("Review the cloud policy");
-    expect(options).toHaveLength(21);
+    expect(options).toHaveLength(22);
     expect(within(dialog).getByRole("combobox")).toHaveAttribute("placeholder", "Jump to a task…");
     const groups = within(dialog)
       .getAllByText(/^(Tasks|Go to|Theme)$/)
@@ -520,7 +521,7 @@ describe("AppHeader: Ctrl+K palette", () => {
     const labels = within(screen.getByRole("dialog"))
       .getAllByRole("option")
       .map((o) => o.querySelector("span")?.textContent);
-    expect(labels.filter((label) => !label?.startsWith("Theme: "))).toEqual(["Home", "Comparisons", "Vendors", "Waiver Approvals", "Information Types", "Document Requirements", "Controls", "Policies", "Risks", "Check-ups", "Statement of Applicability", "Compliance Boundaries", "Frameworks", "Help"]);
+    expect(labels.filter((label) => !label?.startsWith("Theme: "))).toEqual(["Home", "Comparisons", "Vendors", "Processing Activities", "Waiver Approvals", "Information Types", "Document Requirements", "Controls", "Policies", "Risks", "Check-ups", "Statement of Applicability", "Compliance Boundaries", "Frameworks", "Help"]);
   });
 
   it("lists Comparisons under Systems in Go to, with Systems as its meta, and leaves it out on its own pages", async () => {

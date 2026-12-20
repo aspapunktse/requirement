@@ -7,10 +7,13 @@ import type { AppSettingDefinition, AppSettingValue } from "@/lib/app-settings";
 const INPUT_CLASS =
   "rounded-[var(--rg-radius-md)] border border-rg-line bg-rg-surface p-2 text-sm text-rg-ink";
 
+/** A Review Group an Admin can choose for a `reviewGroup` setting. */
+export type ReviewGroupOption = { id: string; name: string };
+
 const when = (iso: string) => new Date(iso).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });
 
 /** One setting: its current value, default and last change, and a Save. Saves with PATCH /api/settings. */
-function SettingRow({ definition, initial }: { definition: AppSettingDefinition; initial: AppSettingValue }) {
+function SettingRow({ definition, initial, reviewGroups }: { definition: AppSettingDefinition; initial: AppSettingValue; reviewGroups: ReviewGroupOption[] }) {
   const [current, setCurrent] = useState(initial);
   const [draft, setDraft] = useState(String(initial.value));
   const isBoolean = definition.type === "boolean";
@@ -20,13 +23,15 @@ function SettingRow({ definition, initial }: { definition: AppSettingDefinition;
 
   // The value the draft would save, and whether it is acceptable: a whole number in range, or text within its length.
   const parsed: number | string | boolean =
-    definition.type === "boolean" ? draft === "true" : definition.type === "text" ? draft.trim() : /^\d+$/.test(draft.trim()) ? Number(draft.trim()) : NaN;
+    definition.type === "boolean" ? draft === "true" : definition.type === "text" || definition.type === "reviewGroup" ? draft.trim() : /^\d+$/.test(draft.trim()) ? Number(draft.trim()) : NaN;
   const inRange =
     definition.type === "boolean"
       ? true
       : definition.type === "text"
         ? (parsed as string).length <= definition.maxLength
-        : Number.isInteger(parsed) && (parsed as number) >= definition.min && (parsed as number) <= definition.max;
+        : definition.type === "reviewGroup"
+          ? parsed === "" || reviewGroups.some((group) => group.id === parsed)
+          : Number.isInteger(parsed) && (parsed as number) >= definition.min && (parsed as number) <= definition.max;
   const unchanged = inRange && parsed === current.value;
   const isText = definition.type === "text";
 
@@ -75,6 +80,24 @@ function SettingRow({ definition, initial }: { definition: AppSettingDefinition;
             />
             On
           </label>
+        ) : definition.type === "reviewGroup" ? (
+          <select
+            id={inputId}
+            className={`${INPUT_CLASS} w-full max-w-md`}
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setMessage(null);
+            }}
+            aria-describedby={`${inputId}-meta`}
+          >
+            <option value="">Not set</option>
+            {reviewGroups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name}
+              </option>
+            ))}
+          </select>
         ) : (
           <input
             id={inputId}
@@ -95,7 +118,7 @@ function SettingRow({ definition, initial }: { definition: AppSettingDefinition;
         </Button>
         {!inRange && (
           <span role="alert" className="text-sm text-rg-danger">
-            {definition.type === "text" ? `At most ${definition.maxLength} characters` : definition.type === "integer" ? `A whole number from ${definition.min} to ${definition.max}` : ""}
+            {definition.type === "reviewGroup" ? "Choose an existing Review Group" : definition.type === "text" ? `At most ${definition.maxLength} characters` : definition.type === "integer" ? `A whole number from ${definition.min} to ${definition.max}` : ""}
           </span>
         )}
         {message && (
@@ -109,7 +132,9 @@ function SettingRow({ definition, initial }: { definition: AppSettingDefinition;
           ? `Default ${definition.default ? "on" : "off"}.`
           : definition.type === "text"
             ? "Not set by default."
-            : `Default ${definition.default} ${definition.unit}.`}{" "}
+            : definition.type === "reviewGroup"
+              ? "Not set by default: until a group is chosen, no one can decide."
+              : `Default ${definition.default} ${definition.unit}.`}{" "}
         {current.updatedAt
           ? `Last changed by ${current.updatedByName ?? "a removed user"} on ${when(current.updatedAt)}.`
           : "Not changed yet; the default is in use."}
@@ -123,10 +148,12 @@ export function AppSettingsForm({
   sections,
   definitions,
   values,
+  reviewGroups = [],
 }: {
   sections: readonly string[];
   definitions: readonly AppSettingDefinition[];
   values: AppSettingValue[];
+  reviewGroups?: ReviewGroupOption[];
 }) {
   const byKey = new Map(values.map((value) => [value.key, value]));
   return (
@@ -140,7 +167,7 @@ export function AppSettingsForm({
             </h2>
             <ul className="flex flex-col">
               {inSection.map((definition) => (
-                <SettingRow key={definition.key} definition={definition} initial={byKey.get(definition.key)!} />
+                <SettingRow key={definition.key} definition={definition} initial={byKey.get(definition.key)!} reviewGroups={reviewGroups} />
               ))}
             </ul>
             {inSection.some((definition) => definition.type === "integer" && definition.affectsTrends) && (

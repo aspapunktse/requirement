@@ -13,7 +13,7 @@ import { logChangeEvent } from "@/lib/change-events";
  * (`APP_SETTINGS`, `SETTING_SECTIONS`) holds plain data, safe to read on the server and pass as props.
  */
 
-export type AppSettingKey = "systems.staleDraftDays" | "systems.underFulfilledPercent" | "organization.name" | "evaluation.stagedForNewSystems" | "risk.appetiteThreshold";
+export type AppSettingKey = "systems.staleDraftDays" | "systems.underFulfilledPercent" | "organization.name" | "evaluation.stagedForNewSystems" | "risk.appetiteThreshold" | "privacy.reviewGroup";
 
 type AppSettingBase = {
   key: AppSettingKey;
@@ -46,10 +46,19 @@ export type BooleanSettingDefinition = AppSettingBase & {
   default: boolean;
 };
 
-export type AppSettingDefinition = IntegerSettingDefinition | TextSettingDefinition | BooleanSettingDefinition;
+/**
+ * A Review Group reference (#646): the stored value is the group's id, never its name (names are editable); "" means unset. A value
+ * only counts while it names an existing group, so a deleted group reads as unset. Saving one that doesn't exist is refused.
+ */
+export type ReviewGroupSettingDefinition = AppSettingBase & {
+  type: "reviewGroup";
+  default: "";
+};
+
+export type AppSettingDefinition = IntegerSettingDefinition | TextSettingDefinition | BooleanSettingDefinition | ReviewGroupSettingDefinition;
 
 /** The sections of the settings page, in order. */
-export const SETTING_SECTIONS = ["Systems list", "Organization", "Evaluation", "Risk"] as const;
+export const SETTING_SECTIONS = ["Systems list", "Organization", "Evaluation", "Risk", "Privacy"] as const;
 
 export const APP_SETTINGS: readonly AppSettingDefinition[] = [
   {
@@ -105,6 +114,14 @@ export const APP_SETTINGS: readonly AppSettingDefinition[] = [
     default: 12,
     affectsTrends: false,
   },
+  {
+    key: "privacy.reviewGroup",
+    section: "Privacy",
+    label: "Privacy Review Group",
+    help: "The Review Group that keeps the processing register: its members edit every Processing Activity and, once screening and DPIA decisions arrive, decide them. Until one is chosen, no one can decide. Choosing a group doesn't change its Frameworks or Review Steps. If the group is deleted, the setting reads as unset.",
+    type: "reviewGroup",
+    default: "",
+  },
 ];
 
 export const isAppSettingKey = (key: string): key is AppSettingKey => APP_SETTINGS.some((setting) => setting.key === key);
@@ -120,7 +137,9 @@ export const schemaOf = (definition: AppSettingDefinition): z.ZodType<number | s
     ? z.boolean()
     : definition.type === "text"
       ? z.string().trim().max(definition.maxLength)
-      : z.number().int().min(definition.min).max(definition.max);
+      : definition.type === "reviewGroup"
+        ? z.string().trim().max(100)
+        : z.number().int().min(definition.min).max(definition.max);
 
 /** What a refused value is told, per type. */
 const refusalOf = (definition: AppSettingDefinition) =>
@@ -128,7 +147,9 @@ const refusalOf = (definition: AppSettingDefinition) =>
     ? `${definition.label} must be true or false`
     : definition.type === "text"
       ? `${definition.label} must be text of at most ${definition.maxLength} characters`
-      : `${definition.label} must be a whole number from ${definition.min} to ${definition.max}`;
+      : definition.type === "reviewGroup"
+        ? `${definition.label} must be an existing Review Group, or empty to leave it unset`
+        : `${definition.label} must be a whole number from ${definition.min} to ${definition.max}`;
 
 export type AppSettingValue = {
   key: AppSettingKey;
@@ -139,13 +160,29 @@ export type AppSettingValue = {
   updatedByName: string | null;
 };
 
+/** The client a read of the settings takes: `prisma`, or `tx` inside a transaction. */
+type SettingsClient = Pick<Prisma.TransactionClient, "appSetting"> & Partial<Pick<Prisma.TransactionClient, "reviewGroup">>;
+
 /** The current value of every setting, in registry order. Reads on the caller's client (`tx` inside a transaction). */
-export async function readAppSettings(client: Pick<Prisma.TransactionClient, "appSetting"> = prisma): Promise<AppSettingValue[]> {
+export async function readAppSettings(client: SettingsClient = prisma): Promise<AppSettingValue[]> {
   const rows = await client.appSetting.findMany({ include: { updatedBy: { select: { name: true } } } });
   const byKey = new Map(rows.map((row) => [row.key, row]));
+  // A saved Review Group id counts only while that group exists (a client without `reviewGroup` can't check, so it reads as unset).
+  const savedGroupIds = APP_SETTINGS.flatMap((definition) => {
+    const saved = definition.type === "reviewGroup" ? byKey.get(definition.key)?.value : undefined;
+    return typeof saved === "string" && saved !== "" ? [saved] : [];
+  });
+  const existingGroups = new Set(
+    savedGroupIds.length > 0 && client.reviewGroup
+      ? (await client.reviewGroup.findMany({ where: { id: { in: savedGroupIds } }, select: { id: true } })).map((group) => group.id)
+      : [],
+  );
   return APP_SETTINGS.map((definition) => {
     const row = byKey.get(definition.key);
     const parsed = row ? schemaOf(definition).safeParse(row.value) : null;
+    if (definition.type === "reviewGroup" && parsed?.success && !(parsed.data === "" || existingGroups.has(parsed.data as string))) {
+      return { key: definition.key, value: definition.default, isDefault: true, updatedAt: null, updatedByName: null };
+    }
     return parsed?.success && row
       ? { key: definition.key, value: parsed.data, isDefault: false, updatedAt: row.updatedAt.toISOString(), updatedByName: row.updatedBy?.name ?? null }
       : { key: definition.key, value: definition.default, isDefault: true, updatedAt: null, updatedByName: null };
@@ -212,6 +249,9 @@ export async function saveAppSetting(actorId: string, key: string, value: unknow
   }
   const next = parsed.data;
   return prisma.$transaction(async (tx) => {
+    if (definition.type === "reviewGroup" && next !== "" && !(await tx.reviewGroup.findUnique({ where: { id: next as string }, select: { id: true } }))) {
+      return { ok: false as const, status: 400 as const, error: refusalOf(definition) };
+    }
     const before = (await readAppSettings(tx)).find((setting) => setting.key === key)!;
     // Same as the value in force (a saved one or the default): nothing is written, no event.
     if (before.value === next) return { ok: true as const, changed: false, setting: before };
@@ -221,7 +261,9 @@ export async function saveAppSetting(actorId: string, key: string, value: unknow
       update: { value: next, updatedById: actorId },
       include: { updatedBy: { select: { name: true } } },
     });
-    await logChangeEvent(null, "APP_SETTING_CHANGED", `${definition.label} (${key}) changed from ${shown(before.value)} to ${shown(next)}`, actorId, tx);
+    const describe = async (value: number | string | boolean) =>
+      definition.type === "reviewGroup" ? ((value === "" ? null : (await tx.reviewGroup.findUnique({ where: { id: value as string }, select: { name: true } }))?.name) ?? "none") : shown(value);
+    await logChangeEvent(null, "APP_SETTING_CHANGED", `${definition.label} (${key}) changed from ${await describe(before.value)} to ${await describe(next)}`, actorId, tx);
     return {
       ok: true as const,
       changed: true,
