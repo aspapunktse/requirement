@@ -9,37 +9,44 @@ type User = { id: string; name: string; email: string; deactivatedAt?: string | 
 
 /**
  * Admin screen for assigning each BUSINESS_RISK_OWNER User their Business
- * Unit and Framework portfolio — the two independent axes settled in #55
+ * Unit, Business Area and Framework portfolio — the two independent axes settled in #55
  * (a Business Risk Owner may own Business Units, Frameworks, or both, not
  * necessarily paired).
  */
 export function BusinessRiskOwnerAssignments() {
   const [users, setUsers] = useState<User[] | null>(null);
   const [businessUnits, setBusinessUnits] = useState<CatalogItem[]>([]);
+  const [businessAreas, setBusinessAreas] = useState<CatalogItem[]>([]);
   const [frameworks, setFrameworks] = useState<CatalogItem[]>([]);
   const [assignedBusinessUnits, setAssignedBusinessUnits] = useState<Record<string, CatalogItem[]>>({});
+  const [assignedBusinessAreas, setAssignedBusinessAreas] = useState<Record<string, CatalogItem[]>>({});
   const [assignedFrameworks, setAssignedFrameworks] = useState<Record<string, CatalogItem[]>>({});
   const [error, setError] = useState<string | null>(null);
 
   async function loadAll() {
-    const [usersRes, businessUnitsRes, frameworksRes] = await Promise.all([
+    const [usersRes, businessUnitsRes, businessAreasRes, frameworksRes] = await Promise.all([
       fetch("/api/users?role=BUSINESS_RISK_OWNER&includeDeactivated=1"),
       fetch("/api/business-units"),
+      fetch("/api/business-areas"),
       fetch("/api/frameworks"),
     ]);
     const usersBody = await usersRes.json();
     const businessUnitsBody = await businessUnitsRes.json();
+    const businessAreasBody = await businessAreasRes.json();
     const frameworksBody = await frameworksRes.json();
     const loadedUsers: User[] = usersBody.users ?? [];
 
-    const [businessUnitScopes, frameworkScopes] = await Promise.all([
+    const [businessUnitScopes, businessAreaScopes, frameworkScopes] = await Promise.all([
       Promise.all(loadedUsers.map((u) => fetch(`/api/users/${u.id}/business-unit-scopes`).then((r) => r.json()))),
+      Promise.all(loadedUsers.map((u) => fetch(`/api/users/${u.id}/business-area-scopes`).then((r) => r.json()))),
       Promise.all(loadedUsers.map((u) => fetch(`/api/users/${u.id}/framework-scopes`).then((r) => r.json()))),
     ]);
 
     setUsers(loadedUsers);
     setBusinessUnits(businessUnitsBody.businessUnits ?? []);
+    setBusinessAreas(businessAreasBody.businessAreas ?? []);
     setFrameworks(frameworksBody.frameworks ?? []);
+    setAssignedBusinessAreas(Object.fromEntries(loadedUsers.map((u, i) => [u.id, businessAreaScopes[i].businessAreas ?? []])));
     setAssignedBusinessUnits(
       Object.fromEntries(loadedUsers.map((u, i) => [u.id, businessUnitScopes[i].businessUnits ?? []])),
     );
@@ -77,6 +84,27 @@ export function BusinessRiskOwnerAssignments() {
     setAssignedBusinessUnits((prev) => ({ ...prev, [userId]: body.businessUnits }));
   }
 
+  async function toggleBusinessArea(userId: string, businessAreaId: string, assigned: boolean) {
+    setError(null);
+    const response = await fetch(
+      assigned
+        ? `/api/users/${userId}/business-area-scopes/${businessAreaId}`
+        : `/api/users/${userId}/business-area-scopes`,
+      {
+        method: assigned ? "DELETE" : "POST",
+        headers: assigned ? undefined : { "Content-Type": "application/json" },
+        body: assigned ? undefined : JSON.stringify({ businessAreaId }),
+      },
+    );
+    if (!response.ok) {
+      const body = await response.json();
+      setError(body.error ?? "Failed to update assignment");
+      return;
+    }
+    const body = await response.json();
+    setAssignedBusinessAreas((prev) => ({ ...prev, [userId]: body.businessAreas }));
+  }
+
   async function toggleFramework(userId: string, frameworkId: string, assigned: boolean) {
     setError(null);
     const response = await fetch(
@@ -110,6 +138,7 @@ export function BusinessRiskOwnerAssignments() {
 
       {users.map((user) => {
         const assignedBU = new Set(assignedBusinessUnits[user.id]?.map((b) => b.id) ?? []);
+        const assignedBA = new Set(assignedBusinessAreas[user.id]?.map((a) => a.id) ?? []);
         const assignedFW = new Set(assignedFrameworks[user.id]?.map((f) => f.id) ?? []);
 
         return (
@@ -129,6 +158,22 @@ export function BusinessRiskOwnerAssignments() {
                     onChange={() => toggleBusinessUnit(user.id, bu.id, assignedBU.has(bu.id))}
                   />
                   {bu.name}
+                </label>
+              ))}
+            </fieldset>
+
+            <fieldset className="mt-2 flex flex-col gap-1">
+              <legend className="text-xs font-semibold text-rg-muted">Business Areas (every Business Unit in the area, now and later)</legend>
+              {businessAreas.length === 0 && <p className="text-sm text-rg-muted">No Business Areas yet.</p>}
+              {businessAreas.map((area) => (
+                <label key={area.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={assignedBA.has(area.id)}
+                    disabled={!!user.deactivatedAt && !assignedBA.has(area.id)}
+                    onChange={() => toggleBusinessArea(user.id, area.id, assignedBA.has(area.id))}
+                  />
+                  {area.name}
                 </label>
               ))}
             </fieldset>

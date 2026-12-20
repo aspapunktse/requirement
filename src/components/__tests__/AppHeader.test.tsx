@@ -227,6 +227,7 @@ describe("AppHeader: Admin menu", () => {
     ["Deployment Facets", "/admin/deployment-facets"],
     ["Review Groups", "/admin/review-groups"],
     ["Business Units", "/admin/business-units"],
+    ["Business Areas", "/admin/business-areas"],
     ["Users", "/admin/users"],
     ["Business Risk Owners", "/admin/business-risk-owners"],
     ["Legacy vendors", "/admin/legacy-vendors"],
@@ -323,7 +324,7 @@ describe("AppHeader: collapsed menu", () => {
     expect(within(goTo).getByRole("link", { name: "Systems" })).toHaveAttribute("aria-current", "page");
     const admin = screen.getAllByRole("navigation", { name: "Admin pages" })[0];
     expect(within(admin).getByText("Admin")).toBeInTheDocument();
-    expect(within(admin).getAllByRole("link")).toHaveLength(8);
+    expect(within(admin).getAllByRole("link")).toHaveLength(9);
   });
 
   it("has no Admin group for other roles", async () => {

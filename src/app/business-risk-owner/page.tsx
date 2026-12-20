@@ -1,5 +1,6 @@
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
+import { getAssignedScope } from "@/lib/business-risk-owner";
 import { BusinessRiskOwnerDashboard } from "@/components/BusinessRiskOwnerDashboard";
 
 export default async function BusinessRiskOwnerPage() {
@@ -19,8 +20,11 @@ export default async function BusinessRiskOwnerPage() {
 
   const scoped = await prisma.user.findUnique({
     where: { id: user.id },
-    include: { businessUnitScopes: true, frameworkScopes: true },
+    include: { frameworkScopes: true },
   });
+  // The Business Units of the portfolio: assigned directly or through an assigned Business Area (#665).
+  const assigned = await getAssignedScope(user.id);
+  const businessUnits = await prisma.businessUnit.findMany({ where: { id: { in: assigned.businessUnitIds } }, orderBy: { name: "asc" } });
 
   return (
     <div className="mx-auto max-w-2xl p-6">
@@ -30,7 +34,7 @@ export default async function BusinessRiskOwnerPage() {
         Framework(s).
       </p>
       <BusinessRiskOwnerDashboard
-        businessUnits={scoped?.businessUnitScopes ?? []}
+        businessUnits={businessUnits}
         frameworks={scoped?.frameworkScopes ?? []}
       />
     </div>

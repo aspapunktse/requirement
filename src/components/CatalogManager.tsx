@@ -17,6 +17,8 @@ type CatalogManagerProps = {
   itemLabelPlural?: string;
   /** An optional on/off setting on each entry (e.g. a Deployment Facet's "Needs vendor details"): the field's key in the API, its label and a one-line hint. */
   flag?: { key: string; label: string; hint?: string };
+  /** Called after an entry was added, saved or removed, so a screen showing the catalog elsewhere can refetch. */
+  onChange?: () => void;
 };
 
 async function fetchItems(resourcePath: string, resourceKey: string): Promise<CatalogItem[]> {
@@ -35,6 +37,7 @@ export function CatalogManager({
   itemLabel,
   itemLabelPlural = `${itemLabel}s`,
   flag,
+  onChange,
 }: CatalogManagerProps) {
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -90,6 +93,7 @@ export function CatalogManager({
     setNewDescription("");
     setNewFlag(false);
     await refresh();
+    onChange?.();
   }
 
   async function handleSave(item: CatalogItem) {
@@ -109,6 +113,7 @@ export function CatalogManager({
     }
 
     await refresh();
+    onChange?.();
   }
 
   async function handleDelete(item: CatalogItem) {
@@ -123,6 +128,7 @@ export function CatalogManager({
     }
 
     await refresh();
+    onChange?.();
   }
 
   if (loading) {

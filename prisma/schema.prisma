@@ -178,6 +178,7 @@ model User {
   // assigned to. Independent of each other — a Business Risk Owner may own
   // Business Units, Frameworks, or both, not necessarily paired. See #55.
   businessUnitScopes                 BusinessUnit[]
+  businessAreaScopes                 BusinessArea[]
   frameworkScopes                    Framework[]                         @relation("FrameworkRiskOwner")
   // Review Groups this User is a member of (#197). Membership is independent of role, except
   // that an Internal Auditor can't be a member (enforced in the API, not the schema).
@@ -779,6 +780,23 @@ model BusinessUnit {
   // Users assigned this Business Unit as (part of) their
   // BUSINESS_RISK_OWNER portfolio.
   riskOwners           User[]
+  // The Business Area it is in (#665): at most one; removing the area leaves the unit in none.
+  businessAreaId       String?
+  businessArea         BusinessArea? @relation(fields: [businessAreaId], references: [id], onDelete: SetNull)
+
+  @@index([businessAreaId])
+}
+
+/// An admin-curated grouping of Business Units, one level above them (#665). Reporting only: it never changes applicable Controls.
+model BusinessArea {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  businessUnits BusinessUnit[]
+  // Business Risk Owners assigned this area: they own every Business Unit in it, now and later (resolved on read).
+  riskOwners    User[]
 }
 
 // A named set of Users who review Systems on behalf of the Frameworks the group is tied to
@@ -1885,6 +1903,7 @@ enum ChangeEventAction {
   // A Risk Owner, an Admin or the System's owner recorded an inherent and residual rating on a Risk (#634). System-scoped, or
   // System-less for an Organization Risk; the detail names the Risk, the rubric version and the scores.
   RISK_RATED
+  BUSINESS_AREA_CHANGED
   ASSESSMENT_STATUS_CHANGED
   QUERY_OPENED
   QUERY_REPLIED

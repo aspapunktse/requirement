@@ -36,6 +36,7 @@ export type UserHoldings = {
   ownedSystems: number;
   businessOwnedSystems: number;
   businessUnitScopes: number;
+  businessAreaScopes?: number;
   frameworkScopes: number;
 };
 
@@ -61,9 +62,10 @@ export function describeHoldings(holdings: UserHoldings, newRole: UserRole): str
   if (holdings.businessOwnedSystems > 0 && newRole !== "ADMIN") {
     lines.push(`Still the Business System Owner of ${plural(holdings.businessOwnedSystems, "System")}; that assignment stays.`);
   }
-  if (newRole !== "BUSINESS_RISK_OWNER" && (holdings.businessUnitScopes > 0 || holdings.frameworkScopes > 0)) {
+  if (newRole !== "BUSINESS_RISK_OWNER" && (holdings.businessUnitScopes > 0 || (holdings.businessAreaScopes ?? 0) > 0 || holdings.frameworkScopes > 0)) {
     const scopes = [
       ...(holdings.businessUnitScopes > 0 ? [plural(holdings.businessUnitScopes, "Business Unit")] : []),
+      ...((holdings.businessAreaScopes ?? 0) > 0 ? [plural(holdings.businessAreaScopes ?? 0, "Business Area")] : []),
       ...(holdings.frameworkScopes > 0 ? [plural(holdings.frameworkScopes, "Framework")] : []),
     ].join(" and ");
     lines.push(`Still assigned ${scopes} as a Business Risk Owner; the scope stays but stops applying.`);
