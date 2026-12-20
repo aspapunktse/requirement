@@ -157,6 +157,16 @@ describe("ActivityPanel (#648)", () => {
     expect(screen.getByText("2 more you can't see")).toBeInTheDocument();
   });
 
+  it("links the assessment of a DPIA decision from an earlier cycle", () => {
+    const earlier = { id: "d1", cycle: 1, step: "DPIA" as const, outcome: "APPROVED" as const, reason: "Fine then", assessmentUrl: "https://docs.example.org/old-dpia", deciderName: "Pia Privacy", decidedAt: "2026-11-01T09:00:00.000Z", current: false };
+    render(<ActivityPanel activity={view({ decisions: [earlier] })} />);
+    const details = screen.getByText("Earlier cycles (1)").closest("details")!;
+    const link = within(details).getByRole("link", { name: "Assessment document" });
+    expect(link).toHaveAttribute("href", "https://docs.example.org/old-dpia");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
   it("leaves out the DPIA record when no DPIA is needed, and the history for a reader who can't edit", () => {
     render(<ActivityPanel activity={view({ state: "NO_DPIA_NEEDED", canEdit: false, history: null, decide: { nextStep: null, canDecide: false, blockedReason: null } })} />);
     expect(screen.queryByRole("region", { name: "DPIA" })).toBeNull();

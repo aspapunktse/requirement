@@ -141,6 +141,11 @@ export function ActivityPanel({ activity, fullPage = false }: { activity: Proces
                   {STEP_LABELS[decision.step]}: {OUTCOME_LABELS[decision.outcome]}
                 </b>
                 <span>{decision.reason}</span>
+                {decision.assessmentUrl && (
+                  <a href={decision.assessmentUrl} rel="noopener noreferrer" target="_blank">
+                    Assessment document
+                  </a>
+                )}
                 <small>
                   Before a material change · {decision.deciderName ?? "A removed user"} · {formatDay(decision.decidedAt)}
                 </small>
