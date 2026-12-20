@@ -49,7 +49,7 @@ function Checks({ legend, options, selected, onChange }: { legend: string; optio
  * /api/processing-activities and opens the detail page. A deactivated current owner and a retired linked Vendor stay selectable so
  * saving other fields doesn't drop them.
  */
-export function ProcessingActivityForm({ activity, choices, currentUserId }: { activity?: ProcessingActivityFormValues; choices: ProcessingActivityChoices; currentUserId: string }) {
+export function ProcessingActivityForm({ activity, choices, currentUserId, defaultSystemIds = [] }: { activity?: ProcessingActivityFormValues; choices: ProcessingActivityChoices; currentUserId: string; /** For a new activity: the Systems linked to start with (the System view declares from a System). */ defaultSystemIds?: string[] }) {
   const router = useRouter();
   const [name, setName] = useState(activity?.name ?? "");
   const [purpose, setPurpose] = useState(activity?.purpose ?? "");
@@ -57,7 +57,7 @@ export function ProcessingActivityForm({ activity, choices, currentUserId }: { a
   const [categoriesOfPeople, setCategories] = useState(activity?.categoriesOfPeople ?? "");
   const [retention, setRetention] = useState(activity?.retention ?? "");
   const [recipients, setRecipients] = useState(activity?.recipients ?? "");
-  const [systemIds, setSystemIds] = useState(activity?.systemIds ?? []);
+  const [systemIds, setSystemIds] = useState(activity?.systemIds ?? defaultSystemIds.filter((id) => choices.systems.some((system) => system.id === id)));
   const [informationTypeIds, setInformationTypeIds] = useState(activity?.informationTypeIds ?? []);
   const [vendorIds, setVendorIds] = useState(activity?.vendorIds ?? []);
   const [transfers, setTransfers] = useState(activity?.transfers ?? []);

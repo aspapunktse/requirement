@@ -1,0 +1,44 @@
+/* The processing register and the System view (#648, design proposals A and C) on the Home look (`src/app/home/home.css`: hero, stat cards, lane headers, tabs, buttons). Register tokens (--rg-*) only. The root carries `hc pa`. */
+
+.pa .pa-main { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 960px) { .pa .pa-main { grid-template-columns: 1fr; } }
+.pa .pa-stack { display: grid; gap: 18px; min-width: 0; }
+.pa .pa-detail { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; }
+@media (max-width: 960px) { .pa .pa-detail { position: static; max-height: none; } }
+.pa .pa-detail .hc-card-b { font-size: 0.88rem; }
+.pa .pa-tabs { border-bottom: 0; padding: 0; margin-bottom: 4px; }
+.pa .pa-lanes { margin-top: 12px; }
+.pa .pa-none { color: var(--rg-muted); font-size: 0.82rem; padding: 12px 18px; border-top: 1px solid var(--hc-line-soft); margin: 0; }
+.pa .pa-rows { list-style: none; margin: 0; padding: 0; }
+.pa .pa-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--hc-line-soft); color: inherit; text-decoration: none; }
+.pa .pa-row:hover { background: var(--hc-raised); }
+.pa .pa-row:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: -2px; }
+.pa .pa-row[aria-current="true"] { background: var(--rg-accent-soft); box-shadow: inset 3px 0 0 var(--rg-accent); }
+.pa .pa-row b { display: block; font-weight: 650; overflow-wrap: anywhere; }
+.pa .pa-row small { display: block; color: var(--rg-muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.pa .pa-side { display: grid; gap: 3px; justify-items: end; }
+.pa .pa-left { font-size: 0.78rem; font-weight: 650; color: var(--rg-muted); }
+.pa .pa-add { padding: 0 18px 16px; }
+.pa .pa-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pa .pa-err { color: var(--rg-danger); font-size: 0.88rem; margin: 0; }
+
+.pa .pa-panel { display: grid; gap: 14px; }
+.pa .pa-head { display: grid; gap: 6px; justify-items: start; }
+.pa .pa-head h3 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.pa .pa-kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 0.86rem; margin: 0; }
+.pa .pa-kv dt { color: var(--rg-muted); }
+.pa .pa-kv dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.pa .pa-note { margin: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--rg-line); background: var(--hc-raised); font-size: 0.84rem; color: var(--rg-muted); }
+.pa .pa-sec { display: grid; gap: 8px; }
+.pa .pa-sec h4 { margin: 0; font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rg-muted); }
+.pa .pa-sec p { margin: 0; }
+.pa .pa-rec { display: grid; gap: 4px; border: 1px solid var(--rg-line); border-radius: 10px; padding: 9px 12px; }
+.pa .pa-rec.earlier { opacity: 0.75; }
+.pa .pa-rec small { color: var(--rg-muted); }
+.pa details { border: 1px solid var(--rg-line); border-radius: 10px; padding: 6px 10px; }
+.pa details summary { cursor: pointer; font-weight: 650; }
+.pa details[open] summary { margin-bottom: 10px; }
+.pa ul.pa-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pa .pa-history { display: grid; gap: 6px; font-size: 0.84rem; margin: 0; padding: 0; list-style: none; }
+.pa .pa-export { display: grid; gap: 10px; justify-items: start; }
+.pa .pa-export p { margin: 0; color: var(--rg-muted); }
