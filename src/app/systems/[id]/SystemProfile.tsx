@@ -1106,6 +1106,14 @@ export function SystemProfile({
           <SystemRecoveryRoles systemId={systemId} />
         </div>
       </section>
+      <section className="hc-card" aria-labelledby="sc-ai-h">
+        <div className="hc-card-h">
+          <h2 id="sc-ai-h">AI use cases</h2>
+          <a className="hc-btn" href={`/systems/${systemId}/ai-use-cases`}>
+            AI use cases on this System
+          </a>
+        </div>
+      </section>
       <section className="hc-card" aria-labelledby="sc-scope-h">
         <div className="hc-card-h">
           <h2 id="sc-scope-h">Business Units and Framework Scope</h2>

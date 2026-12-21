@@ -13,7 +13,7 @@ import { logChangeEvent } from "@/lib/change-events";
  * (`APP_SETTINGS`, `SETTING_SECTIONS`) holds plain data, safe to read on the server and pass as props.
  */
 
-export type AppSettingKey = "systems.staleDraftDays" | "systems.underFulfilledPercent" | "organization.name" | "evaluation.stagedForNewSystems" | "risk.appetiteThreshold" | "privacy.reviewGroup";
+export type AppSettingKey = "systems.staleDraftDays" | "systems.underFulfilledPercent" | "organization.name" | "evaluation.stagedForNewSystems" | "risk.appetiteThreshold" | "privacy.reviewGroup" | "ai.reviewGroup";
 
 type AppSettingBase = {
   key: AppSettingKey;
@@ -58,7 +58,7 @@ export type ReviewGroupSettingDefinition = AppSettingBase & {
 export type AppSettingDefinition = IntegerSettingDefinition | TextSettingDefinition | BooleanSettingDefinition | ReviewGroupSettingDefinition;
 
 /** The sections of the settings page, in order. */
-export const SETTING_SECTIONS = ["Systems list", "Organization", "Evaluation", "Risk", "Privacy"] as const;
+export const SETTING_SECTIONS = ["Systems list", "Organization", "Evaluation", "Risk", "Privacy", "AI"] as const;
 
 export const APP_SETTINGS: readonly AppSettingDefinition[] = [
   {
@@ -119,6 +119,14 @@ export const APP_SETTINGS: readonly AppSettingDefinition[] = [
     section: "Privacy",
     label: "Privacy Review Group",
     help: "The Review Group that keeps the processing register: its members edit every Processing Activity and, once screening and DPIA decisions arrive, decide them. Until one is chosen, no one can decide. Choosing a group doesn't change its Frameworks or Review Steps. If the group is deleted, the setting reads as unset.",
+    type: "reviewGroup",
+    default: "",
+  },
+  {
+    key: "ai.reviewGroup",
+    section: "AI",
+    label: "AI Review Group",
+    help: "The Review Group that reviews AI use cases: its members edit every AI Use Case and, once review decisions arrive, decide them. Until one is chosen, no one can decide. Choosing a group doesn't change its Frameworks or Review Steps. If the group is deleted, the setting reads as unset.",
     type: "reviewGroup",
     default: "",
   },

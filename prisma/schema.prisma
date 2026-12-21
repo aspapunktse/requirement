@@ -163,6 +163,7 @@ model User {
   workpapersPrepared                 Workpaper[]                         @relation("WorkpaperPreparedBy")
   processingActivitiesOwned          ProcessingActivity[]                @relation("ProcessingActivityOwner")
   businessServicesOwned              BusinessService[]                   @relation("BusinessServiceOwner")
+  aiUseCasesOwned                    AiUseCase[]                         @relation("AiUseCaseOwner")
   workpaperRevisionsSubmitted        WorkpaperRevision[]                 @relation("WorkpaperRevisionSubmittedBy")
   workpaperRevisionsDecided          WorkpaperRevision[]                 @relation("WorkpaperRevisionDecidedBy")
   leadershipReportSharesMade         LeadershipReportShare[]             @relation("LeadershipReportShareSharedBy")
@@ -268,6 +269,8 @@ model InformationType {
   systems              System[]
   // Processing Activities that link this type (#646). Restrict: the type can't be deleted while one does.
   processingActivities ProcessingActivityInformationType[]
+  // AI Use Cases that link this type (#654). Restrict: the type can't be deleted while one does.
+  aiUseCases           AiUseCaseInformationType[]
 
   // The Frameworks this type suggests (ADR 0013). Implicit many-to-many `_InformationTypeSuggestedFramework`:
   // A = Framework id, B = InformationType id (alphabetical model order). A Draft Framework may be linked; it only
@@ -317,6 +320,8 @@ model System {
   auditPlanEntries            AuditPlanEntry[]
   // Processing Activities that link this System (#646). The link row goes with the System; the activity stays.
   processingActivities        ProcessingActivitySystem[]
+  // The AI Use Cases that run on this System (#654). Cascade: they go with the System.
+  aiUseCases                  AiUseCase[]
   // Business Services that depend on this System for recovery (#650). The dependency row goes with the System; the service stays.
   businessServiceDependencies BusinessServiceSystem[]
   recoveryExerciseResults     RecoveryExerciseDependency[]
@@ -3871,4 +3876,78 @@ model RecoveryExerciseDependency {
   @@unique([exerciseId, vendorId])
   @@index([systemId])
   @@index([vendorId])
+}
+
+// The EU AI Act risk tier of an AI Use Case (#654).
+enum AiRiskTier {
+  MINIMAL
+  LIMITED
+  HIGH
+  PROHIBITED
+}
+
+// Where an AI Use Case stands in review by the AI Review Group (#654, slice 1 of #559). Slice 1 only ever sets PENDING_REVIEW; APPROVED and
+// REJECTED are declared now so slice 2 (#655) needn't add enum values, and are set by its decisions, which this slice has none of.
+enum AiUseCaseReviewStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum AiUseCaseHistoryKind {
+  CREATED
+  EDITED
+}
+
+// An AI Use Case (#654, slice 1 of #559; working name): one use of AI on one System, with its intended use, owner (any active User; Restrict),
+// model reference, data categories, linked Information Types, human oversight and EU AI Act risk tier. A System can have several. It
+// changes no Control Assessment, score, staged gate, ATO or Change Review. Who may read and edit it is decided in code
+// (`src/lib/ai-use-cases.ts`). `dataCategories` is a list of short free-text labels.
+model AiUseCase {
+  id               String                @id @default(cuid())
+  name             String
+  systemId         String
+  system           System                @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  ownerId          String
+  owner            User                  @relation("AiUseCaseOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  intendedUse      String
+  modelReference   String
+  dataCategories   String[]
+  humanOversight   String
+  riskTier         AiRiskTier
+  reviewStatus     AiUseCaseReviewStatus @default(PENDING_REVIEW)
+  createdById      String
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  informationTypes AiUseCaseInformationType[]
+  history          AiUseCaseHistory[]
+
+  @@index([systemId])
+  @@index([ownerId])
+}
+
+// An Information Type an AI Use Case links. Restrict on the type: it can't be deleted while a use case links it.
+model AiUseCaseInformationType {
+  useCaseId         String
+  useCase           AiUseCase       @relation(fields: [useCaseId], references: [id], onDelete: Cascade)
+  informationTypeId String
+  informationType   InformationType @relation(fields: [informationTypeId], references: [id], onDelete: Restrict)
+
+  @@id([useCaseId, informationTypeId])
+  @@index([informationTypeId])
+}
+
+// The use case's own history (#654): who created or changed it, when and what. Append-only, written in the same transaction as the change
+// (ADR 0019), never a Change Event. `actorId` is a soft reference (no foreign key).
+model AiUseCaseHistory {
+  id        String               @id @default(cuid())
+  useCaseId String
+  useCase   AiUseCase            @relation(fields: [useCaseId], references: [id], onDelete: Cascade)
+  kind      AiUseCaseHistoryKind
+  detail    String
+  actorId   String
+  createdAt DateTime             @default(now())
+
+  @@index([useCaseId, createdAt])
 }
