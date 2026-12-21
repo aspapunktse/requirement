@@ -82,6 +82,9 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/infor
     // A Processing Activity (#646) that links the type keeps it too; the link row's own Restrict is the backstop.
     const activities = await tx.processingActivityInformationType.count({ where: { informationTypeId: id } });
     if (activities > 0) return { status: "in-activity" as const, count: activities };
+    // So does an AI Use Case (#654).
+    const useCases = await tx.aiUseCaseInformationType.count({ where: { informationTypeId: id } });
+    if (useCases > 0) return { status: "in-use-case" as const, count: useCases };
     await tx.informationType.delete({ where: { id } });
     return { status: "deleted" as const };
   });
@@ -90,6 +93,10 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/infor
   if (outcome.status === "in-activity") {
     const n = outcome.count;
     return NextResponse.json({ error: `This Information Type is linked from ${n} Processing Activit${n === 1 ? "y" : "ies"} and can't be deleted. Remove it there first.` }, { status: 409 });
+  }
+  if (outcome.status === "in-use-case") {
+    const n = outcome.count;
+    return NextResponse.json({ error: `This Information Type is linked from ${n} AI Use Case${n === 1 ? "" : "s"} and can't be deleted. Remove it there first.` }, { status: 409 });
   }
   if (outcome.status === "in-use") return NextResponse.json({ error: IN_USE_MESSAGE(outcome.count) }, { status: 409 });
   return new NextResponse(null, { status: 204 });
