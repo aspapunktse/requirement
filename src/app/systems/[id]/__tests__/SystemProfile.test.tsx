@@ -35,11 +35,13 @@ const TYPES = [
 ];
 
 let fetchMock: ReturnType<typeof vi.fn>;
+let BUSINESS_SERVICES: Record<string, unknown>[] = [];
 let scopes: Record<string, unknown>[] = SCOPES;
 
 beforeEach(() => {
   refresh.mockClear();
   scopes = SCOPES;
+  BUSINESS_SERVICES = [];
   fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     if (url === "/api/deployment-facets") return respond({ deploymentFacets: FACETS });
@@ -47,6 +49,7 @@ beforeEach(() => {
     if (url === "/api/vendors?status=active") return respond({ vendors: VENDORS });
     if (url === "/api/information-types") return respond({ informationTypes: TYPES });
     if (url === "/api/business-units") return respond({ businessUnits: [{ id: "b1", name: "Finance" }, { id: "b2", name: "HR" }] });
+    if (url === "/api/systems/s1/business-services") return respond({ services: BUSINESS_SERVICES });
     if (url.endsWith("/business-units")) return respond({ businessUnits: [{ id: "b1", name: "Finance", description: null }] });
     if (url.endsWith("/framework-scopes")) return respond({ frameworkScopes: scopes });
     if (init?.method === "PATCH") return respond({ added: 2, removed: 1 });
@@ -760,5 +763,26 @@ describe("About, the shared Vendor (#561)", () => {
     await waitFor(() => expect(aboutRegion().getByLabelText("Vendor")).toHaveValue("v-new"));
     await user.click(aboutRegion().getByRole("button", { name: "Save" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/systems/s1/details", expect.objectContaining({ body: expect.stringContaining('"vendorId":"v-new"') })));
+  });
+});
+
+describe("Business continuity (#652)", () => {
+  it("lists each service that needs the System with its role, targets and last signed-off result, linking to the service", async () => {
+    BUSINESS_SERVICES = [
+      { serviceId: "bs1", name: "Payroll", ownerName: "Ada", tier: "CRITICAL", role: "PRIMARY", recoveryTimeHours: 8, recoveryPointMinutes: 60, serviceRecoveryTimeHours: 8, serviceRecoveryPointMinutes: 60, lastSignedOff: { date: "2026-10-01", result: "PASSED" } },
+    ];
+    renderProfile();
+    const part = within(screen.getByRole("region", { name: "Business continuity" }));
+    const link = await part.findByRole("link", { name: "Payroll" });
+    expect(link).toHaveAttribute("href", "/systems/business-services/bs1");
+    expect(part.getByText("Primary")).toBeInTheDocument();
+    expect(part.getByText("Passed")).toBeInTheDocument();
+    expect(part.getByText("1 Oct 2026")).toBeInTheDocument();
+  });
+
+  it("says so when no service the reader can read needs the System", async () => {
+    renderProfile();
+    const part = within(screen.getByRole("region", { name: "Business continuity" }));
+    expect(await part.findByText("No Business Service you can read depends on this System.")).toBeInTheDocument();
   });
 });

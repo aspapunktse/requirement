@@ -91,7 +91,7 @@ export type ServiceRow = Prisma.BusinessServiceGetPayload<{ include: typeof SERV
 export const canReadService = (user: Actor, row: ServiceRow) => canEditService(user, row.ownerId) || row.systems.some((link) => link.system.ownerId === user.id);
 
 /** Which services a viewer may read (`canReadService` as a `where`). The list filters with this one rule. */
-function readableWhere(user: Actor): Prisma.BusinessServiceWhereInput {
+export function readableWhere(user: Actor): Prisma.BusinessServiceWhereInput {
   return user.role === "ADMIN" || user.role === "RISK_OWNER" ? {} : { OR: [{ ownerId: user.id }, { systems: { some: { system: { ownerId: user.id } } } }] };
 }
 
