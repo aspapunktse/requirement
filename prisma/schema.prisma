@@ -3836,6 +3836,8 @@ model RecoveryExercise {
   planVersionId String?
   planVersion   RecoveryPlanVersion?   @relation(fields: [planVersionId], references: [id], onDelete: SetNull)
   recordedById  String
+  /// Whoever recorded or last resubmitted it; never decides it.
+  submittedById String
   createdAt     DateTime               @default(now())
   updatedAt     DateTime               @updatedAt
   // The last decision: who, when and the reason (required for a return, optional note for a sign-off). Cleared on resubmission.

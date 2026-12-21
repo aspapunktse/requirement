@@ -447,6 +447,52 @@ describe("signing off and returning (#651)", () => {
     expect((await decide("riskOwner", service.id, exerciseId, { decision: "RETURN", note: "Name a primary System first" })).status).toBe(200);
   });
 
+  it("refuses to sign off a failed exercise whose primary System is closed, writing nothing; a return still works", async () => {
+    const service = await makeService("Closed primary");
+    const exerciseId = await recorded(service.id, { result: "FAILED", findings: "Failed" });
+    await prisma.system.update({ where: { id: primarySys }, data: { status: "REJECTED", evaluationClosedAt: new Date() } });
+    try {
+      const before = await snapshotExercise(exerciseId);
+      const historyBefore = await historyKinds(service.id);
+      const risks = await riskCount();
+      const changeEvents = await prisma.changeEvent.count({ where: { systemId: primarySys } });
+      const refused = await decide("riskOwner", service.id, exerciseId, { decision: "SIGN_OFF" });
+      expect(refused.status).toBe(409);
+      expect(await snapshotExercise(exerciseId)).toBe(before);
+      expect(await historyKinds(service.id)).toEqual(historyBefore);
+      expect(await riskCount()).toBe(risks);
+      expect(await prisma.changeEvent.count({ where: { systemId: primarySys } })).toBe(changeEvents);
+      expect((await decide("riskOwner", service.id, exerciseId, { decision: "RETURN", note: "Primary System is closed" })).status).toBe(200);
+    } finally {
+      await prisma.system.update({ where: { id: primarySys }, data: { status: "ONBOARDED", evaluationClosedAt: null } });
+    }
+  });
+
+  it("keeps whoever resubmitted a returned exercise from signing it off, though the owner recorded it", async () => {
+    const service = await makeService("Resubmitter");
+    const exerciseId = await recorded(service.id, { result: "FAILED", findings: "Failed" });
+    await decide("riskOwner", service.id, exerciseId, { decision: "RETURN", note: "Redo" });
+    expect((await resubmit("admin", service.id, exerciseId, { result: "PASSED", findings: undefined })).status).toBe(200);
+    expect((await exerciseRow(exerciseId)).submittedById).toBe(users.admin);
+    const before = await snapshotExercise(exerciseId);
+    const risks = await riskCount();
+    expect((await decide("admin", service.id, exerciseId, { decision: "SIGN_OFF" })).status).toBe(403);
+    expect((await decide("admin", service.id, exerciseId, { decision: "RETURN", note: "no" })).status).toBe(403);
+    expect(await snapshotExercise(exerciseId)).toBe(before);
+    expect(await riskCount()).toBe(risks);
+    expect((await decide("riskOwner2", service.id, exerciseId, { decision: "SIGN_OFF" })).status).toBe(200);
+  });
+
+  it("lets a different Admin sign off an exercise another Admin resubmitted", async () => {
+    const service = await makeService("Resubmitter two");
+    const admin2 = (await prisma.user.create({ data: { email: `test-651-admin2-${suffix}@example.com`, name: "Test 651 admin2", role: "ADMIN" } })).id;
+    users.admin2 = admin2;
+    const exerciseId = await recorded(service.id);
+    await decide("riskOwner", service.id, exerciseId, { decision: "RETURN", note: "Redo" });
+    await resubmit("admin", service.id, exerciseId);
+    expect((await decide("admin2", service.id, exerciseId, { decision: "SIGN_OFF" })).status).toBe(200);
+  });
+
   it("returns with a reason; the owner edits and resubmits it, which clears the decision and asks again", async () => {
     const service = await makeService("Return");
     const exerciseId = await recorded(service.id, { result: "PARTLY_PASSED", findings: "Slow" });
@@ -479,7 +525,7 @@ describe("signing off and returning (#651)", () => {
 
   it("keeps the database checks: findings unless passed, a reason for a return, one Risk per exercise", async () => {
     const service = await makeService("DB checks");
-    const base = { serviceId: service.id, date: new Date("2026-12-01T00:00:00.000Z"), scenario: "s", recordedById: users.owner };
+    const base = { serviceId: service.id, date: new Date("2026-12-01T00:00:00.000Z"), scenario: "s", recordedById: users.owner, submittedById: users.owner };
     await expect(prisma.recoveryExercise.create({ data: { ...base, result: "FAILED" } })).rejects.toThrow();
     await expect(prisma.recoveryExercise.create({ data: { ...base, result: "PARTLY_PASSED", findings: " " } })).rejects.toThrow();
     await expect(prisma.recoveryExercise.create({ data: { ...base, result: "PASSED", status: "RETURNED", decidedById: users.admin, decidedAt: new Date() } })).rejects.toThrow();

@@ -1,4 +1,5 @@
 import { Prisma, type RecoveryExerciseResult, type RecoveryExerciseStatus, type RecoveryPlanStatus, type RiskSeverity, type RiskStatus } from "@prisma/client";
+import { closedSystemRefusalIn } from "@/lib/system-closed";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { logAutoOpenedRisk } from "@/lib/risk-logged-event";
@@ -28,8 +29,8 @@ import { EXERCISE_RESULT_LABELS, type ExerciseDecisionInput, type ExerciseInput,
 export const canApprovePlan = (user: Actor, ownerId: string) => (user.role === "ADMIN" || user.role === "RISK_OWNER") && user.id !== ownerId;
 export const canRecordExercise = (user: Actor, ownerId: string) => user.role === "ADMIN" || user.id === ownerId;
 /** Signing off or returning: a Risk Owner or an Admin who isn't the service's owner and didn't record the exercise. */
-export const canDecideExercise = (user: Actor, ownerId: string, recordedById: string) =>
-  (user.role === "ADMIN" || user.role === "RISK_OWNER") && user.id !== ownerId && user.id !== recordedById;
+export const canDecideExercise = (user: Actor, ownerId: string, recordedById: string, submittedById: string) =>
+  (user.role === "ADMIN" || user.role === "RISK_OWNER") && user.id !== ownerId && user.id !== recordedById && user.id !== submittedById;
 
 export type PlanVersionView = {
   id: string;
@@ -176,7 +177,7 @@ async function readRecovery(tx: Db, user: Actor, service: ServiceRow): Promise<R
         .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)),
       hiddenDependencyCount: exercise.dependencies.length - shown.length,
       followUpRisk: risk ? { id: risk.id, title: risk.title, status: risk.status, severity: risk.severity, systemId: riskVisible ? risk.systemId : null, systemName: riskVisible ? (risk.system?.name ?? null) : null } : null,
-      canSignOffOrReturn: exercise.status === "SUBMITTED" && canDecideExercise(user, service.ownerId, exercise.recordedById),
+      canSignOffOrReturn: exercise.status === "SUBMITTED" && canDecideExercise(user, service.ownerId, exercise.recordedById, exercise.submittedById),
       canResubmit: exercise.status === "RETURNED" && canRecord,
     };
   };
@@ -350,6 +351,7 @@ export async function recordExercise(user: Actor, serviceId: string, input: Exer
         findings: input.findings || null,
         planVersionId: plan?.id ?? null,
         recordedById: user.id,
+        submittedById: user.id,
         dependencies: { createMany: { data: checked.rows } },
       },
       select: { id: true },
@@ -379,6 +381,7 @@ export async function resubmitExercise(user: Actor, serviceId: string, exerciseI
         result: input.result,
         findings: input.findings || null,
         status: "SUBMITTED",
+        submittedById: user.id,
         decidedById: null,
         decidedAt: null,
         decisionNote: null,
@@ -416,8 +419,8 @@ export async function decideExercise(user: Actor, serviceId: string, exerciseId:
       if (!service) return refuse(404, EXERCISE_NOT_FOUND);
       const exercise = await tx.recoveryExercise.findUniqueOrThrow({ where: { id: exerciseId } });
       if (user.id === service.ownerId) return refuse(403, "The service's owner can't sign off or return their own service's exercise");
-      if (user.id === exercise.recordedById) return refuse(403, "Whoever recorded an exercise can't sign it off or return it");
-      if (!canDecideExercise(user, service.ownerId, exercise.recordedById)) return refuse(403, "Only a Risk Owner or an Admin can sign off or return an exercise");
+      if (user.id === exercise.recordedById || user.id === exercise.submittedById) return refuse(403, "Whoever recorded or resubmitted an exercise can't sign it off or return it");
+      if (!canDecideExercise(user, service.ownerId, exercise.recordedById, exercise.submittedById)) return refuse(403, "Only a Risk Owner or an Admin can sign off or return an exercise");
       if (exercise.status !== "SUBMITTED") return refuse(409, exercise.status === "SIGNED_OFF" ? "This exercise was already signed off" : "This exercise was already returned and is waiting for its owner");
 
       const when = day(exercise.date);
@@ -432,6 +435,9 @@ export async function decideExercise(user: Actor, serviceId: string, exerciseId:
       if (exercise.result === "FAILED") {
         const primary = service.systems.find((link) => link.role === "PRIMARY");
         if (!primary) return refuse(409, FAILED_HAS_NO_PRIMARY);
+        // A closed primary System (Rejected or Not selected, ADR 0015) takes no new Risk; refuse before anything is written.
+        const closed = await closedSystemRefusalIn(tx, primary.systemId);
+        if (closed) return refuse(409, closed);
         const text = followUpRiskText({ serviceId, serviceName: service.name, exerciseDate: when, scenario: exercise.scenario, findings: exercise.findings ?? "" });
         // The same defaults as a Risk a Nonconformity opens: Medium, Medium, no owner; the Risk Owner adjusts them and assigns one.
         const risk = await tx.risk.create({

@@ -50,6 +50,7 @@ CREATE TABLE "RecoveryExercise" (
     "status" "RecoveryExerciseStatus" NOT NULL DEFAULT 'SUBMITTED',
     "planVersionId" TEXT,
     "recordedById" TEXT NOT NULL,
+    "submittedById" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "decidedById" TEXT,
