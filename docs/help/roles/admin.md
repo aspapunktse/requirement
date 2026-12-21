@@ -13,3 +13,5 @@ Use the **Admin** menu to open Users, Review Groups, and Settings.
 ## Who acts next
 
 Review Group members pick up work for their remit. The [Compliance Manager](compliance-manager.md) curates the catalogs and the [Internal Auditor](internal-auditor.md) independently evaluates Check-ups.
+
+[Approve annual Audit Plans](../tasks/plan-and-document-audits.md), [approve policy versions submitted by someone else](../tasks/manage-policies.md) and choose the Privacy Review Group in **Settings**.

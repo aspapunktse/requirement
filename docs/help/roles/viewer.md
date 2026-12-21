@@ -13,3 +13,5 @@ Read the records in your scope. If a colleague assigned you a responsibility on 
 ## Who acts next
 
 Contact the [System’s owner](systems-owner.md) about work or information that needs to be updated. An assigned [Business System Owner](business-system-owner.md) records the staged gate decisions.
+
+Check **My tasks** for work assigned directly to you, such as a [policy acknowledgement](../tasks/manage-policies.md), where the assignment grants access.

@@ -14,4 +14,8 @@ The System’s owner or an Admin can assess its Controls while the System is wri
 
 ## What happens next
 
+If a reviewer opens an Assessment Query, use the Control’s query thread to answer the question and provide clarification. The reviewer can resolve it.
+
 The app evaluates the mapped Requirements using the Controls’ effective statuses. Work through the mandatory items for your [review flow](identify-review-flow.md). [Provide required documents](provide-documents.md) separately on the Documentation tab.
+
+Use [Evidence renewals](renew-evidence.md) when an assessment has a renewal schedule. The current System owner can [request a Waiver Approval](request-waiver-approval.md) for an applicable Control.

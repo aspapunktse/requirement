@@ -26,12 +26,14 @@ Each step identifies who acts next and links to the associated task. Use fiction
 
 These workflows group the published task guides. Related steps can share a page when they have the same audience and outcome. Split handoffs between different people so each person can link directly to the action they own.
 
-| Workflow | Guides in the first release |
+| Workflow | Examples |
 | --- | --- |
 | Start a System | Create and classify a System · [Compare Candidates](tasks/compare-candidates.md) |
 | Assess and prepare | Assess Controls and add evidence · Provide required documents · Run a Risk Analysis |
-| Review and decide | Identify your System's review flow · Submit staged evaluation work · Give a Track verdict or Recommendation · Decide at an Onboarding Gate · Submit or decide in classic review · Mark a System Onboarded |
-| Verify | Answer a Check-up · Evaluate a Check-up |
+| Review and decide | Identify your System's review flow · Submit staged evaluation work · Give a Track verdict or Recommendation · Decide at an Onboarding Gate · Submit or decide in classic review · Mark a System Onboarded · Review changes to an authorized System |
+| Maintain compliance | Renew Control Evidence · Request and decide a Waiver Approval · Rate a Risk · Review and export a Boundary's Statement of Applicability · Prepare a Leadership Report |
+| Audit and verify | Plan an audit and prepare Workpapers · Answer a Check-up · Evaluate a Check-up · Submit and verify a Corrective Action |
+| Manage operational records | Review a Critical Vendor · Publish, acknowledge and review a policy · Record and screen a Processing Activity · Record and test recovery for a Business Service |
 | Configure the app | Manage Users and roles · Set up Review Groups · Enable staged evaluation for new Systems |
 | Maintain the requirement database | Author and publish a Framework · Maintain the Control Library · Mark first-round Controls |
 
@@ -64,11 +66,17 @@ The role index opens to all nine app roles. Each guide gives a starting point in
 | Control Owner | Open the Control to maintain its Organization Control Implementation or answer an assigned Check-up. |
 | Boundary Owner | Open the Compliance Boundary to see its Frameworks, Systems and Statement of Applicability. |
 | Owner of an individual Risk | Open the assigned Risk from **My tasks** and check which follow-up actions your role permits. |
+| Privacy Review Group member | Open a pending screening or DPIA decision in Processing Activities. |
+| Processing Activity owner | Maintain an activity and track its screening or DPIA decision. |
+| Business Service owner | Maintain recovery targets, the plan and exercise records for your service. |
+| Vendor relationship owner | Open the Vendor review task and submit answers and Evidence. |
+| Policy owner | Maintain the policy draft, follow approvals and complete reviews. |
+| Corrective Action assignee | Submit a description and evidence of the fix for verification. |
 
 ## Publishing and maintenance
 
 - Keep one English Markdown source per article in this directory. Use the app's labels and the terms in [CONTEXT.md](../../CONTEXT.md). Check procedures and role rules against the shipped UI and its permission checks. The existing [Comparison behaviour notes](../how-it-works/comparison.md) are source material for the worked example.
 - Article paths include `/help/how-it-works/system-lifecycle`, `/help/tasks/compare-candidates` and `/help/roles/compliance-manager`. Give each article a stable URL under its section and link to it wherever the task comes up.
 - Make Help readable to everyone who can open the app. Write the actual role, assignment, access and Settings requirements in the guide. The app continues to enforce access to the records and actions it describes.
-- In the first release, readers browse from the landing page and section indexes. Full-text search and contextual links from feature screens are later additions.
+- Readers browse from the Help landing page, section indexes or the guide picker.
 - Update affected guides in the same PR as a change to the workflow, labels or permissions. The project README links to the structure. Engineering setup and deployment remain in the README and developer docs.

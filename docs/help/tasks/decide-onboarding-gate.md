@@ -16,3 +16,5 @@ The System’s Business System Owner or an Admin who does not own the System can
 ## What happens next
 
 Sending back reopens work at the selected stage. Rejection closes the System and keeps it read-only. Authorizing at OG3 grants ATO. The System’s owner [marks the System Onboarded](mark-onboarded.md) once it moves into operation.
+
+After authorization, use a [Change Review](review-system-changes.md) to decide changes that trigger another review.

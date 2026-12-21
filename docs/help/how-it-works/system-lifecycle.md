@@ -28,16 +28,21 @@ If the organization is considering several HR Systems, it can [compare Candidate
 
 Open the **Evaluation** tab on a staged System to see its current stage, who acts next, and what the next action requires. The System's owner [submits the first round](../tasks/submit-staged-work.md) once the required Assessments, classification, Business System Owner, and Risk Analysis are in place.
 
-At **OG1**, the base review and any Review Groups with first-round Controls in their remit choose the **Standard** or **Enhanced** path. The Evaluation screen currently calls these **Self** and **Full**. A Full verdict from any group puts the System on the Enhanced path. Both paths require second-round work and a Risk Analysis. The Enhanced path also includes Qualification, additional documentation and reviews, and a decision at **OG2** about whether to proceed.
+At **OG1**, the base review and any Review Groups with first-round Controls in their remit choose **Self** or **Full**. A Full verdict from any group puts the System on the Full Track. Both paths require second-round work and a Risk Analysis. The Full Track also includes Qualification, additional documentation and reviews, and a decision at **OG2** about whether to proceed.
 
-At **OG3**, the **Business System Owner** [decides](../tasks/decide-onboarding-gate.md) whether to authorize the System to operate, reject it, or send it back. On the Enhanced path, Review Groups give Recommendations before the business decision. Authorization gives the System **ATO**. After the System moves into operation, the System's owner or an Admin can [mark it Onboarded](../tasks/mark-onboarded.md).
+At **OG3**, the **Business System Owner** [decides](../tasks/decide-onboarding-gate.md) whether to authorize the System to operate, reject it, or send it back. On the Full Track, Review Groups give Recommendations before the business decision. Authorization gives the System **ATO**. After the System moves into operation, the System's owner or an Admin can [mark it Onboarded](../tasks/mark-onboarded.md).
 
-![At OG1 the Standard path proceeds to the second round. The Enhanced path passes through Qualification, first documentation, the first advisory review, and OG2 before joining the second round. Both paths complete a Risk Analysis. The Enhanced path has a second advisory review before OG3. Authorization grants ATO, followed by Onboarded after cutover.](/help-diagrams/staged-evaluation.svg)
+![At OG1 the Self Track proceeds to the second round. The Full Track passes through Qualification, first documentation, the first advisory review, and OG2 before joining the second round. Both paths complete a Risk Analysis. The Full Track has a second advisory review before OG3. Authorization grants ATO, followed by Onboarded after cutover.](/help-diagrams/staged-evaluation.svg)
 
 For a System using [classic review](../tasks/classic-review.md), submit it to start a **Review Round**. Its **Review Steps** appear in **Approval and activity**. Every step in the round must approve before the System receives ATO.
 
 ## Keep compliance current
 
-If the HR System starts handling more sensitive information or enters another Framework's scope, the app recalculates which Controls apply. When a qualifying change brings new Controls into a review group's remit on a System with ATO or an Onboarded System, a **Change Review** asks the affected groups for Recommendations and the Business System Owner for a decision.
+If the HR System starts handling more sensitive information or enters another Framework's scope, the app recalculates which Controls apply. When a qualifying change brings new Controls into a review group's remit on a System with ATO or an Onboarded System, a [**Change Review**](../tasks/review-system-changes.md) asks the affected groups for Recommendations and the Business System Owner for a decision.
 
-An **Internal Auditor** can verify an implementation through a **Check-up**. The recipient [answers questions and provides evidence](../tasks/answer-check-up.md). The Internal Auditor evaluates that response and records a finding. A **Nonconformity** opens a Risk and moves a Fulfilled implementation back to In Progress.
+An **Internal Auditor** can verify an implementation through a **Check-up**. The recipient [answers questions and provides evidence](../tasks/answer-check-up.md). The Internal Auditor evaluates that response and records a finding. A **Nonconformity** opens a Risk and a [Corrective Action](../tasks/verify-corrective-action.md), and moves a Fulfilled implementation back to In Progress.
+
+### Related tasks
+- [Renew Control Evidence](../tasks/renew-evidence.md), [request a Waiver Approval](../tasks/request-waiver-approval.md) or [rate a Risk](../tasks/rate-risks.md) to record the work the System still needs.
+- [Review the Boundary's Statement of Applicability](../tasks/export-boundary-statement.md) and [prepare a Leadership Report](../tasks/publish-leadership-report.md) for the scope you oversee.
+- Use [Vendor reviews](../tasks/review-critical-vendor.md), [Processing Activities](../tasks/record-processing-activity.md) and [Business Services](../tasks/maintain-business-service.md) to maintain the records around your System.

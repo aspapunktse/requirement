@@ -11,8 +11,8 @@ export const metadata: Metadata = { title: "Help · ISMS" };
 
 const ENTRY_POINTS: { title: string; href: string; description: string; icon: HomeIconKey }[] = [
   { title: "How it works", href: "/help/how-it-works/system-lifecycle", description: "Follow a System from classification and evaluation through authorization and ongoing compliance.", icon: "layers" },
-  { title: "Task guides", href: "/help/tasks", description: "Find steps for preparing an Assessment, comparing Candidates, making a decision, or verifying a Control.", icon: "checkup" },
-  { title: "Role guides", href: "/help/roles", description: "See what you can do in your role, where work appears, and who acts next.", icon: "stack" },
+  { title: "Task guides", href: "/help/tasks", description: "Find step-by-step guides for onboarding Systems, managing compliance, and following up audit findings.", icon: "checkup" },
+  { title: "Role guides", href: "/help/roles", description: "Find your app role or assigned responsibility, where work appears, and who acts next.", icon: "stack" },
 ];
 
 const COMMON_TASKS = [
