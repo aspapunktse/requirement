@@ -1,0 +1,84 @@
+/* The Business Service register (#652, design proposal A) on the Home look (`src/app/home/home.css`: hero, stat cards, tabs, buttons). Register tokens (--rg-*) only. The root carries `hc bc`. */
+
+.bc .bc-main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 960px) { .bc .bc-main { grid-template-columns: 1fr; } }
+.bc .bc-stack { display: grid; gap: 18px; min-width: 0; }
+.bc .bc-detail { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; }
+@media (max-width: 960px) { .bc .bc-detail { position: static; max-height: none; } }
+.bc .bc-detail .hc-card-b { font-size: 0.88rem; }
+.bc .bc-tabs { border-bottom: 0; padding: 0; margin-bottom: 4px; }
+.bc .bc-err { color: var(--rg-danger); font-size: 0.86rem; margin: 0; }
+.bc .bc-note { margin: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--rg-line); background: var(--hc-raised); font-size: 0.84rem; color: var(--rg-muted); }
+.bc .bc-note.warn { border-color: var(--rg-gold); background: var(--rg-gold-soft); color: var(--rg-gold-ink); }
+.bc .bc-note.bad { border-color: var(--rg-danger); background: var(--rg-danger-soft); color: var(--rg-danger); }
+.bc .bc-note.ok { border-color: var(--rg-success); background: var(--rg-success-soft); color: var(--rg-success); }
+.bc .bc-note b { color: inherit; }
+.bc .bc-note ul { margin: 6px 0 0; padding-left: 18px; }
+
+.bc .bc-table-wrap { overflow-x: auto; }
+.bc table.bc-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.bc .bc-table th { text-align: left; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--rg-muted); padding: 8px 14px; background: var(--hc-raised); border-bottom: 1px solid var(--hc-line-soft); }
+.bc .bc-table td { padding: 10px 14px; border-bottom: 1px solid var(--hc-line-soft); vertical-align: middle; }
+.bc .bc-table tr[aria-current="true"] td { background: var(--rg-accent-soft); }
+.bc .bc-table tr[aria-current="true"] td:first-child { box-shadow: inset 3px 0 0 var(--rg-accent); }
+.bc .bc-table td.bad { color: var(--rg-danger); font-weight: 700; }
+.bc .bc-table a { font-weight: 650; }
+.bc .bc-table small, .bc small.muted { display: block; color: var(--rg-muted); font-size: 0.78rem; font-weight: 400; overflow-wrap: anywhere; }
+.bc .bc-none { color: var(--rg-muted); font-size: 0.84rem; padding: 12px 18px; margin: 0; }
+
+.bc .bc-panel { display: grid; gap: 14px; }
+.bc .bc-head { display: grid; gap: 6px; justify-items: start; }
+.bc .bc-head h3 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.bc .bc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bc .bc-seg { display: inline-flex; border: 1px solid var(--rg-line); border-radius: 10px; overflow: hidden; }
+.bc .bc-seg button { border: 0; background: var(--rg-surface); padding: 5px 11px; font-size: 0.78rem; font-weight: 650; cursor: pointer; color: var(--rg-muted); }
+.bc .bc-seg button[aria-pressed="true"] { background: var(--rg-accent); color: var(--rg-on-accent); }
+.bc .bc-sec { display: grid; gap: 10px; }
+.bc .bc-sec h4 { margin: 12px 0 0; font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rg-muted); }
+.bc .bc-sec > p { margin: 0; }
+.bc .bc-kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 0.86rem; margin: 0; }
+.bc .bc-kv dt { color: var(--rg-muted); }
+.bc .bc-kv dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.bc .bc-kv dd.bad { color: var(--rg-danger); }
+.bc .bc-kv dd.good { color: var(--rg-success); }
+.bc .bc-tgt { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.bc .bc-tgt > div { border: 1px solid var(--rg-line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; background: var(--hc-raised); }
+.bc .bc-tgt span { color: var(--rg-muted); font-size: 0.78rem; }
+.bc .bc-tgt b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+
+.bc .bc-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.bc .bc-timeline > li { border: 1px solid var(--rg-line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
+.bc .bc-timeline > li.current { border-color: var(--rg-accent); }
+.bc .bc-timeline > li.draft { border-style: dashed; }
+.bc .bc-timeline > li.earlier { opacity: 0.8; }
+.bc .bc-timeline p { margin: 0; }
+
+.bc .bc-ex { border: 1px solid var(--rg-line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; background: var(--rg-surface); }
+.bc .bc-ex.failed { border-color: var(--rg-danger); }
+.bc .bc-ex p { margin: 0; }
+.bc .bc-quote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--rg-line); background: var(--hc-raised); border-radius: 0 8px 8px 0; font-size: 0.82rem; white-space: pre-wrap; }
+.bc .bc-fu { border: 1px dashed var(--rg-danger); border-radius: 10px; padding: 8px 10px; font-size: 0.84rem; background: var(--rg-danger-soft); }
+.bc .bc-dec { border-radius: 10px; padding: 8px 10px; font-size: 0.84rem; background: var(--rg-success-soft); color: var(--rg-success); }
+.bc .bc-dec.returned { background: var(--rg-gold-soft); color: var(--rg-gold-ink); }
+
+.bc details { border: 1px solid var(--rg-line); border-radius: 10px; padding: 6px 10px; }
+.bc details summary { cursor: pointer; font-weight: 650; }
+.bc details[open] summary { margin-bottom: 10px; }
+
+.bc .bc-form { display: grid; gap: 12px; }
+.bc .bc-form label { display: grid; gap: 4px; font-size: 0.84rem; font-weight: 650; color: var(--rg-ink); }
+.bc .bc-form input, .bc .bc-form select, .bc .bc-form textarea { font: inherit; font-weight: 400; border: 1px solid var(--rg-line); border-radius: 10px; padding: 8px 10px; background: var(--rg-surface); color: var(--rg-ink); width: 100%; box-sizing: border-box; }
+.bc .bc-form textarea { min-height: 70px; resize: vertical; }
+.bc .bc-form .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.bc .bc-form fieldset { border: 1px solid var(--rg-line); border-radius: 12px; padding: 10px 12px 12px; display: grid; gap: 10px; min-width: 0; }
+.bc .bc-form legend { font-weight: 650; font-size: 0.86rem; padding: 0 6px; }
+.bc .bc-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bc .hc-btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+.bc .hc-btn.bad { border-color: var(--rg-danger); color: var(--rg-danger); }
+
+.bc .bc-task { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 14px 16px; border: 1px solid var(--rg-line); border-radius: 14px; background: var(--rg-surface); }
+.bc .bc-task .t { font-weight: 700; }
+.bc .bc-task .s { color: var(--rg-muted); font-size: 0.82rem; }
+.bc .bc-tasks { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.bc .bc-pick { display: grid; gap: 4px; font-size: 0.84rem; font-weight: 650; max-width: 420px; }
+.bc .bc-pick select { font: inherit; font-weight: 400; border: 1px solid var(--rg-line); border-radius: 10px; padding: 8px 10px; background: var(--rg-surface); color: var(--rg-ink); }
