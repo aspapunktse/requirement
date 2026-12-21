@@ -13,3 +13,5 @@ Maintain membership on an active Boundary. The join preview shows the additional
 ## Who acts next
 
 The [System’s owner](systems-owner.md) assesses newly applicable Controls. A qualifying change can start a Change Review on a System that already has ATO or is Onboarded.
+
+[Review and export the Statement of Applicability](../tasks/export-boundary-statement.md) or [prepare a monthly Leadership Report](../tasks/publish-leadership-report.md) for your Boundary.

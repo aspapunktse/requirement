@@ -13,3 +13,5 @@ For a System owned by someone else, [decide the group’s Review Step](../tasks/
 ## Who acts next
 
 The other groups provide their own input. At the staged business gates, the [Business System Owner](business-system-owner.md) decides after the required Recommendations have been recorded.
+
+If you belong to the designated [Privacy Review Group](privacy-review-group-member.md), pick up screening or DPIA decisions through **My tasks**.

@@ -16,4 +16,4 @@ An Internal Auditor can evaluate an answered Check-up in a launched Internal Aud
 
 ## What happens next
 
-The evaluation and response stay on record. A Nonconformity opens a Risk and can move a Fulfilled Control to In Progress. An Admin or Risk Owner manages changes to the Risk’s status.
+The evaluation and response stay on record. A Nonconformity opens a Risk and a [Corrective Action](verify-corrective-action.md), and can move a Fulfilled Control to In Progress. An Admin or Risk Owner manages changes to the Risk’s status.
