@@ -319,6 +319,7 @@ model System {
   processingActivities        ProcessingActivitySystem[]
   // Business Services that depend on this System for recovery (#650). The dependency row goes with the System; the service stays.
   businessServiceDependencies BusinessServiceSystem[]
+  recoveryExerciseResults     RecoveryExerciseDependency[]
   name                        String
   // The legacy free-text vendor name (#357). Since #561 a System links to a shared Vendor (`vendorRecord`) instead; this string
   // is no longer edited, and is shown only while the System has no link (an unresolved legacy row). Linking them is #562.
@@ -470,6 +471,7 @@ model Vendor {
   processingTransfers         ProcessingActivityTransfer[]
   // Business Services that depend on this Vendor for recovery (#650). Restrict: a Vendor is never deleted anyway.
   businessServiceDependencies BusinessServiceVendor[]
+  recoveryExerciseResults     RecoveryExerciseDependency[]
   changes                     VendorChange[]
   reviewProgramme             VendorReviewProgramme?
   reviews                     VendorReview[]
@@ -1551,6 +1553,7 @@ enum RiskSource {
   REQUIREMENT_NONCONFORMANCE // opened by a "No" Self-Assessment answer
   AUDIT_FINDING // opened by an Internal Auditor's Nonconformity
   AD_HOC // logged directly
+  RECOVERY_EXERCISE // opened by signing off a failed Recovery Exercise (#651)
 }
 
 // A risk identified during onboarding of a System, or opened by an Internal Audit's Nonconformity
@@ -1593,6 +1596,11 @@ model Risk {
   // all Restrict), so this only says that if a Check-up ever did go, it could not take a Risk with it.
   checkUpId String?  @unique
   checkUp   CheckUp? @relation(fields: [checkUpId], references: [id], onDelete: Restrict)
+
+  // Set when signing off a failed Recovery Exercise opened this Risk (#651). At most one Risk per exercise (unique). The link is
+  // cleared if the exercise is ever deleted (only with its Business Service); the Risk stays.
+  recoveryExerciseId String?           @unique
+  recoveryExercise   RecoveryExercise? @relation(fields: [recoveryExerciseId], references: [id], onDelete: SetNull)
 
   // The Risk Analysis meeting this Risk was raised in (#325): set when it is logged from that meeting's form.
   // Kept (set to null) if the analysis is ever deleted; nothing deletes one today.
@@ -3676,6 +3684,34 @@ enum RecoveryRole {
 enum BusinessServiceHistoryKind {
   CREATED
   EDITED
+  // The recovery plan and its exercises (#651, slice 2 of #558).
+  PLAN_DRAFTED
+  PLAN_EDITED
+  PLAN_APPROVED
+  EXERCISE_RECORDED
+  EXERCISE_RESUBMITTED
+  EXERCISE_SIGNED_OFF
+  EXERCISE_RETURNED
+}
+
+// Where a recovery plan version stands (#651). A DRAFT can still be edited; an APPROVED version never changes again (a trigger in the
+// migration refuses an update or delete of an approved row).
+enum RecoveryPlanStatus {
+  DRAFT
+  APPROVED
+}
+
+enum RecoveryExerciseResult {
+  PASSED
+  PARTLY_PASSED
+  FAILED
+}
+
+// SUBMITTED waits for a sign-off; RETURNED went back to the owner with a reason; SIGNED_OFF is final.
+enum RecoveryExerciseStatus {
+  SUBMITTED
+  SIGNED_OFF
+  RETURNED
 }
 
 // A Business Service (#650, slice 1 of #558; working name): something the Organization delivers that must be recovered after an outage.
@@ -3707,9 +3743,11 @@ model BusinessService {
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
 
-  systems BusinessServiceSystem[]
-  vendors BusinessServiceVendor[]
-  history BusinessServiceHistory[]
+  systems      BusinessServiceSystem[]
+  vendors      BusinessServiceVendor[]
+  history      BusinessServiceHistory[]
+  planVersions RecoveryPlanVersion[]
+  exercises    RecoveryExercise[]
 
   @@index([ownerId])
 }
@@ -3757,4 +3795,78 @@ model BusinessServiceHistory {
   createdAt DateTime                   @default(now())
 
   @@index([serviceId, createdAt])
+}
+
+// One version of a Business Service's recovery plan (#651, slice 2 of #558): a link (http or https) and a summary. `number` counts from 1
+// per service. An editor adds a DRAFT; a Risk Owner or Admin who is not the service's owner approves it. An approved version is
+// immutable (a trigger refuses to update or delete it, unless its service is being deleted). The current version is the approved one
+// approved last; an older approved version is superseded and stays in the list. Actors are soft references, like the history's.
+model RecoveryPlanVersion {
+  id           String             @id @default(cuid())
+  serviceId    String
+  service      BusinessService    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  number       Int
+  link         String
+  summary      String
+  status       RecoveryPlanStatus @default(DRAFT)
+  createdById  String
+  createdAt    DateTime           @default(now())
+  approvedById String?
+  approvedAt   DateTime?
+
+  // The exercises recorded against this version while it was current.
+  exercises RecoveryExercise[]
+
+  @@unique([serviceId, number])
+}
+
+// A Recovery Exercise (#651): the owner's record of testing the recovery of a Business Service (CONTEXT.md). `date` is a calendar date,
+// never in the future. `findings` are required unless the result is PASSED. A Risk Owner who is not the owner signs it off or returns it
+// with a reason; signing off a FAILED one opens one Risk on the primary System (`Risk.recoveryExerciseId`, unique).
+model RecoveryExercise {
+  id            String                 @id @default(cuid())
+  serviceId     String
+  service       BusinessService        @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  date          DateTime               @db.Date
+  scenario      String
+  result        RecoveryExerciseResult
+  findings      String?
+  status        RecoveryExerciseStatus @default(SUBMITTED)
+  // The plan version that was current when it was recorded; null when the service had no approved plan.
+  planVersionId String?
+  planVersion   RecoveryPlanVersion?   @relation(fields: [planVersionId], references: [id], onDelete: SetNull)
+  recordedById  String
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  // The last decision: who, when and the reason (required for a return, optional note for a sign-off). Cleared on resubmission.
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+
+  dependencies RecoveryExerciseDependency[]
+  followUpRisk Risk?
+
+  @@index([serviceId, date])
+  @@index([status])
+}
+
+// What one dependency achieved in an exercise: exactly one of a System or a Vendor (a CHECK in the migration), with the targets it had
+// when the result was recorded. Recovery time in whole hours, recovery point in whole minutes, both 0 or more.
+model RecoveryExerciseDependency {
+  id                           String           @id @default(cuid())
+  exerciseId                   String
+  exercise                     RecoveryExercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  systemId                     String?
+  system                       System?          @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  vendorId                     String?
+  vendor                       Vendor?          @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  achievedRecoveryTimeHours    Int
+  achievedRecoveryPointMinutes Int
+  targetRecoveryTimeHours      Int
+  targetRecoveryPointMinutes   Int
+
+  @@unique([exerciseId, systemId])
+  @@unique([exerciseId, vendorId])
+  @@index([systemId])
+  @@index([vendorId])
 }

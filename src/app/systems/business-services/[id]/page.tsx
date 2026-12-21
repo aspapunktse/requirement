@@ -2,6 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
 import { readBusinessServiceFor } from "@/lib/business-services";
+import { readRecoveryFor } from "@/lib/business-service-recovery";
+import { ExercisesSection } from "./ExercisesSection";
+import { RecoveryPlanSection } from "./RecoveryPlanSection";
 import { IMPACT_LABELS, NO_PRIMARY_TEXT, ROLE_LABELS, TIER_LABELS } from "@/lib/business-service-rules";
 import { buttonClassName } from "@/components/ui/Button";
 
@@ -11,6 +14,8 @@ export default async function BusinessServicePage({ params }: PageProps<"/system
   if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
   const service = await readBusinessServiceFor(user, (await params).id);
   if (!service) notFound();
+  const recovery = await readRecoveryFor(user, service.id);
+  if (!recovery) notFound();
 
   return (
     <div className="mx-auto max-w-4xl p-6">
@@ -107,6 +112,9 @@ export default async function BusinessServicePage({ params }: PageProps<"/system
           {service.hiddenSystemCount} more {service.hiddenSystemCount === 1 ? "System" : "Systems"} you can&apos;t see.
         </p>
       )}
+
+      <RecoveryPlanSection serviceId={service.id} versions={recovery.planVersions} canEdit={recovery.canEditPlan} />
+      <ExercisesSection serviceId={service.id} exercises={recovery.exercises} canRecord={recovery.canRecord} hasPrimary={recovery.hasPrimary} dependencies={recovery.formDependencies} />
 
       {service.history && (
         <>
