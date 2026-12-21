@@ -138,6 +138,18 @@ describe("the register data", () => {
     expect(returned.tasks.some((task) => task.kind === "RETURNED" && task.serviceId === ids.service)).toBe(true);
   });
 
+  it("gives the returned task to the current owner only, not to a former owner who recorded it", async () => {
+    await prisma.recoveryExercise.deleteMany({ where: { serviceId: ids.service } });
+    await exercise("2026-11-01", "RETURNED", "PASSED", "owner");
+    await prisma.businessService.update({ where: { id: ids.service }, data: { ownerId: users.reader } });
+    const now = new Date("2026-12-21T00:00:00Z");
+    const former = await loadServiceRegister(await actor("owner"), now);
+    expect(former.tasks.some((task) => task.kind === "RETURNED")).toBe(false);
+    const current = await loadServiceRegister(await actor("reader"), now);
+    expect(current.tasks.some((task) => task.kind === "RETURNED" && task.serviceId === ids.service)).toBe(true);
+    await prisma.businessService.update({ where: { id: ids.service }, data: { ownerId: users.owner } });
+  });
+
   it("calls a passed result overdue after the cadence, and tested within it", async () => {
     await prisma.recoveryExercise.deleteMany({ where: { serviceId: ids.service } });
     await exercise("2025-06-01", "SIGNED_OFF", "PASSED");

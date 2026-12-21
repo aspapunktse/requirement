@@ -10,7 +10,7 @@ import {
   type Actor,
   type BusinessServiceListItem,
 } from "@/lib/business-services";
-import { canApprovePlan, canDecideExercise, currentPlanId } from "@/lib/business-service-recovery";
+import { canApprovePlan, canDecideExercise, canRecordExercise, currentPlanId } from "@/lib/business-service-recovery";
 import { EXERCISE_RESULT_LABELS } from "@/lib/business-service-recovery-rules";
 import { summarizeTesting, type TestingSummary } from "@/lib/business-service-register-rules";
 import type { RecoveryRoleValue, TierValue } from "@/lib/business-service-rules";
@@ -121,7 +121,7 @@ export async function loadServiceRegister(user: Actor, now = new Date()): Promis
         if (exercise.status === "SUBMITTED" && canDecideExercise(user, row.ownerId, exercise.recordedById, exercise.submittedById)) {
           tasks.push({ id: `${exercise.id}:sign-off`, kind: "SIGN_OFF", serviceId: row.id, serviceName: row.name, title: `Sign off the exercise of ${row.name}`, detail: `${when}, waiting for a decision`, section: "exercises", urgent: exercise.result === "FAILED" });
         }
-        if (exercise.status === "RETURNED" && (isOwner || exercise.recordedById === user.id)) {
+        if (exercise.status === "RETURNED" && canRecordExercise(user, row.ownerId)) {
           tasks.push({ id: `${exercise.id}:returned`, kind: "RETURNED", serviceId: row.id, serviceName: row.name, title: `Fix and resubmit the exercise of ${row.name}`, detail: `${when} was returned`, section: "exercises", urgent: true });
         }
       }
