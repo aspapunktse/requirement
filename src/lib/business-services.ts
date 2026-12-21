@@ -1,4 +1,4 @@
-import { Prisma, type UserRole } from "@prisma/client";
+import { Prisma, type BusinessServiceHistoryKind, type UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
@@ -27,8 +27,8 @@ import {
  *   end up with none: it then reads "no primary System" until an editor picks one.
  */
 
-type Actor = { id: string; role: UserRole };
-type Db = Prisma.TransactionClient;
+export type Actor = { id: string; role: UserRole };
+export type Db = Prisma.TransactionClient;
 
 export const canEditService = (user: Actor, ownerId: string) => user.role === "ADMIN" || user.role === "RISK_OWNER" || ownerId === user.id;
 
@@ -59,7 +59,7 @@ export type BusinessServiceView = {
   updatedAt: string;
   canEdit: boolean;
   /** Newest first; null for a reader who can't edit. */
-  history: { id: string; kind: "CREATED" | "EDITED"; detail: string; actorName: string | null; createdAt: string }[] | null;
+  history: { id: string; kind: BusinessServiceHistoryKind; detail: string; actorName: string | null; createdAt: string }[] | null;
 };
 
 export type BusinessServiceListItem = {
@@ -79,23 +79,23 @@ export type BusinessServiceListItem = {
   updatedAt: string;
 };
 
-const SERVICE_INCLUDE = {
+export const SERVICE_INCLUDE = {
   owner: { select: { id: true, name: true, deactivatedAt: true } },
   systems: { include: { system: { select: { id: true, name: true, ownerId: true } } } },
   vendors: { include: { vendor: { select: { id: true, name: true, retiredAt: true } } } },
 } satisfies Prisma.BusinessServiceInclude;
 
-type ServiceRow = Prisma.BusinessServiceGetPayload<{ include: typeof SERVICE_INCLUDE }>;
+export type ServiceRow = Prisma.BusinessServiceGetPayload<{ include: typeof SERVICE_INCLUDE }>;
 
 /** Reads: an editor, or the owner of a System the service depends on. */
-const canReadService = (user: Actor, row: ServiceRow) => canEditService(user, row.ownerId) || row.systems.some((link) => link.system.ownerId === user.id);
+export const canReadService = (user: Actor, row: ServiceRow) => canEditService(user, row.ownerId) || row.systems.some((link) => link.system.ownerId === user.id);
 
 /** Which services a viewer may read (`canReadService` as a `where`). The list filters with this one rule. */
 function readableWhere(user: Actor): Prisma.BusinessServiceWhereInput {
   return user.role === "ADMIN" || user.role === "RISK_OWNER" ? {} : { OR: [{ ownerId: user.id }, { systems: { some: { system: { ownerId: user.id } } } }] };
 }
 
-const visibleSystemIds = async (tx: Db, user: Actor, ids: string[]) =>
+export const visibleSystemIds = async (tx: Db, user: Actor, ids: string[]) =>
   new Set(ids.length === 0 ? [] : (await tx.system.findMany({ where: { AND: [await visibleSystemsWhere(user, tx), { id: { in: ids } }] }, select: { id: true } })).map((system) => system.id));
 
 async function toView(tx: Db, user: Actor, row: ServiceRow): Promise<BusinessServiceView> {

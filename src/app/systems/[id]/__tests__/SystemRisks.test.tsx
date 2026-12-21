@@ -91,7 +91,7 @@ describe("the Risk register", () => {
     expect(within(table.getByRole("button", { name: /From a finding/ }).closest("tr")!).getByText("Audit finding")).toBeInTheDocument();
 
     const filter = screen.getByLabelText("Filter by Risk Source");
-    expect(within(filter).getAllByRole("option").map((option) => option.textContent)).toEqual(["All sources", "Requirement non-conformance", "Audit finding", "Ad hoc"]);
+    expect(within(filter).getAllByRole("option").map((option) => option.textContent)).toEqual(["All sources", "Requirement non-conformance", "Audit finding", "Ad hoc", "Recovery exercise"]);
 
     await user.selectOptions(filter, "AUDIT_FINDING");
     expect(screen.queryByRole("button", { name: /Weak passwords/ })).not.toBeInTheDocument();

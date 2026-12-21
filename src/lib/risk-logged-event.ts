@@ -17,7 +17,8 @@ export const AUTO_OPENED_RISK_ACTOR = SYSTEM_ACTOR;
 export type RiskOpening =
   | { kind: "manual" }
   | { kind: "self-assessment"; controlCode: string }
-  | { kind: "nonconformity"; auditTitle: string };
+  | { kind: "nonconformity"; auditTitle: string }
+  | { kind: "recovery-exercise"; serviceName: string };
 
 const SEVERITY_TEXT: Record<RiskSeverity, string> = { LOW: "Low", MEDIUM: "Medium", HIGH: "High", CRITICAL: "Critical" };
 
@@ -25,6 +26,7 @@ const OPENING_TEXT: Record<RiskOpening["kind"], (how: RiskOpening) => string> = 
   manual: () => "logged by hand",
   "self-assessment": (how) => `auto-opened from a "No" Self-Assessment answer to ${(how as { controlCode: string }).controlCode}`,
   nonconformity: (how) => `auto-opened from a Nonconformity in "${(how as { auditTitle: string }).auditTitle}"`,
+  "recovery-exercise": (how) => `auto-opened from a failed recovery exercise of "${(how as { serviceName: string }).serviceName}"`,
 };
 
 /** `Risk "T" logged by hand (severity: High)`: names the Risk, how it was opened and its severity. */

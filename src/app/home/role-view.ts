@@ -25,6 +25,7 @@ import { getLeadershipReportTasks } from "@/lib/leadership-report-tasks";
 import { getAuditPlanTasks } from "@/lib/audit-plan-tasks";
 import { getWorkpaperTasks } from "@/lib/workpaper-tasks";
 import { getPrivacyDecisionTasks } from "@/lib/privacy-decision-tasks";
+import { getRecoveryExerciseTasks } from "@/lib/recovery-exercise-tasks";
 import { getPolicyAcknowledgementTasks } from "@/lib/policy-acknowledgement-tasks";
 import { getPolicyApprovalTasks } from "@/lib/policy-approval-tasks";
 import { getPolicyReviewTasks } from "@/lib/policy-review-tasks";
@@ -196,6 +197,8 @@ export function taskAction(row: { kind: string; status: string }, role: UserRole
       if (row.status === "Returned") return "Fix and resubmit";
       if (row.status === "Open" || row.status === "Overdue") return "Submit fix";
       return row.status === "No due date" ? "Set due date" : "Open";
+    case "Recovery exercise":
+      return row.status === "Returned" ? "Fix and resubmit" : "Sign off";
     case "Privacy screening":
       return "Screen";
     case "DPIA":
@@ -398,7 +401,7 @@ async function roleDraftView(user: { id: string; name: string; role: UserRole })
  * answered ones included, also gets the "Your Check-ups" tile.
  */
 export async function roleView(user: { id: string; name: string; role: UserRole }, now = new Date()): Promise<RoleView> {
-  const [view, owner, controlRows, riskOwnerRows, riskAnalysisRows, checkUps, inReviewRows, activity, newOwnerRows, vendorReviewRows, renewalRows, correctiveActionRows, waiverApprovalRows, waiverExpiryRows, policyApprovalRows, policyAcknowledgementRows, policyReviewRows, leadershipReportRows, auditPlanRows, workpaperRows, privacyRows] = await Promise.all([
+  const [view, owner, controlRows, riskOwnerRows, riskAnalysisRows, checkUps, inReviewRows, activity, newOwnerRows, vendorReviewRows, renewalRows, correctiveActionRows, waiverApprovalRows, waiverExpiryRows, policyApprovalRows, policyAcknowledgementRows, policyReviewRows, leadershipReportRows, auditPlanRows, workpaperRows, privacyRows, recoveryExerciseRows] = await Promise.all([
     roleDraftView(user),
     getOwnerTasks(user),
     getControlOwnerTasks(user),
@@ -420,13 +423,14 @@ export async function roleView(user: { id: string; name: string; role: UserRole 
     getAuditPlanTasks(user),
     getWorkpaperTasks(user),
     getPrivacyDecisionTasks(user),
+    getRecoveryExerciseTasks(user),
   ]);
   const isSystemOwnerRole = user.role === "SYSTEM_OWNER";
   if (checkUps.total > 0) view.tiles = [...view.tiles, MY_CHECK_UPS_TILE];
 
   let stats = [...view.stats];
   let tasks = view.tasks ?? [];
-  if (isSystemOwnerRole || owner.ownedCount > 0 || controlRows.length > 0 || riskOwnerRows.length > 0 || riskAnalysisRows.length > 0 || checkUps.rows.length > 0 || newOwnerRows.length > 0 || vendorReviewRows.length > 0 || renewalRows.length > 0 || correctiveActionRows.length > 0 || waiverApprovalRows.length > 0 || waiverExpiryRows.length > 0 || policyApprovalRows.length > 0 || policyAcknowledgementRows.length > 0 || policyReviewRows.length > 0 || leadershipReportRows.length > 0 || auditPlanRows.length > 0 || workpaperRows.length > 0 || privacyRows.length > 0) {
+  if (isSystemOwnerRole || owner.ownedCount > 0 || controlRows.length > 0 || riskOwnerRows.length > 0 || riskAnalysisRows.length > 0 || checkUps.rows.length > 0 || newOwnerRows.length > 0 || vendorReviewRows.length > 0 || renewalRows.length > 0 || correctiveActionRows.length > 0 || waiverApprovalRows.length > 0 || waiverExpiryRows.length > 0 || policyApprovalRows.length > 0 || policyAcknowledgementRows.length > 0 || policyReviewRows.length > 0 || leadershipReportRows.length > 0 || auditPlanRows.length > 0 || workpaperRows.length > 0 || privacyRows.length > 0 || recoveryExerciseRows.length > 0) {
     if (isSystemOwnerRole) {
       stats.push({ label: "Needing attention", value: owner.needingAttentionCount });
       stats.push({ label: "Open questions", value: owner.openQuestionCount });
@@ -441,7 +445,7 @@ export async function roleView(user: { id: string; name: string; role: UserRole 
         stats.push({ label: "Open questions", value: owner.openQuestionCount });
       }
     }
-    tasks = mergeTaskRows([...owner.rows, ...controlRows, ...riskOwnerRows, ...riskAnalysisRows, ...checkUps.rows, ...newOwnerRows, ...vendorReviewRows, ...renewalRows, ...correctiveActionRows, ...waiverApprovalRows, ...waiverExpiryRows, ...policyApprovalRows, ...policyAcknowledgementRows, ...policyReviewRows, ...leadershipReportRows, ...auditPlanRows, ...workpaperRows, ...privacyRows], tasks);
+    tasks = mergeTaskRows([...owner.rows, ...controlRows, ...riskOwnerRows, ...riskAnalysisRows, ...checkUps.rows, ...newOwnerRows, ...vendorReviewRows, ...renewalRows, ...correctiveActionRows, ...waiverApprovalRows, ...waiverExpiryRows, ...policyApprovalRows, ...policyAcknowledgementRows, ...policyReviewRows, ...leadershipReportRows, ...auditPlanRows, ...workpaperRows, ...privacyRows, ...recoveryExerciseRows], tasks);
   }
   tasks = [...tasks, ...inReviewRows];
   stats = stats.map(decorateStat);
