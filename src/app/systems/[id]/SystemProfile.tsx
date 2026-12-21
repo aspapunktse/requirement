@@ -26,6 +26,7 @@ import {
 } from "@/lib/vendor-detail-labels";
 import { formatDay } from "./system-page-logic";
 import { useRemote } from "./use-remote";
+import { SystemRecoveryRoles } from "../business-services/SystemRecoveryRoles";
 
 type ImpactLevels = {
   integrityImpactLevel: ImpactLevel | null;
@@ -1096,6 +1097,15 @@ export function SystemProfile({
         ownerName={about.ownerName}
       />
       <ImpactLevelsCard systemId={systemId} canChange={canChangeClassification} current={impactLevels} />
+      <section className="hc-card" aria-labelledby="sc-continuity-h">
+        <div className="hc-card-h">
+          <h2 id="sc-continuity-h">Business continuity</h2>
+          <p>Services that need this System to recover</p>
+        </div>
+        <div className="hc-card-b">
+          <SystemRecoveryRoles systemId={systemId} />
+        </div>
+      </section>
       <section className="hc-card" aria-labelledby="sc-scope-h">
         <div className="hc-card-h">
           <h2 id="sc-scope-h">Business Units and Framework Scope</h2>

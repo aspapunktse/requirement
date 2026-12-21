@@ -14,7 +14,7 @@ import BusinessServicePage from "../[id]/page";
 import EditBusinessServicePage from "../[id]/edit/page";
 import NewBusinessServicePage from "../new/page";
 
-// The minimal pages (#650).
+// The pages (#650, #652).
 const suffix = `${process.pid}-${Date.now()}`;
 
 describe("the Business Service pages", () => {
@@ -61,6 +61,17 @@ describe("the Business Service pages", () => {
     expect(renderToStaticMarkup(await BusinessServicesPage({ searchParams: Promise.resolve({}) } as never))).toContain(`Test 650p Payroll ${suffix}`);
     acting.userId = ids.stranger;
     expect(renderToStaticMarkup(await BusinessServicesPage({ searchParams: Promise.resolve({}) } as never))).not.toContain(`Test 650p Payroll ${suffix}`);
+  });
+
+  it("opens the selected service beside the register, on the section asked for, and ignores one the User may not read", async () => {
+    acting.userId = ids.owner;
+    const html = renderToStaticMarkup(await BusinessServicesPage({ searchParams: Promise.resolve({ selected: ids.service, section: "exercises" }) } as never));
+    expect(html).toContain("Never exercised");
+    expect(html).not.toContain("Secret");
+    acting.userId = ids.stranger;
+    const none = renderToStaticMarkup(await BusinessServicesPage({ searchParams: Promise.resolve({ selected: ids.service }) } as never));
+    expect(none).not.toContain("Pays salaries");
+    expect(none).toContain("Pick a service in the table");
   });
 
   it("shows the detail, the Edit link and the history to the owner, and never names a System the owner can't see", async () => {

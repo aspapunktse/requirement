@@ -120,7 +120,7 @@ async function userNames(tx: Db, ids: (string | null)[]) {
 }
 
 /** The approved version approved last: its id, or null. Ties (the same millisecond) go to the higher number. */
-const currentPlanId = (versions: { id: string; number: number; status: RecoveryPlanStatus; approvedAt: Date | null }[]) =>
+export const currentPlanId = (versions: { id: string; number: number; status: RecoveryPlanStatus; approvedAt: Date | null }[]) =>
   versions
     .filter((version) => version.status === "APPROVED" && version.approvedAt)
     .sort((a, b) => b.approvedAt!.getTime() - a.approvedAt!.getTime() || b.number - a.number)[0]?.id ?? null;
