@@ -41,7 +41,7 @@ describe("Help diagram viewer", () => {
 
   it.each([
     ["control-applicability", "Which Controls apply to a System?", 4],
-    ["staged-evaluation", "Staged evaluation: Standard and Enhanced", 5],
+    ["staged-evaluation", "Staged evaluation: Self and Full", 5],
     ["check-up-handoff", "Who acts on a Check-up?", 4],
   ])("serves the offline %s walkthrough to a Viewer", async (id, title, stepCount) => {
     const response = await getDiagram(id, viewerId!);

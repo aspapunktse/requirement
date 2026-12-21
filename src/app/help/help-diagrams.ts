@@ -1,6 +1,6 @@
 const diagrams = {
   "control-applicability": "Which Controls apply to a System?",
-  "staged-evaluation": "Staged evaluation with Standard and Enhanced paths",
+  "staged-evaluation": "Staged evaluation with Self and Full tracks",
   "check-up-handoff": "Who acts on a Check-up?",
 } as const;
 

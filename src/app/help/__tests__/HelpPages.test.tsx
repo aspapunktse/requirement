@@ -77,7 +77,7 @@ describe("Help pages", () => {
 
   it.each([
     ["how-it-works", "system-lifecycle", "control-applicability", "Which Controls apply to a System?"],
-    ["how-it-works", "system-lifecycle", "staged-evaluation", "Staged evaluation with Standard and Enhanced paths"],
+    ["how-it-works", "system-lifecycle", "staged-evaluation", "Staged evaluation with Self and Full tracks"],
     ["tasks", "evaluate-check-up", "check-up-handoff", "Who acts on a Check-up?"],
   ])("loads the %s/%s diagram %s only when explored", async (section, slug, id, title) => {
     render(await reader(section, slug));
@@ -107,9 +107,12 @@ describe("Help pages", () => {
 });
 
 describe("Help catalog", () => {
-  it("lists all nine roles and seven assignments", async () => {
+  it("lists app roles separately from assigned responsibilities", async () => {
     const roles = (await loadHelpCatalog()).find(({ section }) => section === "roles");
-    expect(roles?.groups.map(({ guides }) => guides.length)).toEqual([9, 7]);
+    expect(roles?.groups[0].guides).toHaveLength(9);
+    expect(roles?.groups[1].guides.map(({ title }) => title)).toEqual(expect.arrayContaining([
+      "Privacy Review Group member", "Processing Activity owner", "Business Service owner", "Vendor relationship owner", "Policy owner", "Corrective Action assignee",
+    ]));
   });
 
   it("renders relative Markdown links as known guide URLs", async () => {

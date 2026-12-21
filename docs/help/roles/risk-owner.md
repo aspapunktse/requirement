@@ -13,3 +13,5 @@ Open **Risks** to review the Risk register. Check **My tasks** for Risk Analyses
 ## Who acts next
 
 The [assigned Risk owner](risk-assignee.md) can find their Risk in **My tasks**. In staged evaluation, the Business System Owner considers the Risk summary when making the gate decision.
+
+Use the Risk register to [rate Risks against appetite](../tasks/rate-risks.md). Check **My tasks** for [Waiver Approvals](../tasks/request-waiver-approval.md) and [Business Service recovery work](../tasks/maintain-business-service.md) you are eligible to decide.

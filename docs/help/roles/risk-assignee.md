@@ -13,3 +13,5 @@ Coordinate next steps and bring relevant information to the [Risk Analysis](../t
 ## Who acts next
 
 A [Risk Owner](risk-owner.md) or Admin can record changes to the Risk’s status. The Risk Analysis facilitator can update the assignment when responsibilities change.
+
+Check [Risk appetite](../tasks/rate-risks.md) to understand the breach indicator on your assigned Risk.

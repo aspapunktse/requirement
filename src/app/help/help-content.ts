@@ -12,8 +12,10 @@ const SECTIONS = {
     groups: [
       { label: "Start a System", slugs: ["create-system", "compare-candidates"] },
       { label: "Assess and prepare", slugs: ["assess-controls", "provide-documents", "run-risk-analysis"] },
-      { label: "Review and decide", slugs: ["identify-review-flow", "submit-staged-work", "give-review-input", "decide-onboarding-gate", "classic-review", "mark-onboarded"] },
-      { label: "Verify", slugs: ["answer-check-up", "evaluate-check-up"] },
+      { label: "Review and decide", slugs: ["identify-review-flow", "submit-staged-work", "give-review-input", "decide-onboarding-gate", "classic-review", "mark-onboarded", "review-system-changes"] },
+      { label: "Maintain compliance", slugs: ["renew-evidence", "request-waiver-approval", "rate-risks", "export-boundary-statement", "publish-leadership-report"] },
+      { label: "Audit and verify", slugs: ["plan-and-document-audits", "answer-check-up", "evaluate-check-up", "verify-corrective-action"] },
+      { label: "Manage operational records", slugs: ["review-critical-vendor", "manage-policies", "record-processing-activity", "maintain-business-service"] },
       { label: "Configure the app", slugs: ["manage-users", "manage-review-groups", "enable-staged-evaluation"] },
       { label: "Maintain the requirement database", slugs: ["publish-framework", "maintain-controls", "mark-first-round-controls"] },
     ],
@@ -22,7 +24,7 @@ const SECTIONS = {
     label: "Role guides",
     groups: [
       { label: "App roles", slugs: ["system-owner", "reviewer", "risk-owner", "risk-facilitator", "business-risk-owner", "compliance-manager", "internal-auditor", "admin", "viewer"] },
-      { label: "Responsibilities you can be assigned", slugs: ["systems-owner", "business-system-owner", "review-group-member", "framework-owner", "control-owner", "boundary-owner", "risk-assignee"] },
+      { label: "Responsibilities you can be assigned", slugs: ["systems-owner", "business-system-owner", "review-group-member", "framework-owner", "control-owner", "boundary-owner", "risk-assignee", "privacy-review-group-member", "processing-activity-owner", "business-service-owner", "vendor-relationship-owner", "policy-owner", "corrective-action-assignee"] },
     ],
   },
 };
