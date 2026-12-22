@@ -10,7 +10,7 @@ export const NEEDS_NEW_OWNER_ROLES: UserRole[] = ["ADMIN", "COMPLIANCE_MANAGER"]
 
 /**
  * One "Needs a new owner" row per deactivated User who still holds something (#365): Systems, Controls, Boundaries, Comparisons,
- * Open Risks, a Business System Owner or Risk Analysis lead seat, or a Business Risk Owner scope. One row per User, not per item,
+ * open Regulatory Changes, Open Risks, a Business System Owner or Risk Analysis lead seat, or a Business Risk Owner scope. One row per User, not per item,
  * so a leaver with fifty Systems is one row; the row says what and links to where it is handed over (Admin -> Users for an Admin,
  * which lists the lot with links to each owner-change tool; the first group's page for a Compliance Manager). A row goes when the
  * User holds nothing, so it is never closed by hand. Empty for every other role.
@@ -31,6 +31,7 @@ export async function getNeedsNewOwnerTasks(user: { role: UserRole }): Promise<T
             { ownedFrameworks: { some: {} } },
             { ownedBoundaries: { some: { retiredAt: null } } },
             { ownedComparisons: { some: { outcomeRecordedAt: null } } },
+            { regulatoryChangesOwned: { some: { closedAt: null } } },
             { riskActions: { some: { status: "OPEN", ...RISK_ON_OPEN_SYSTEM_OR_ORGANIZATION } } },
             { businessUnitScopes: { some: {} } },
             { businessAreaScopes: { some: {} } },

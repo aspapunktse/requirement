@@ -164,6 +164,8 @@ model User {
   processingActivitiesOwned          ProcessingActivity[]                @relation("ProcessingActivityOwner")
   businessServicesOwned              BusinessService[]                   @relation("BusinessServiceOwner")
   aiUseCasesOwned                    AiUseCase[]                         @relation("AiUseCaseOwner")
+  regulatoryChangesOwned             RegulatoryChange[]                  @relation("RegulatoryChangeOwner")
+  regulatoryChangesDecided           RegulatoryChange[]                  @relation("RegulatoryChangeDecidedBy")
   workpaperRevisionsSubmitted        WorkpaperRevision[]                 @relation("WorkpaperRevisionSubmittedBy")
   workpaperRevisionsDecided          WorkpaperRevision[]                 @relation("WorkpaperRevisionDecidedBy")
   leadershipReportSharesMade         LeadershipReportShare[]             @relation("LeadershipReportShareSharedBy")
@@ -915,6 +917,8 @@ model Framework {
   scopedSystems               System[]                      @relation("SystemFrameworkScope")
   // Compliance Boundaries that hold this Framework (#418). Restrict: a Framework a Boundary holds can't be deleted.
   boundaries                  ComplianceBoundaryFramework[]
+  // Regulatory Changes recorded against this Framework (#630). Restrict: a Framework with any can't be deleted.
+  regulatoryChanges           RegulatoryChange[]
   // Daily compliance snapshots of Systems and Boundaries for this Framework (#466); deleting the Framework removes them.
   complianceSnapshots         ComplianceSnapshot[]
   boundaryComplianceSnapshots BoundaryComplianceSnapshot[]
@@ -3950,4 +3954,64 @@ model AiUseCaseHistory {
   createdAt DateTime             @default(now())
 
   @@index([useCaseId, createdAt])
+}
+
+// Where a Regulatory Change stands on applicability (#630, slice 1 of #553; working name). The decision is made once and never changes.
+// Whether the change is still open is `closedAt`, not this: an APPLIES change stays open until slice 2 (#631) closes it.
+enum RegulatoryChangeStatus {
+  AWAITING_DECISION
+  APPLIES
+  NOT_APPLICABLE
+}
+
+enum RegulatoryChangeHistoryKind {
+  CREATED
+  EDITED
+  DECIDED
+}
+
+// A change to a law, standard or framework, entered by hand against one Framework (#630; working name). Who may read and write it is
+// decided in code (`src/lib/regulatory-changes.ts`). The Framework is fixed once created. Migration checks (not expressible here): text
+// is never blank; the decision fields are all set exactly when a decision is made; AWAITING_DECISION is never closed and NOT_APPLICABLE
+// always is.
+model RegulatoryChange {
+  id              String                 @id @default(cuid())
+  frameworkId     String
+  framework       Framework              @relation(fields: [frameworkId], references: [id], onDelete: Restrict)
+  sourceUrl       String
+  title           String
+  summary         String
+  publicationDate DateTime               @db.Date
+  effectiveDate   DateTime               @db.Date
+  ownerId         String
+  owner           User                   @relation("RegulatoryChangeOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  actionDeadline  DateTime               @db.Date
+  status          RegulatoryChangeStatus @default(AWAITING_DECISION)
+  decisionReason  String?
+  decidedById     String?
+  decidedBy       User?                  @relation("RegulatoryChangeDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt       DateTime?
+  closedAt        DateTime?
+  createdById     String
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  history RegulatoryChangeHistory[]
+
+  @@index([frameworkId])
+  @@index([ownerId])
+}
+
+// The change's own history (#630): who created, edited or decided it, when and what. Append-only, written in the same transaction as the
+// write (ADR 0019), never a Change Event. `actorId` is a soft reference (no foreign key).
+model RegulatoryChangeHistory {
+  id        String                      @id @default(cuid())
+  changeId  String
+  change    RegulatoryChange            @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  kind      RegulatoryChangeHistoryKind
+  detail    String
+  actorId   String
+  createdAt DateTime                    @default(now())
+
+  @@index([changeId, createdAt])
 }
