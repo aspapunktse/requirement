@@ -7,6 +7,9 @@ import { buttonClassName } from "@/components/ui/Button";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { formatDay } from "@/lib/format";
 import { DecisionForm } from "../DecisionForm";
+import { ImpactPreview } from "../ImpactPreview";
+import { VersionLink } from "../VersionLink";
+import { loadRegulatoryChangeImpact } from "@/lib/regulatory-change-impact";
 
 /** One Regulatory Change (#630): the record, the decision and the history. One the acting User may not read is a 404. */
 export default async function RegulatoryChangePage({ params }: PageProps<"/frameworks/regulatory-changes/[id]">) {
@@ -14,6 +17,8 @@ export default async function RegulatoryChangePage({ params }: PageProps<"/frame
   if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
   const change = await readRegulatoryChangeFor(user, (await params).id);
   if (!change) notFound();
+  const linked = change.linkedVersion;
+  const preview = linked ? await loadRegulatoryChangeImpact(user, change.id) : null;
 
   return (
     <div className="mx-auto max-w-4xl p-6">
@@ -69,6 +74,26 @@ export default async function RegulatoryChangePage({ params }: PageProps<"/frame
           <DecisionForm key={change.id} changeId={change.id} />
         </div>
       )}
+      {change.status === "APPLIES" && (
+        <section className="mt-6 text-sm" aria-labelledby="rc-version-h">
+          <h2 id="rc-version-h" className="mb-2 text-lg">
+            Revised version
+          </h2>
+          {linked === null ? (
+            <p className="mb-2">No version is linked.</p>
+          ) : !linked.visible ? (
+            <p className="mb-2">A Draft version you can&apos;t see is linked.</p>
+          ) : (
+            <p className="mb-2">
+              {change.closedAt ? "Closed by publication of " : "Linked: "}
+              <Link href={`/frameworks/${linked.id}/coverage`}>{linked.label}</Link>
+              {!change.closedAt && !linked.published && " (Draft). Publishing it closes this change."}
+            </p>
+          )}
+          {change.canLink && <VersionLink key={change.id} changeId={change.id} options={change.linkableVersions} linkedId={linked?.visible ? linked.id : null} />}
+        </section>
+      )}
+      {preview?.state === "ready" && <ImpactPreview preview={preview} />}
       <section className="mt-6" aria-labelledby="rc-history-h">
         <h2 id="rc-history-h" className="mb-2 text-lg">
           History
