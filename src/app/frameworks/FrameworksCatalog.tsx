@@ -285,6 +285,9 @@ export function FrameworksCatalog({ view }: { view: CatalogView }) {
                 + New Framework
               </Link>
             )}
+            <Link href="/frameworks/regulatory-changes" className="hc-btn">
+              Regulatory changes
+            </Link>
             <button type="button" className="hc-btn" onClick={exportCsv} disabled={listed.length === 0}>
               Download CSV
             </button>

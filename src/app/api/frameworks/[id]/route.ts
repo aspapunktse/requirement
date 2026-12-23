@@ -209,6 +209,10 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/frame
     return NextResponse.json({ error: BASE_FRAMEWORK_ERRORS.LAST_BASE }, { status: 409 });
   }
 
+  // Regulatory Changes are kept as records (#630); the foreign key restricts the delete.
+  const changesRefusal = NextResponse.json({ error: "This Framework has Regulatory Changes, which are kept as records, so it can't be retired" }, { status: 409 });
+  if ((await prisma.regulatoryChange.count({ where: { frameworkId: id } })) > 0) return changesRefusal;
+
   const [systemsUsingIt, requirements, supplementaryControls, boundaries] = await Promise.all([
     prisma.system.count({ where: { frameworkScopes: { some: { id } } } }),
     prisma.requirement.count({ where: { frameworkId: id } }),
@@ -232,6 +236,10 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/frame
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
       return NextResponse.json({ error: "Framework not found" }, { status: 404 });
+    }
+    // A change recorded between the count above and the delete.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003" && (await prisma.regulatoryChange.count({ where: { frameworkId: id } })) > 0) {
+      return changesRefusal;
     }
     throw error;
   }

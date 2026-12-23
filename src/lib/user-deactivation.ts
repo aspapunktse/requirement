@@ -82,15 +82,15 @@ export const reactivateUserInTransaction = (userId: string, actorId: string) => 
 /** A Risk can be handed over unless its System is closed at OG3 (every write on a closed System is refused); Organization Risks have no System. */
 export const RISK_ON_OPEN_SYSTEM_OR_ORGANIZATION = { OR: [{ systemId: null }, { system: { evaluationClosedAt: null } }] } satisfies Prisma.RiskWhereInput;
 
-type HeldClient = Pick<Tx, "system" | "control" | "complianceBoundary" | "comparison" | "risk" | "businessUnit" | "businessArea" | "framework">;
+type HeldClient = Pick<Tx, "system" | "control" | "complianceBoundary" | "comparison" | "risk" | "businessUnit" | "businessArea" | "framework" | "regulatoryChange">;
 
 /**
  * What a User holds that needs a new owner if they leave: Open Systems (not closed at OG3) they own or are Business System Owner or Risk Analysis lead
- * of (a closed System refuses every owner change, so it can't need a handover), Controls, Frameworks they are Framework Owner of, Compliance Boundaries (not retired), Comparisons (not closed) and Open Risks they own (not on a closed System), and their Business Risk
+ * of (a closed System refuses every owner change, so it can't need a handover), Controls, Frameworks they are Framework Owner of, Compliance Boundaries (not retired), Comparisons (not closed), Regulatory Changes (not closed) and Open Risks they own (not on a closed System), and their Business Risk
  * Owner scopes. Only the groups that are not empty are returned. Every query uses `db`, so it can run inside a transaction.
  */
 export async function loadUserHeld(db: HeldClient, userId: string): Promise<UserHeld> {
-  const [systems, businessSystems, leadSystems, controls, ownedFrameworks, boundaries, comparisons, risks, units, areas, frameworks] = await Promise.all([
+  const [systems, businessSystems, leadSystems, controls, ownedFrameworks, boundaries, comparisons, risks, units, areas, frameworks, regulatoryChanges] = await Promise.all([
     db.system.findMany({ where: { ownerId: userId, evaluationClosedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.system.findMany({ where: { businessSystemOwnerId: userId, evaluationClosedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.system.findMany({ where: { riskAnalysisLeadId: userId, evaluationClosedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -102,6 +102,7 @@ export async function loadUserHeld(db: HeldClient, userId: string): Promise<User
     db.businessUnit.findMany({ where: { riskOwners: { some: { id: userId } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.businessArea.findMany({ where: { riskOwners: { some: { id: userId } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.framework.findMany({ where: { riskOwners: { some: { id: userId } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.regulatoryChange.findMany({ where: { ownerId: userId, closedAt: null }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }] }),
   ]);
   const sys = (s: { id: string; name: string }) => ({ id: s.id, label: s.name, href: `/systems/${s.id}` });
   const groups: HeldGroup[] = [
@@ -112,6 +113,7 @@ export async function loadUserHeld(db: HeldClient, userId: string): Promise<User
     { key: "owned-frameworks", one: "owned Framework", many: "owned Frameworks", label: "Owned Frameworks", href: "/frameworks", items: ownedFrameworks.map((f) => ({ id: f.id, label: f.name, href: `/frameworks/${f.id}/coverage` })) },
     { key: "boundaries", one: "owned Boundary", many: "owned Boundaries", label: "Owned Boundaries", href: "/compliance-boundaries", items: boundaries.map((b) => ({ id: b.id, label: b.name, href: `/compliance-boundaries/${b.id}` })) },
     { key: "comparisons", one: "owned Comparison", many: "owned Comparisons", label: "Owned Comparisons", href: "/comparisons", items: comparisons.map((c) => ({ id: c.id, label: c.name, href: `/comparisons/${c.id}` })) },
+    { key: "regulatory-changes", one: "open Regulatory Change", many: "open Regulatory Changes", label: "Open Regulatory Changes", href: "/frameworks/regulatory-changes", items: regulatoryChanges.map((c) => ({ id: c.id, label: c.title, href: `/frameworks/regulatory-changes/${c.id}` })) },
     { key: "risks", one: "open Risk", many: "open Risks", label: "Open Risks", href: ORGANIZATION_RISKS_HREF, items: risks.map((r) => ({ id: r.id, label: r.title, href: riskHref(r) })) },
     {
       key: "scopes", one: "Business Risk Owner scope", many: "Business Risk Owner scopes",
