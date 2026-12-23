@@ -2,13 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
 import { readAiUseCaseFor } from "@/lib/ai-use-cases";
-import { NO_AI_GROUP_TEXT, REVIEW_STATUS_LABELS, RISK_TIER_LABELS } from "@/lib/ai-use-case-rules";
+import { DECISION_OUTCOME_LABELS, NO_AI_GROUP_TEXT, REVIEW_STATUS_LABELS, RISK_TIER_LABELS } from "@/lib/ai-use-case-rules";
 import { buttonClassName } from "@/components/ui/Button";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { formatDay } from "@/lib/format";
+import { DecisionForm } from "../DecisionForm";
 import { TIER_TONES } from "../UseCaseList";
 
-/** One AI Use Case (#654): the record and, for an editor, its history. One whose System the acting User can't see is a 404. */
+/** One AI Use Case (#654): the record, the AI Review Group's decisions (#655) and, for an editor, its history. One whose System the acting User can't see is a 404. */
 export default async function AiUseCasePage({ params }: PageProps<"/systems/ai-use-cases/[id]">) {
   const user = await getActingUser();
   if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
@@ -61,6 +62,33 @@ export default async function AiUseCasePage({ params }: PageProps<"/systems/ai-u
         <dd>{formatDay(useCase.updatedAt)}</dd>
       </dl>
       <p className="mt-4 text-sm text-rg-muted">An AI use case doesn&apos;t change the System&apos;s Control Assessments, score or ATO.</p>
+      {useCase.canDecide && (
+        <section className="mt-6 max-w-3xl" aria-label="Review">
+          <DecisionForm useCaseId={useCase.id} cycle={useCase.reviewCycle} riskTier={useCase.riskTier} />
+        </section>
+      )}
+      {useCase.isGroupMember && useCase.blockedReason && (
+        <p className="mt-6 text-sm text-rg-muted" role="status">
+          {useCase.blockedReason}
+        </p>
+      )}
+      {useCase.decisions.length > 0 && (
+        <section className="mt-6" aria-labelledby="ai-decisions-h">
+          <h2 id="ai-decisions-h" className="mb-2 text-lg">
+            Decisions
+          </h2>
+          <ul className="flex flex-col gap-3 text-sm">
+            {useCase.decisions.map((decision) => (
+              <li key={decision.id}>
+                <strong>{DECISION_OUTCOME_LABELS[decision.outcome]}</strong> by {decision.deciderName ?? "Someone"} for {decision.groupName},{" "}
+                {formatDay(decision.decidedAt)}
+                {decision.cycle !== useCase.reviewCycle && <span className="text-rg-muted"> (before a later change)</span>}
+                <span className="block whitespace-pre-wrap">{decision.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {useCase.history && (
         <section className="mt-6" aria-labelledby="ai-history-h">
           <h2 id="ai-history-h" className="mb-2 text-lg">

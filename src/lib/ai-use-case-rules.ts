@@ -9,10 +9,22 @@ export const RISK_TIERS = ["MINIMAL", "LIMITED", "HIGH", "PROHIBITED"] as const;
 export type RiskTierValue = (typeof RISK_TIERS)[number];
 export const RISK_TIER_LABELS: Record<RiskTierValue, string> = { MINIMAL: "Minimal", LIMITED: "Limited", HIGH: "High", PROHIBITED: "Prohibited" };
 
-/** Slice 1 only ever sets PENDING_REVIEW; the decisions that set the others are slice 2 (#655). */
+/** A use case starts PENDING_REVIEW; the AI Review Group's decision sets the others (#655). */
 export const REVIEW_STATUSES = ["PENDING_REVIEW", "APPROVED", "REJECTED"] as const;
 export type ReviewStatusValue = (typeof REVIEW_STATUSES)[number];
 export const REVIEW_STATUS_LABELS: Record<ReviewStatusValue, string> = { PENDING_REVIEW: "Pending review", APPROVED: "Approved", REJECTED: "Rejected" };
+
+export const DECISION_OUTCOMES = ["APPROVED", "REJECTED"] as const;
+export type DecisionOutcomeValue = (typeof DECISION_OUTCOMES)[number];
+export const DECISION_OUTCOME_LABELS: Record<DecisionOutcomeValue, string> = { APPROVED: "Approved", REJECTED: "Rejected" };
+export const DECISION_REASON_MAX = 2000;
+
+export const PROHIBITED_REJECT_ONLY_TEXT = "A Prohibited AI use case can only be rejected";
+/** The outcomes the group may record on a use case of this risk tier: a Prohibited one can only be rejected (#655). */
+export const allowedOutcomes = (tier: RiskTierValue): readonly DecisionOutcomeValue[] => (tier === "PROHIBITED" ? ["REJECTED"] : DECISION_OUTCOMES);
+
+/** Which changes send a decided use case back to review (#655), in words for the edit form. */
+export const REASSESSMENT_TEXT = "Changing the model reference, data categories, Information Types or risk tier sends an approved or rejected use case back to pending review.";
 
 export const MAX_DATA_CATEGORIES = 30;
 export const MAX_INFORMATION_TYPES = 100;
@@ -72,6 +84,19 @@ export const useCaseUpdateSchema = z
   })
   .strict()
   .refine((value) => Object.values(value).some((entry) => entry !== undefined), { message: "Nothing to change" });
+
+/**
+ * `POST /api/ai-use-cases/[id]/decisions`. `cycle` is the review cycle the decider was looking at: a decision on a use case that has
+ * changed since is refused (409) rather than recorded against content the decider never saw.
+ */
+export const useCaseDecisionSchema = z
+  .object({
+    outcome: z.enum(DECISION_OUTCOMES, { error: "A decision is Approved or Rejected" }),
+    reason: text("A reason", DECISION_REASON_MAX),
+    cycle: z.number({ error: "The review cycle is required" }).int().positive(),
+  })
+  .strict();
+export type UseCaseDecisionInput = z.infer<typeof useCaseDecisionSchema>;
 
 export type UseCaseCreateInput = z.infer<typeof useCaseCreateSchema>;
 export type UseCaseUpdateInput = z.infer<typeof useCaseUpdateSchema>;

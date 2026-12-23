@@ -3,7 +3,19 @@ import { readAppSettings } from "@/lib/app-settings";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
-import { RISK_TIER_LABELS, type ReviewStatusValue, type RiskTierValue, type UseCaseCreateInput, type UseCaseUpdateInput } from "@/lib/ai-use-case-rules";
+import {
+  allowedOutcomes,
+  DECISION_OUTCOME_LABELS,
+  NO_AI_GROUP_TEXT,
+  PROHIBITED_REJECT_ONLY_TEXT,
+  RISK_TIER_LABELS,
+  type DecisionOutcomeValue,
+  type ReviewStatusValue,
+  type RiskTierValue,
+  type UseCaseCreateInput,
+  type UseCaseDecisionInput,
+  type UseCaseUpdateInput,
+} from "@/lib/ai-use-case-rules";
 
 /**
  * The AI Use Case record (#654, slice 1 of #559; working name): who may read and edit it, reading it, creating and changing it. Every
@@ -17,7 +29,12 @@ import { RISK_TIER_LABELS, type ReviewStatusValue, type RiskTierValue, type UseC
  * - **Create:** the same, except the owner of the use case-to-be: a User who sees the System and is its owner, an AI Review Group member or
  *   an Admin. The owner they name may be any active User.
  * - **Information Types:** must exist and be declared by the System. One already linked stays even if the System stops declaring it.
- * - History is shown to editors only. The review status is PENDING_REVIEW for every use case in this slice; slice 2 (#655) decides it.
+ * - **Decide (#655):** only a member of the AI Review Group who can see the System and is neither the use case's owner nor the System's
+ *   owner, on a use case pending review. An Admin who isn't a member can't. A Prohibited use case can only be rejected. A decision is append-only, one per use case and review
+ *   cycle (the rows are locked, and a unique constraint backs it), and keeps the group's id and name at the time.
+ * - **Reassessment (#655):** a change to the model reference, data categories (as a set, ignoring case and order), Information Types or
+ *   risk tier starts the next review cycle and sends an approved or rejected use case back to pending review. Other changes are only logged.
+ * - History is shown to editors only. Decisions and their reasons are shown to everyone who can read the use case.
  */
 
 type Actor = { id: string; role: UserRole };
@@ -35,16 +52,59 @@ export async function isAiReviewGroupMember(userId: string, tx: Db): Promise<boo
   return groupId ? (await tx.reviewGroup.count({ where: { id: groupId, members: { some: { id: userId } } } })) > 0 : false;
 }
 
-export type AiAccess = { isAdmin: boolean; isGroupMember: boolean; /** An AI Review Group is chosen (and still exists). */ groupSet: boolean; groupName: string | null };
+export type AiAccess = { isAdmin: boolean; isGroupMember: boolean; /** An AI Review Group is chosen (and still exists). */ groupSet: boolean; groupId: string | null; groupName: string | null };
 
 export async function loadAiAccess(tx: Db, user: Actor): Promise<AiAccess> {
   const groupId = await readAiReviewGroupId(tx);
   const group = groupId ? await tx.reviewGroup.findUnique({ where: { id: groupId }, select: { name: true, members: { where: { id: user.id }, select: { id: true } } } }) : null;
-  return { isAdmin: user.role === "ADMIN", isGroupMember: (group?.members.length ?? 0) > 0, groupSet: group !== null, groupName: group?.name ?? null };
+  return { isAdmin: user.role === "ADMIN", isGroupMember: (group?.members.length ?? 0) > 0, groupSet: group !== null, groupId: group ? groupId : null, groupName: group?.name ?? null };
 }
 
 export const canEditUseCase = (access: AiAccess, user: Actor, ownerId: string, systemOwnerId: string) =>
   access.isAdmin || access.isGroupMember || ownerId === user.id || systemOwnerId === user.id;
+
+/**
+ * Why the viewer may not decide a use case on a System they can see, or null when they may. Whether it is pending is checked apart.
+ */
+function decideRefusal(access: AiAccess, user: Actor, ownerId: string, systemOwnerId: string): string | null {
+  if (!access.groupSet) return NO_AI_GROUP_TEXT;
+  if (!access.isGroupMember) {
+    return access.isAdmin
+      ? "An Admin who isn't a member of the AI Review Group can read this AI use case but not decide it"
+      : "Only members of the AI Review Group decide AI use cases";
+  }
+  if (ownerId === user.id) return "You own this AI use case, so you can't decide it";
+  if (systemOwnerId === user.id) return "You own this System, so you can't decide its AI use cases";
+  return null;
+}
+
+export type DecisionView = {
+  id: string;
+  cycle: number;
+  outcome: DecisionOutcomeValue;
+  reason: string;
+  deciderName: string | null;
+  /** The AI Review Group's name when it decided. */
+  groupName: string;
+  decidedAt: string;
+};
+
+type DecisionRow = Prisma.AiUseCaseDecisionGetPayload<object>;
+
+const decisionView = (row: DecisionRow, names: Map<string, string>): DecisionView => ({
+  id: row.id,
+  cycle: row.cycle,
+  outcome: row.outcome,
+  reason: row.reason,
+  deciderName: names.get(row.deciderId) ?? null,
+  groupName: row.reviewGroupName,
+  decidedAt: row.decidedAt.toISOString(),
+});
+
+async function userNames(tx: Db, ids: string[]) {
+  const users = ids.length > 0 ? await tx.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, name: true } }) : [];
+  return new Map(users.map((entry) => [entry.id, entry.name]));
+}
 
 export type UseCaseView = {
   id: string;
@@ -63,6 +123,15 @@ export type UseCaseView = {
   canEdit: boolean;
   /** An AI Review Group is chosen; false means no one can decide yet. */
   groupSet: boolean;
+  isGroupMember: boolean;
+  /** The review cycle a decision must name. */
+  reviewCycle: number;
+  /** The viewer may record a decision now. */
+  canDecide: boolean;
+  /** Why the viewer may not, while it is pending review; null when they may or nothing is open. */
+  blockedReason: string | null;
+  /** Every decision, newest first, earlier cycles included. Shown to everyone who can read the use case. */
+  decisions: DecisionView[];
   /** Newest first; null for a reader who can't edit. */
   history: { id: string; kind: AiUseCaseHistoryKind; detail: string; actorName: string | null; createdAt: string }[] | null;
 };
@@ -76,6 +145,10 @@ export type UseCaseListItem = {
   riskTier: RiskTierValue;
   reviewStatus: ReviewStatusValue;
   canEdit: boolean;
+  reviewCycle: number;
+  canDecide: boolean;
+  /** The newest decision, which may be on an earlier cycle than `reviewCycle`; null before any. */
+  latestDecision: DecisionView | null;
   updatedAt: string;
 };
 
@@ -85,6 +158,7 @@ const USE_CASE_INCLUDE = {
   system: { select: { id: true, name: true, ownerId: true } },
   owner: { select: { id: true, name: true, deactivatedAt: true } },
   informationTypes: { include: { informationType: { select: { id: true, name: true } } } },
+  decisions: { orderBy: { cycle: "desc" } },
 } satisfies Prisma.AiUseCaseInclude;
 
 type UseCaseRow = Prisma.AiUseCaseGetPayload<{ include: typeof USE_CASE_INCLUDE }>;
@@ -95,8 +169,8 @@ const canSeeSystem = async (tx: Db, user: Actor, systemId: string) => (await tx.
 async function toView(tx: Db, user: Actor, access: AiAccess, row: UseCaseRow): Promise<UseCaseView> {
   const canEdit = canEditUseCase(access, user, row.ownerId, row.system.ownerId);
   const history = canEdit ? await tx.aiUseCaseHistory.findMany({ where: { useCaseId: row.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }) : null;
-  const actors = history ? await tx.user.findMany({ where: { id: { in: [...new Set(history.map((entry) => entry.actorId))] } }, select: { id: true, name: true } }) : [];
-  const actorName = new Map(actors.map((actor) => [actor.id, actor.name]));
+  const actorName = await userNames(tx, [...(history ?? []).map((entry) => entry.actorId), ...row.decisions.map((decision) => decision.deciderId)]);
+  const refusal = row.reviewStatus === "PENDING_REVIEW" ? decideRefusal(access, user, row.ownerId, row.system.ownerId) : null;
   return {
     id: row.id,
     name: row.name,
@@ -113,6 +187,11 @@ async function toView(tx: Db, user: Actor, access: AiAccess, row: UseCaseRow): P
     updatedAt: row.updatedAt.toISOString(),
     canEdit,
     groupSet: access.groupSet,
+    isGroupMember: access.isGroupMember,
+    reviewCycle: row.reviewCycle,
+    canDecide: row.reviewStatus === "PENDING_REVIEW" && refusal === null,
+    blockedReason: refusal,
+    decisions: row.decisions.map((decision) => decisionView(decision, actorName)),
     history: history
       ? history.map((entry) => ({ id: entry.id, kind: entry.kind, detail: entry.detail, actorName: actorName.get(entry.actorId) ?? null, createdAt: entry.createdAt.toISOString() }))
       : null,
@@ -131,6 +210,7 @@ export async function loadUseCaseRegister(user: Actor, systemId?: string): Promi
       include: USE_CASE_INCLUDE,
       orderBy: [{ system: { name: "asc" } }, { name: "asc" }, { id: "asc" }],
     });
+    const names = await userNames(tx, rows.flatMap((row) => (row.decisions[0] ? [row.decisions[0].deciderId] : [])));
     return {
       groupSet: access.groupSet,
       groupName: access.groupName,
@@ -144,6 +224,9 @@ export async function loadUseCaseRegister(user: Actor, systemId?: string): Promi
         riskTier: row.riskTier,
         reviewStatus: row.reviewStatus,
         canEdit: canEditUseCase(access, user, row.ownerId, row.system.ownerId),
+        reviewCycle: row.reviewCycle,
+        canDecide: row.reviewStatus === "PENDING_REVIEW" && decideRefusal(access, user, row.ownerId, row.system.ownerId) === null,
+        latestDecision: row.decisions[0] ? decisionView(row.decisions[0], names) : null,
         updatedAt: row.updatedAt.toISOString(),
       })),
     };
@@ -268,6 +351,8 @@ export async function updateAiUseCase(user: Actor, id: string, input: UseCaseUpd
     }
 
     const changes: string[] = [];
+    // The changed fields the review covers (#655).
+    const triggers: string[] = [];
     const data: Prisma.AiUseCaseUpdateInput = {};
     if (input.name !== undefined && input.name !== row.name) {
       data.name = input.name;
@@ -284,6 +369,7 @@ export async function updateAiUseCase(user: Actor, id: string, input: UseCaseUpd
     }
     if (input.modelReference !== undefined && input.modelReference !== row.modelReference) {
       data.modelReference = input.modelReference;
+      triggers.push("model reference");
       changes.push(`Model reference changed from "${row.modelReference}" to "${input.modelReference}"`);
     }
     if (input.humanOversight !== undefined && input.humanOversight !== row.humanOversight) {
@@ -292,6 +378,7 @@ export async function updateAiUseCase(user: Actor, id: string, input: UseCaseUpd
     }
     if (input.riskTier !== undefined && input.riskTier !== row.riskTier) {
       data.riskTier = input.riskTier;
+      triggers.push("risk tier");
       changes.push(`Risk tier changed from ${RISK_TIER_LABELS[row.riskTier]} to ${RISK_TIER_LABELS[input.riskTier]}`);
     }
     if (input.dataCategories) {
@@ -299,10 +386,12 @@ export async function updateAiUseCase(user: Actor, id: string, input: UseCaseUpd
       const after = new Set(input.dataCategories.map((entry) => entry.toLowerCase()));
       const added = input.dataCategories.filter((entry) => !before.has(entry.toLowerCase()));
       const removed = row.dataCategories.filter((entry) => !after.has(entry.toLowerCase()));
-      // A change of case only is a change too: the stored labels are replaced as sent.
+      // A change of case or order is stored and logged too: the labels are replaced as sent.
       const same = input.dataCategories.length === row.dataCategories.length && input.dataCategories.every((entry, index) => entry === row.dataCategories[index]);
       if (!same) {
         data.dataCategories = { set: input.dataCategories };
+        // Only the set counts: a reorder or a change of letter case is logged but re-opens nothing.
+        if (added.length > 0 || removed.length > 0) triggers.push("data categories");
         changes.push(added.length === 0 && removed.length === 0 ? "Data categories reordered or renamed" : listChange("Data categories", added, removed));
       }
     }
@@ -315,13 +404,77 @@ export async function updateAiUseCase(user: Actor, id: string, input: UseCaseUpd
         await tx.aiUseCaseInformationType.deleteMany({ where: { useCaseId: id, informationTypeId: { in: removedIds } } });
         await tx.aiUseCaseInformationType.createMany({ data: addedIds.map((informationTypeId) => ({ useCaseId: id, informationTypeId })) });
         changes.push(listChange("Information Types", await nameOf(addedIds), await nameOf(removedIds)));
+        triggers.push("Information Types");
       }
     }
 
     if (changes.length === 0) return { ok: true as const, changed: false, useCase: await toView(tx, user, access, row) };
+    // Also while pending: the cycle moves on, so no one decides on content that changed under them.
+    const reopens = triggers.length > 0 && row.reviewStatus !== "PENDING_REVIEW";
+    if (triggers.length > 0) data.reviewCycle = { increment: 1 };
+    if (reopens) data.reviewStatus = "PENDING_REVIEW";
     await tx.aiUseCase.update({ where: { id }, data: Object.keys(data).length > 0 ? data : { updatedAt: new Date() } });
     await tx.aiUseCaseHistory.create({ data: { useCaseId: id, kind: "EDITED", detail: changes.join("; "), actorId: user.id } });
+    if (reopens) {
+      await tx.aiUseCaseHistory.create({
+        data: { useCaseId: id, kind: "REOPENED", detail: `Back to pending review: ${triggers.join(", ")} changed. The earlier decisions stay as history`, actorId: user.id },
+      });
+    }
     const fresh = await tx.aiUseCase.findUniqueOrThrow({ where: { id }, include: USE_CASE_INCLUDE });
     return { ok: true as const, changed: true, useCase: await toView(tx, user, access, fresh) };
   });
+}
+
+export type DecisionWriteResult = { ok: true; useCase: UseCaseView } | { ok: false; status: 403 | 404 | 409; error: string };
+
+const conflict = (error: string) => ({ ok: false as const, status: 409 as const, error });
+
+/**
+ * Records the AI Review Group's approval or rejection (#655): the status, the decision and its history row commit together. The System's
+ * row is share-locked first (so an ownership change waits, or is already committed and read here), then the use case's row, the lock
+ * `updateAiUseCase` takes; membership, both owners and the status are read after that. System before use case is the order a System
+ * delete cascades in. It changes no ATO, gate, Control Assessment, score or Change Review and writes no Change Event.
+ */
+export async function decideAiUseCase(user: Actor, id: string, input: UseCaseDecisionInput): Promise<DecisionWriteResult> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const gone = { ok: false as const, status: 404 as const, error: NOT_FOUND };
+      // A use case never moves to another System, so its id can be read before the locks.
+      const found = await tx.aiUseCase.findUnique({ where: { id }, select: { systemId: true } });
+      if (!found) return gone;
+      await tx.$queryRaw`SELECT "id" FROM "System" WHERE "id" = ${found.systemId} FOR SHARE`;
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "AiUseCase" WHERE "id" = ${id} FOR UPDATE`;
+      if (locked.length === 0) return gone;
+      const row = await tx.aiUseCase.findUniqueOrThrow({ where: { id }, include: USE_CASE_INCLUDE });
+      if (!(await canSeeSystem(tx, user, row.systemId))) return gone;
+      const access = await loadAiAccess(tx, user);
+      const refusal = decideRefusal(access, user, row.ownerId, row.system.ownerId);
+      if (refusal) return { ok: false as const, status: 403 as const, error: refusal };
+
+      if (input.cycle !== row.reviewCycle) return conflict("This AI use case changed since you opened it. Reload it and decide on what it says now");
+      if (row.reviewStatus !== "PENDING_REVIEW") return conflict("This AI use case is already decided. Reload it to see the decision");
+      if (!allowedOutcomes(row.riskTier).includes(input.outcome)) return conflict(PROHIBITED_REJECT_ONLY_TEXT);
+
+      await tx.aiUseCase.update({ where: { id }, data: { reviewStatus: input.outcome } });
+      await tx.aiUseCaseDecision.create({
+        data: {
+          useCaseId: id,
+          cycle: row.reviewCycle,
+          outcome: input.outcome,
+          reason: input.reason,
+          deciderId: user.id,
+          // Both set whenever there is no refusal: a member means a chosen group.
+          reviewGroupId: access.groupId!,
+          reviewGroupName: access.groupName!,
+        },
+      });
+      await tx.aiUseCaseHistory.create({ data: { useCaseId: id, kind: "DECIDED", detail: `${DECISION_OUTCOME_LABELS[input.outcome]} by ${access.groupName}`, actorId: user.id } });
+      const fresh = await tx.aiUseCase.findUniqueOrThrow({ where: { id }, include: USE_CASE_INCLUDE });
+      return { ok: true as const, useCase: await toView(tx, user, access, fresh) };
+    });
+  } catch (error) {
+    // Belt and braces: the lock already serialises decisions, so a duplicate can only come from the unique constraint.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return conflict("This AI use case was just decided by someone else. Reload it");
+    throw error;
+  }
 }

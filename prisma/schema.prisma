@@ -3903,6 +3903,13 @@ enum AiUseCaseReviewStatus {
 enum AiUseCaseHistoryKind {
   CREATED
   EDITED
+  DECIDED
+  REOPENED
+}
+
+enum AiDecisionOutcome {
+  APPROVED
+  REJECTED
 }
 
 // An AI Use Case (#654, slice 1 of #559; working name): one use of AI on one System, with its intended use, owner (any active User; Restrict),
@@ -3922,12 +3929,15 @@ model AiUseCase {
   humanOversight   String
   riskTier         AiRiskTier
   reviewStatus     AiUseCaseReviewStatus @default(PENDING_REVIEW)
+  // Goes up when a field the review covers changes (#655); a decision is made on one cycle.
+  reviewCycle      Int                   @default(1)
   createdById      String
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
   informationTypes AiUseCaseInformationType[]
   history          AiUseCaseHistory[]
+  decisions        AiUseCaseDecision[]
 
   @@index([systemId])
   @@index([ownerId])
@@ -3956,6 +3966,23 @@ model AiUseCaseHistory {
   createdAt DateTime             @default(now())
 
   @@index([useCaseId, createdAt])
+}
+
+// A decision of the AI Review Group (#655): append-only, one per use case and review cycle. The group is a soft reference with its
+// name at the time, so changing the setting, renaming or deleting the group never rewrites a decision or is blocked by one.
+model AiUseCaseDecision {
+  id              String            @id @default(cuid())
+  useCaseId       String
+  useCase         AiUseCase         @relation(fields: [useCaseId], references: [id], onDelete: Cascade)
+  cycle           Int
+  outcome         AiDecisionOutcome
+  reason          String
+  deciderId       String
+  reviewGroupId   String
+  reviewGroupName String
+  decidedAt       DateTime          @default(now())
+
+  @@unique([useCaseId, cycle])
 }
 
 // Where a Regulatory Change stands on applicability (#630, slice 1 of #553; working name). The decision is made once and never changes.

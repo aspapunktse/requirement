@@ -108,3 +108,19 @@ describe("AiUseCaseForm (#654)", () => {
     expect(push).not.toHaveBeenCalled();
   });
 });
+
+describe("the reassessment note (#655)", () => {
+  it("is shown when editing, not when creating", () => {
+    const { unmount } = render(<AiUseCaseForm choices={choices} currentUserId="u1" />);
+    expect(screen.queryByText(/back to pending review/)).not.toBeInTheDocument();
+    unmount();
+    render(
+      <AiUseCaseForm
+        choices={choices}
+        currentUserId="u1"
+        useCase={{ id: "uc1", name: "Bot", systemId: "s1", ownerId: "u1", intendedUse: "x", modelReference: "m", dataCategories: [], informationTypes: [], humanOversight: "y", riskTier: "HIGH" }}
+      />,
+    );
+    expect(screen.getByText(/model reference, data categories, Information Types or risk tier/)).toBeInTheDocument();
+  });
+});

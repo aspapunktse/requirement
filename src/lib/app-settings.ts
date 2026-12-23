@@ -126,7 +126,7 @@ export const APP_SETTINGS: readonly AppSettingDefinition[] = [
     key: "ai.reviewGroup",
     section: "AI",
     label: "AI Review Group",
-    help: "The Review Group that reviews AI use cases: its members edit every AI Use Case and, once review decisions arrive, decide them. Until one is chosen, no one can decide. Choosing a group doesn't change its Frameworks or Review Steps. If the group is deleted, the setting reads as unset.",
+    help: "The Review Group that reviews AI use cases: its members edit every AI Use Case and approve or reject them, except ones they own or on a System they own. Until one is chosen, no one can decide. Choosing a group doesn't change its Frameworks or Review Steps. If the group is deleted, the setting reads as unset.",
     type: "reviewGroup",
     default: "",
   },
