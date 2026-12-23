@@ -1,37 +1,40 @@
-/* The OSCAL Package review page (#445): a plain A4 document, same look as the Statement of Applicability print page. */
+/* The OSCAL Package review page (#445, #506 proposal C): Home's hero and cards (home.css), then a checklist, notes and the Controls by
+   who does the work. Identifiers (.op-ids) stay hidden until "Show identifiers" is checked, on screen and in print. */
 
-.oscal-print { max-width: 210mm; margin: 0 auto; padding: 24px; color: var(--rg-ink); font-size: 13px; line-height: 1.4; }
-.oscal-print h1 { font-size: 24px; margin: 0 0 2px; }
-.oscal-faint { color: var(--rg-muted); }
-.oscal-cover { margin-bottom: 20px; padding-bottom: 14px; border-bottom: 2px solid var(--rg-ink); }
-.oscal-cover dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 14px 0; }
-.oscal-cover dt { font-weight: 700; }
-.oscal-cover dd { margin: 0; }
-.oscal-note { margin: 0; font-size: 12px; color: var(--rg-muted); }
-.oscal-link { text-decoration: underline; }
+.op-hero { grid-template-columns: minmax(0, 1fr); }
+.op-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.op-toggle { display: inline-flex; gap: 8px; align-items: center; font-size: 0.86rem; cursor: pointer; }
+.op-toggle input { width: 16px; height: 16px; accent-color: var(--rg-accent); }
+.op-meta { margin-top: 10px; }
 
-.oscal-table { width: 100%; border-collapse: collapse; }
-.oscal-table th, .oscal-table td { border: 1px solid var(--rg-line); padding: 5px 7px; text-align: left; vertical-align: top; }
-.oscal-table th { background: var(--rg-accent-soft); font-size: 12px; }
-.oscal-table td:nth-child(1) { width: 22%; }
-.oscal-table td:nth-child(2) { width: 30%; }
-.oscal-table tr { break-inside: avoid; }
-.oscal-ids code { font-size: 11px; overflow-wrap: anywhere; }
-.oscal-entry + .oscal-entry { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--rg-line); }
-.oscal-entry p { margin: 2px 0 0; white-space: pre-wrap; }
+.op-card-b { padding: 14px 18px 18px; display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.op-faint { color: var(--rg-muted); font-size: 0.82rem; }
+.op-pre { white-space: pre-wrap; }
+.op-link { text-decoration: underline; }
+.op .hc-card-h { flex-wrap: wrap; }
 
-.oscal-assessment { margin-top: 28px; }
-.oscal-assessment h2 { font-size: 18px; margin: 0 0 4px; }
-.oscal-assessment h3 { font-size: 15px; margin: 16px 0 2px; }
-.oscal-assessment h4 { font-size: 13px; margin: 10px 0 2px; }
-.oscal-assessment p { margin: 4px 0; white-space: pre-wrap; }
-.oscal-assessment-result { break-inside: auto; }
-.oscal-findings td:nth-child(1) { width: 18%; }
-.oscal-findings td:nth-child(2) { width: 42%; }
-.oscal-findings td:nth-child(3) { width: 40%; }
+.op-checks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 12px; }
+.op-checks li { border: 1px solid var(--hc-line-soft); border-radius: 12px; padding: 10px 12px; background: var(--hc-raised); }
+.op-checks b { display: block; margin-top: 6px; }
+.op-checks p { color: var(--rg-muted); font-size: 0.82rem; }
+.op-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.op-notes li { display: flex; gap: 8px; align-items: baseline; font-size: 0.88rem; }
+.op-notes li > span:last-child { min-width: 0; }
 
-.oscal-screen-only { margin: 6px 0 10px; }
-.oscal-print-button { border: 1px solid var(--rg-line); border-radius: 10px; background: var(--rg-accent); color: var(--rg-on-accent); font: inherit; font-weight: 600; padding: 7px 14px; cursor: pointer; }
+.op-ctl { display: grid; gap: 6px; min-width: 0; }
+.op-ctl + .op-ctl, .op-finding + .op-finding { border-top: 1px solid var(--hc-line-soft); padding-top: 12px; }
+.op-ctl-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.op-ctl-h h3 { font-weight: 720; margin-right: auto; }
+.op-entry { min-width: 0; }
+.op-result, .op-finding { display: grid; gap: 4px; min-width: 0; }
+.op-result h3, .op-finding h3, .op-finding h4, .op-result h4 { font-weight: 720; }
+.op-result ul, .op-result ol, .op-finding ul, .op-finding ol, .op-entry ol { margin: 0; padding-left: 20px; list-style: revert; }
+
+.op code { font-family: var(--rg-font-mono); font-size: 0.76rem; overflow-wrap: anywhere; }
+.op .op-ids { display: none; color: var(--rg-muted); font-size: 0.8rem; }
+.op:has(#op-show-ids:checked) .op-ids { display: block; }
+.op .op-ids dt { font-weight: 700; }
+.op .op-ids dd { margin: 0 0 4px; }
 
 @page {
   size: A4;
@@ -40,15 +43,18 @@
 }
 
 @media print {
-  /* The app's navigation bar (the root layout's header) and the on-screen controls are not part of the document. */
-  body:has(.oscal-print) header:not(.oscal-cover), .oscal-screen-only { display: none !important; }
-  /* Fixed-position overlays from the root layout (the AI assistant panel and its button) must not print over the document. */
-  body:has(.oscal-print) .fixed { display: none !important; }
-  html:has(.oscal-print), body:has(.oscal-print) { background: #fff !important; color: #000 !important; }
-  .oscal-print { max-width: none; margin: 0; padding: 0; color: #000; font-size: 9.5pt; }
-  .oscal-faint, .oscal-note { color: #333; }
-  .oscal-table { color: #000; }
-  .oscal-table th, .oscal-table td { border-color: #666; }
-  .oscal-table th { background: #eee; }
-  .oscal-table thead { display: table-header-group; }
+  /* The app's navigation bar (the root layout's header), its fixed overlays and the on-screen controls are not part of the document. */
+  body:has(.op) header:not(.op-hero), body:has(.op) .fixed, .op-actions { display: none !important; }
+  html:has(.op), body:has(.op) { background: #fff !important; color: #000 !important; }
+  /* Light on paper whatever the theme: the tokens are redefined for this page. */
+  .hc.op {
+    --rg-ink: #000; --rg-muted: #333; --rg-line: #999; --rg-surface: #fff; --rg-paper: #fff; --rg-accent: #000; --rg-success: #000; --rg-danger: #000;
+    --rg-gold-ink: #000; --rg-success-soft: #fff; --rg-danger-soft: #fff; --rg-gold-soft: #fff; --rg-accent-soft: #fff;
+    --hc-line-soft: #bbb; --hc-raised: #fff; --hc-shadow: none;
+    max-width: none; margin: 0; padding: 0; gap: 12px; color: #000; font-size: 9.5pt; display: block;
+  }
+  .op > * { margin-bottom: 12px; }
+  .op .hc-hero { background: none; box-shadow: none; padding: 0; border: 0; border-bottom: 2px solid #000; border-radius: 0; display: block; }
+  .op .hc-hero::before { display: none; }
+  .op-ctl, .op-finding, .op-checks li { break-inside: avoid; }
 }

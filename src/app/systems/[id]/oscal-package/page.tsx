@@ -31,5 +31,5 @@ export default async function OscalPackageReviewPage({ params }: PageProps<"/sys
       back: { href: `/systems/${id}`, label: "Back to the System" },
     });
   }
-  return <OscalPackageReview pkg={result.pkg} systemId={result.system.id} appNs={OSCAL_APP_NS} />;
+  return <OscalPackageReview pkg={result.pkg} systemId={result.system.id} appNs={OSCAL_APP_NS} auditor={user.role === "INTERNAL_AUDITOR"} />;
 }
