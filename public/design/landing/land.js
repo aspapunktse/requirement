@@ -80,7 +80,7 @@
         `<optgroup label="${g}">${D.roles.filter((r) => !!r.external === x).map((r) => `<option value="${r.key}">${esc(r.label)}, ${esc(r.person)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label>State <select id="pState"><option value="full">With work</option><option value="empty">Nothing to do</option><option value="loading">Loading</option><option value="error">Error</option></select></label></div>
       <main class="wrap" id="page"></main><div class="undo" id="undo" role="status" hidden></div>`);
-    Appbar.mount({ current: 'home', proposal: o.proposal, roles: D.roles.map(({ key, label, person, nav }) => ({ key, label, person, nav })),
+    Appbar.mount({ current: 'home', proposal: o.proposal, extraRoles: true,
       items: () => items('you').map((i) => ({ group: 'Your work', label: i.title, sub: i.status, icon: 'arrow', run: () => { sel = i.id; render(); } })) });
     addEventListener('appbar:role', () => { last = null; sel = null; render(); });
     $('pRole').addEventListener('change', (e) => Appbar.setRole(e.target.value));

@@ -137,4 +137,27 @@ describe("design proposal header", () => {
     expect($("abPal").hidden).toBe(true);
     expect(ran).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps a role that only the landing proposals offer when a link brings it to another page", () => {
+    // This page mounted without extraRoles, so the Viewer is not in its menu until the hash names them.
+    expect(document.querySelector('#abUser [data-role="VIEWER"]')).toBeNull();
+    history.replaceState(null, "", "#role=VIEWER");
+    dispatchEvent(new HashChangeEvent("hashchange"));
+
+    expect(Appbar.roleKey()).toBe("VIEWER");
+    expect($("abUserBtn")).toHaveAccessibleName("Acting as Pia Strand, Viewer");
+    expect(document.querySelector('#abUser [data-role="VENDOR_CONTACT"]')).toBeNull();
+    const nav = [...document.querySelectorAll(".ab-nav a, .ab-nav .ab-soon")].map((x) => x.textContent);
+    expect(nav).toContain("Systems");
+    expect(nav).not.toContain("Internal Audits");
+    expect(document.querySelector(".ab-brand")).toHaveAttribute("href", "/design/landing/proposal-a.html#role=VIEWER");
+    for (const a of document.querySelectorAll(".appbar a[data-keep-role]")) expect(a.getAttribute("href")).toMatch(/#role=VIEWER$/);
+  });
+
+  it("falls back to the System Owner for a role nobody has", () => {
+    history.replaceState(null, "", "#role=NOBODY");
+    dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(Appbar.roleKey()).toBe("SYSTEM_OWNER");
+    expect(document.querySelector('.ab-nav a[href^="/design/home/"]')).not.toBeNull();
+  });
 });
