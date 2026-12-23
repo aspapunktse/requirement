@@ -107,7 +107,7 @@
 .st-FULFILLED { color: var(--rg-success); background: var(--rg-success-soft); }
 .g.st-FULFILLED, .st-FULFILLED .g { background: var(--rg-success); color: var(--rg-surface); }
 .st-IN_PROGRESS { color: var(--rg-gold-ink); background: var(--rg-gold-soft); }
-.g.st-IN_PROGRESS, .st-IN_PROGRESS .g { background: var(--rg-gold); color: var(--rg-gold-ink); }
+.g.st-IN_PROGRESS, .st-IN_PROGRESS .g { background: var(--rg-gold); color: var(--rg-on-gold); }
 .st-NOT_STARTED { color: var(--rg-muted); background: var(--hc-raised); border-color: var(--rg-line); }
 .g.st-NOT_STARTED, .st-NOT_STARTED .g { border: 1.5px solid var(--rg-muted); color: var(--rg-muted); }
 .st-WAIVED { color: var(--rg-waived); background: color-mix(in srgb, var(--rg-waived) 14%, var(--rg-surface)); }

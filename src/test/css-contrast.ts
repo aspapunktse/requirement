@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { PALETTES } from "@/lib/palette";
 
 /**
- * Computes colours and WCAG contrast from the real stylesheets, for the contrast tests (#698, #706). jsdom does no
+ * Computes colours and WCAG contrast from the real stylesheets, for the contrast tests (#698, #706, #712). jsdom does no
  * cascade of custom properties and no colour maths, so both are done here.
  */
 
@@ -118,6 +118,34 @@ export function contrast(a: Rgb, b: Rgb): number {
   };
   const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (high + 0.05) / (low + 0.05);
+}
+
+/** (ids, then classes, attributes and `:checked`, then elements) as one comparable number; enough for the selectors used here. */
+function specificity(selector: string): number {
+  const count = (pattern: RegExp) => selector.match(pattern)?.length ?? 0;
+  return count(/#[\w-]+/g) * 10000 + count(/\.[\w-]+|\[[^\]]*\]|:checked/g) * 100 + count(/(^|[\s>+~])[a-z]+/gi);
+}
+
+/**
+ * The value the cascade paints `element` with (or its `pseudoElement`, such as `::after`), outside a state such as
+ * hover or focus. `:checked` counts, as the element is now.
+ */
+export function painted(rules: Rule[], element: Element, properties: string[], pseudoElement = ""): string {
+  let best: { specificity: number; value: string } | undefined;
+  for (const rule of rules) {
+    const matching = rule.selectors.filter((selector) => {
+      if (!selector.endsWith(pseudoElement)) return false;
+      const base = selector.slice(0, selector.length - pseudoElement.length);
+      return !base.replaceAll(":checked", "").includes(":") && element.matches(base);
+    });
+    const value = properties.flatMap((property) => rule.declarations.get(property) ?? []).at(-1);
+    if (matching.length === 0 || value === undefined) continue;
+    if (rule.media !== null) throw new Error(`Unhandled at-rule around ${matching.join(", ")}: ${rule.media}`);
+    const weight = Math.max(...matching.map(specificity));
+    if (!best || weight >= best.specificity) best = { specificity: weight, value };
+  }
+  if (!best) throw new Error(`Nothing paints ${properties[0]} of .${element.className}${pseudoElement}`);
+  return best.value;
 }
 
 /** Every theme the app offers, and the four ways a mode can come about: the OS or `data-theme` on <html>. */
