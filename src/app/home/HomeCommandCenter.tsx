@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { HOME_LANES, type HomeLane, type HomeTask, type HomeView } from "@/components/home-types";
 import { SHOW_ACTIVITY, SHOW_JUMP_PALETTE, SHOW_STAT_TRENDS } from "./home-config";
@@ -16,6 +17,9 @@ const LANE_COLOR: Record<HomeLane, string> = { you: "var(--rg-accent)", waiting:
 const TONE_RANK: Record<string, number> = { danger: 0, warn: 1, accent: 2, success: 3, neutral: 4 };
 const ACTIVITY_COLOR = { ok: "var(--rg-success)", warn: "var(--rg-gold)", danger: "var(--rg-danger)", accent: "var(--rg-accent)" };
 const STAT_COLOR: Record<string, string> = { warn: "var(--rg-gold)", danger: "var(--rg-danger)", ok: "var(--rg-success)" };
+
+/** How many tasks a lane (or the unlaned list) shows before "Show all" (#699). */
+const LANE_LIMIT = 8;
 
 export { ago };
 
@@ -36,7 +40,8 @@ export function visibleTasks(tasks: HomeTask[], filters: { kind: string; ids?: s
     a.days === null || b.days === null ? Number(a.days === null) - Number(b.days === null) : direction * (a.days - b.days);
   if (filters.sort === "new") return [...list].sort(byDays(1));
   if (filters.sort === "old") return [...list].sort(byDays(-1));
-  return [...list].sort((a, b) => (TONE_RANK[a.tone] ?? 9) - (TONE_RANK[b.tone] ?? 9) || byDays(-1)(a, b));
+  // By urgency, a Risk Owner's own Risks (`ownRisk`) come before everything else in their lane (#699).
+  return [...list].sort((a, b) => Number(b.ownRisk ?? false) - Number(a.ownRisk ?? false) || (TONE_RANK[a.tone] ?? 9) - (TONE_RANK[b.tone] ?? 9) || byDays(-1)(a, b));
 }
 
 export function HomeCommandCenter({ view }: { view: HomeView }) {
@@ -44,6 +49,7 @@ export function HomeCommandCenter({ view }: { view: HomeView }) {
   const [statIndex, setStatIndex] = useState<number | null>(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<TaskSort>("lane");
+  const [expanded, setExpanded] = useState<string[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // The server has no idea of the visitor's time zone: render "Welcome" there and the real greeting once hydrated.
@@ -120,6 +126,34 @@ export function HomeCommandCenter({ view }: { view: HomeView }) {
     );
   }
 
+  function toggleExpanded(key: string, event: MouseEvent<HTMLButtonElement>) {
+    const button = event.currentTarget;
+    const open = expanded.includes(key);
+    flushSync(() => setExpanded(open ? expanded.filter((k) => k !== key) : [...expanded, key]));
+    // Collapsing pulls the button up by all the hidden rows; keep it, and so the focus, on screen.
+    if (open) button.scrollIntoView?.({ block: "nearest" });
+  }
+
+  /** A list of tasks cut at `LANE_LIMIT`; `key` is its lane, or "all" when the order has no lanes. */
+  function renderList(key: HomeLane | "all", items: HomeTask[], before: number) {
+    const open = expanded.includes(key);
+    const id = `hc-list-${key}`;
+    return (
+      <>
+        <ul id={id} className="hc-tasks">
+          {(open ? items : items.slice(0, LANE_LIMIT)).map((task, i) => renderTask(task, before + i))}
+        </ul>
+        {items.length > LANE_LIMIT && (
+          <div className="hc-more">
+            <button type="button" className="hc-btn" aria-expanded={open} aria-controls={id} onClick={(event) => toggleExpanded(key, event)}>
+              {open ? "Show fewer" : `Show all ${items.length}`}
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
+
   function renderTasks() {
     if (tasks.length === 0) {
       return (
@@ -148,7 +182,7 @@ export function HomeCommandCenter({ view }: { view: HomeView }) {
         </div>
       );
     }
-    if (sort !== "lane") return <ul className="hc-tasks">{list.map(renderTask)}</ul>;
+    if (sort !== "lane") return renderList("all", list, 0);
     return (
       <>
         {HOME_LANES.map((lane) => {
@@ -163,7 +197,7 @@ export function HomeCommandCenter({ view }: { view: HomeView }) {
                 {lane.label} · {items.length}
                 <small>{lane.hint}</small>
               </h3>
-              <ul className="hc-tasks">{items.map((task, i) => renderTask(task, before + i))}</ul>
+              {renderList(lane.key, items, before)}
             </section>
           );
         })}
