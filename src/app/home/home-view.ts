@@ -5,7 +5,7 @@ import { roleView } from "./role-view";
 import { roleLabel } from "./role-label";
 import type { HomeIconKey, HomeTile, HomeView } from "@/components/home-types";
 
-/** Every role can read the Framework Coverage view (#74), so it is a shortcut for all of them. */
+/** Every role can read the Framework Coverage view (#74), so each gets a shortcut to it unless its own already leads there (#707). */
 const FRAMEWORK_COVERAGE_TILE: NavTile = {
   title: "Framework coverage",
   description: "Which Requirements the Control Library covers, and the gaps.",
@@ -33,7 +33,8 @@ const ICON_BY_HREF: Record<string, HomeIconKey> = {
 
 /** The role's own first shortcut is its primary one (the empty state of the task list points at it). */
 export function homeTiles(tiles: NavTile[]): HomeTile[] {
-  return [...tiles, FRAMEWORK_COVERAGE_TILE].map((tile, index) => ({
+  const linked = tiles.some((tile) => tile.href === FRAMEWORK_COVERAGE_TILE.href);
+  return (linked ? tiles : [...tiles, FRAMEWORK_COVERAGE_TILE]).map((tile, index) => ({
     title: tile.title,
     description: tile.description,
     href: tile.href,

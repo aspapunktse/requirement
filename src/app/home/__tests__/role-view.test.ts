@@ -1,7 +1,7 @@
 import { homeTiles } from "../home-view";
 import { paletteItems } from "@/components/JumpPalette";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { UserRole } from "@prisma/client";
+import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { addQueryMessage, raiseQuery, NAMED } from "@/lib/assessment-queries";
 import { roleView } from "../role-view";
@@ -166,6 +166,15 @@ describe("roleView: owner tasks for any role (#98)", () => {
       const other = await makeUser(`settings-tile-${role}`, role);
       expect((await roleView(other)).tiles.filter((t) => t.href === "/admin/settings"), role).toEqual([]);
     }
+  });
+
+  it.each(Object.values(UserRole))("gives the %s one shortcut per destination, the Framework catalog included (#707)", async (role) => {
+    const user = await makeUser(`one-per-href-${role}`, role);
+    const tiles = homeTiles((await roleView(user)).tiles);
+    const hrefs = tiles.map((t) => t.href);
+    expect(hrefs).toEqual([...new Set(hrefs)]);
+    expect(tiles.filter((t) => t.href === "/frameworks").map((t) => t.title)).toEqual([role === "COMPLIANCE_MANAGER" ? "Frameworks" : "Framework coverage"]);
+    expect(tiles.filter((t) => t.primary)).toEqual([tiles[0]]);
   });
 
   describe("INTERNAL_AUDITOR (#147)", () => {
