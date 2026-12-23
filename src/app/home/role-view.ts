@@ -11,7 +11,7 @@ import { getOpenRecommendationsForUser } from "@/lib/evaluation-oag";
 import { getChangeReviewDecisionTasksForUser, getOpenChangeReviewRecommendationsForUser } from "@/lib/change-review";
 import { scopedSystemsWhere, getAssignedScope } from "@/lib/business-risk-owner";
 import { getActionableQueries } from "@/lib/assessment-queries";
-import { queryHref } from "@/app/systems/[id]/system-page-logic";
+import { queryHref } from "@/lib/system-links";
 import { getOwnerTasks, mergeTaskRows } from "@/lib/owner-tasks";
 import { getControlOwnerTasks } from "@/lib/control-owner-tasks";
 import { getNeedsNewOwnerTasks } from "@/lib/needs-new-owner-tasks";

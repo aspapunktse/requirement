@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { TaskRow } from "@/lib/task-row";
 import { getSystemsNeedingAttention } from "@/lib/dashboard";
 import { getActionableQueries } from "@/lib/assessment-queries";
-import { queryHref } from "@/app/systems/[id]/system-page-logic";
+import { queryHref } from "@/lib/system-links";
 import { attentionReasonTone } from "@/lib/status-tones";
 import { isReadOnlySystemRole } from "@/lib/system-permissions";
 import { getChangeReviewsNeedingBsoForOwner } from "@/lib/change-review";
