@@ -11,6 +11,7 @@ import { GET as getPlan, PATCH as patchPlan } from "../[id]/route";
 import { POST as addEntries } from "../[id]/entries/route";
 import { DELETE as removeEntry } from "../[id]/entries/[entryId]/route";
 import { PUT as putOverride } from "../[id]/entries/[entryId]/override/route";
+import { PUT as putQuarter } from "../[id]/entries/[entryId]/quarter/route";
 import { POST as entryAudit } from "../[id]/entries/[entryId]/audit/route";
 import { POST as submit } from "../[id]/submit/route";
 import { POST as approve } from "../[id]/approve/route";
@@ -60,6 +61,10 @@ describe("Audit Plans (#638)", () => {
   const entryOf = async (id: string, subjectId: string) => (await plan(id)).entries.find((e) => e.subjectId === subjectId)!;
   const setOverride = (id: string, entryId: string, body: unknown, userId: string | null = ia) =>
     call(putOverride, userId, `/api/audit-plans/${id}/entries/${entryId}/override`, { id, entryId }, "PUT", body);
+  const setQuarter = (id: string, entryId: string, body: unknown, userId: string | null = ia) =>
+    call(putQuarter, userId, `/api/audit-plans/${id}/entries/${entryId}/quarter`, { id, entryId }, "PUT", body);
+  const storedQuarter = async (entryId: string) => (await prisma.auditPlanEntry.findUniqueOrThrow({ where: { id: entryId }, select: { plannedQuarter: true } })).plannedQuarter;
+  const planEvents = () => prisma.changeEvent.count({ where: { action: "AUDIT_PLAN_CHANGED", actorId: { in: Object.values(s.roleUser) } } });
   const dbCounts = async (id: string) => ({
     entries: await prisma.auditPlanEntry.count({ where: { planId: id } }),
     overrides: await prisma.auditPlanOverride.count({ where: { entry: { planId: id } } }),
@@ -263,6 +268,85 @@ describe("Audit Plans (#638)", () => {
       expect((await setOverride(id, high.id, { rank: 99, reason: "x" })).status).toBeGreaterThanOrEqual(400);
       expect((await setOverride(id, high.id, { rank: null, reason: "x" })).status).toBe(400);
       expect(await dbCounts(id)).toEqual(before);
+    });
+  });
+
+  describe("planned quarter (#683)", () => {
+    async function draft(systems = [sysHigh, sysLow]) {
+      const id = (await create(newYear(), 8)).json.plan.id as string;
+      expect((await add(id, sysEntries(...systems))).status).toBe(201);
+      return { id, high: (await entryOf(id, sysHigh)).id };
+    }
+
+    it("is set, changed and cleared, with one Change Event for each real change and none for a no-op", async () => {
+      const { id, high } = await draft();
+      let events = await planEvents();
+      expect((await entryOf(id, sysHigh)).plannedQuarter).toBeNull();
+      expect((await setQuarter(id, high, { quarter: null })).status).toBe(200);
+      expect(await planEvents()).toBe(events);
+      for (const quarter of [2, 4, null]) {
+        const result = await setQuarter(id, high, { quarter });
+        expect(result.status).toBe(200);
+        expect(result.json.plan.entries.find((e: { id: string }) => e.id === high).plannedQuarter).toBe(quarter);
+        expect(await storedQuarter(high)).toBe(quarter);
+        expect(await planEvents()).toBe(++events);
+        expect((await setQuarter(id, high, { quarter })).status).toBe(200);
+        expect(await planEvents()).toBe(events);
+      }
+      const details = (await prisma.changeEvent.findMany({ where: { action: "AUDIT_PLAN_CHANGED", actorId: ia, detail: { contains: `Test 638 High ${s.suffix}` } }, orderBy: { createdAt: "asc" } })).map((e) => e.detail);
+      expect(details.slice(-3)).toEqual([expect.stringContaining("for Q2"), expect.stringContaining("for Q4"), expect.stringContaining("removed the planned quarter")]);
+    });
+
+    it("is refused to every other role and to no user, and nothing changes", async () => {
+      const { id, high } = await draft();
+      expect((await setQuarter(id, high, { quarter: 1 })).status).toBe(200);
+      const events = await planEvents();
+      for (const role of ALL_ROLES.filter((r) => r !== "INTERNAL_AUDITOR")) expect((await setQuarter(id, high, { quarter: 3 }, s.roleUser[role])).status, role).toBe(403);
+      expect((await setQuarter(id, high, { quarter: 3 }, null)).status).toBe(401);
+      expect(await storedQuarter(high)).toBe(1);
+      expect(await planEvents()).toBe(events);
+    });
+
+    it("refuses a bad body and an entry of another plan, and nothing changes", async () => {
+      const { id, high } = await draft();
+      const other = await draft();
+      const events = await planEvents();
+      for (const body of [{ quarter: 0 }, { quarter: 5 }, { quarter: 1.5 }, { quarter: "1" }, {}]) expect((await setQuarter(id, high, body)).status, JSON.stringify(body)).toBe(400);
+      expect((await setQuarter(id, other.high, { quarter: 2 })).status).toBe(404);
+      expect((await setQuarter("no-such-plan", high, { quarter: 2 })).status).toBe(404);
+      expect(await storedQuarter(high)).toBeNull();
+      expect(await storedQuarter(other.high)).toBeNull();
+      expect(await planEvents()).toBe(events);
+    });
+
+    it("is frozen while submitted, approved and superseded, opens again when sent back, and a revision copies it", async () => {
+      const { id, high } = await draft();
+      const low = (await entryOf(id, sysLow)).id;
+      expect((await setQuarter(id, high, { quarter: 2 })).status).toBe(200);
+      const refused = async (planId: string, entryId: string, kept: number | null) => {
+        const events = await planEvents();
+        for (const quarter of [3, null]) expect((await setQuarter(planId, entryId, { quarter })).status).toBe(409);
+        expect(await storedQuarter(entryId)).toBe(kept);
+        expect(await planEvents()).toBe(events);
+      };
+      expect((await act(submit, "submit", ia, id)).status).toBe(200);
+      await refused(id, high, 2);
+      expect((await act(sendBack, "return", admin, id, { reason: "Plan the quarter" })).status).toBe(200);
+      expect((await setQuarter(id, high, { quarter: 1 })).status).toBe(200);
+      // One entry still has no quarter: submit and approve don't ask for it.
+      expect((await act(submit, "submit", ia, id)).status).toBe(200);
+      expect((await act(approve, "approve", admin, id)).status).toBe(200);
+      await refused(id, high, 1);
+      expect((await entryOf(id, sysHigh)).plannedQuarter).toBe(1);
+
+      const second = (await act(revise, "revisions", ia, id)).json.plan.id as string;
+      expect((await entryOf(second, sysHigh)).plannedQuarter).toBe(1);
+      expect((await entryOf(second, sysLow)).plannedQuarter).toBeNull();
+      expect((await act(submit, "submit", ia, second)).status).toBe(200);
+      expect((await act(approve, "approve", admin, second)).status).toBe(200);
+      await refused(id, high, 1);
+      await refused(id, low, null);
+      expect((await entryOf(id, sysHigh)).plannedQuarter).toBe(1);
     });
   });
 

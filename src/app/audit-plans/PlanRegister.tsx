@@ -5,7 +5,7 @@ import Link from "next/link";
 import { EDITABLE_STATUSES, ENTRY_KIND_LABEL, SCORE_WEIGHTS, type EntryView, type PlanDetail } from "@/lib/audit-plan-rules";
 import { formatDay } from "@/lib/format";
 import type { WorkpaperView } from "@/lib/workpaper-rules";
-import { AddEntries, AuditForm, ErrorLine, OverrideForm, useAction, type AuditPlanChoices } from "./plan-actions";
+import { AddEntries, AuditForm, ErrorLine, OverrideForm, QuarterForm, useAction, type AuditPlanChoices } from "./plan-actions";
 import { WORKPAPER_CHIP, auditChip, isBehind, matches, planChip, workpaperOf, type FilterKey } from "./plan-view";
 
 type Role = "INTERNAL_AUDITOR" | "ADMIN";
@@ -129,7 +129,22 @@ function Detail({ entry, plan, role, choices, workpapers, today, openWorkpaper }
         {editable && <RemoveEntry planId={plan.id} entryId={entry.id} />}
       </div>
       <div className="ap-sec">
+        <h3>Quarter</h3>
+        {editable ? (
+          <QuarterForm key={`${entry.id}:${entry.plannedQuarter ?? ""}`} planId={plan.id} entry={entry} year={plan.year} />
+        ) : (
+          <p className="ap-muted" style={{ margin: 0 }}>
+            {entry.plannedQuarter === null ? "No quarter planned." : `Planned for Q${entry.plannedQuarter} ${plan.year}.`}
+          </p>
+        )}
+      </div>
+      <div className="ap-sec">
         <h3>Into an Internal Audit</h3>
+        {!audit && isBehind(plan, entry, today) && (
+          <div className="ap-row">
+            <Chip cls="over" label="Behind plan" />
+          </div>
+        )}
         {!entry.inPlan ? (
           <p className="ap-muted" style={{ margin: 0 }}>
             Below the line: not in this year&apos;s plan, so no audit is started from it.
@@ -286,13 +301,14 @@ export function PlanRegister({ plan, role, choices, workpapers, today, sel, setS
                       Months
                     </th>
                     <th>Score</th>
+                    <th title="Planned quarter">Qtr</th>
                     <th>Audit</th>
                   </tr>
                 </thead>
                 <tbody>
                   {shown.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="ap-muted">
+                      <td colSpan={8} className="ap-muted">
                         Nothing matches this filter.
                       </td>
                     </tr>
@@ -302,7 +318,7 @@ export function PlanRegister({ plan, role, choices, workpapers, today, sel, setS
                     return [
                       sep && (
                         <tr key={`cut-${row.id}`} className="cutline">
-                          <td colSpan={7}>Below the line · not in the plan this year</td>
+                          <td colSpan={8}>Below the line · not in the plan this year</td>
                         </tr>
                       ),
                       <tr key={row.id} className={`pick ${row.inPlan ? "" : "out"}`} tabIndex={0} aria-current={entry?.id === row.id} onClick={() => setSel(row.id)} onKeyDown={(event) => event.key === "Enter" && setSel(row.id)}>
@@ -324,6 +340,7 @@ export function PlanRegister({ plan, role, choices, workpapers, today, sel, setS
                         <td>
                           <span className="ap-score">{row.parts.score}</span> <ScoreBar entry={row} />
                         </td>
+                        <td>{row.plannedQuarter === null ? "—" : `Q${row.plannedQuarter}`}</td>
                         <td>
                           {row.inPlan && <Chip {...auditChip(row)} />}
                           {isBehind(plan, row, today) && <> <Chip cls="over" label="Behind" /></>}

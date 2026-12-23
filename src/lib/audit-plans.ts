@@ -113,6 +113,7 @@ const ENTRY_SELECT = {
   boundaryId: true,
   controlId: true,
   frozen: true,
+  plannedQuarter: true,
   internalAudit: { select: { id: true, title: true, status: true, dueDate: true } },
   overrides: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, rank: true, reason: true, scoreRank: true, createdAt: true, createdBy: { select: { name: true } } } },
 } satisfies Prisma.AuditPlanEntrySelect;
@@ -166,6 +167,7 @@ async function entryViews(tx: Tx, planId: string, status: AuditPlanStatus, capac
         rank: r.rank,
         scoreRank: r.scoreRank,
         inPlan: view.stored ? view.stored.inPlan : r.rank <= capacity,
+        plannedQuarter: view.row.plannedQuarter,
         parts: view.parts,
         override: currentOverride(view.row),
         overrideHistory: history(view.row),
@@ -327,6 +329,27 @@ export function setOverride(actor: Actor, id: string, entryId: string, input: { 
   );
 }
 
+/** Sets, changes or (quarter null) clears the quarter an entry is planned for. The value it already has changes nothing and logs nothing. */
+export function setPlannedQuarter(actor: Actor, id: string, entryId: string, quarter: number | null, now = new Date()) {
+  return run(() =>
+    prisma.$transaction(async (tx) => {
+      const plan = await claimEditable(tx, id, now);
+      const entry = (await entryViews(tx, id, plan.status, plan.capacity, now)).find((view) => view.id === entryId);
+      if (!entry) refuse("not-found", "Entry not found.");
+      if (entry!.plannedQuarter === quarter) return id;
+      await tx.auditPlanEntry.update({ where: { id: entryId }, data: { plannedQuarter: quarter } });
+      await logChangeEvent(
+        null,
+        "AUDIT_PLAN_CHANGED",
+        quarter === null ? `${planLabel(plan)}: removed the planned quarter on ${entry!.name}` : `${planLabel(plan)}: planned ${entry!.name} for Q${quarter}`,
+        actor.id,
+        tx,
+      );
+      return id;
+    }),
+  );
+}
+
 /** Submits a draft or a plan sent back for approval; it needs at least one entry. From then on nothing about it changes until a decision. */
 export function submitPlan(actor: Actor, id: string, now = new Date()) {
   return run(() =>
@@ -420,7 +443,7 @@ async function carryLinks(tx: Tx, fromPlan: string, toPlan: string) {
 }
 
 /**
- * Makes a new draft revision of the year's approved plan: its entries, overrides (with their history) and audit links are copied, the
+ * Makes a new draft revision of the year's approved plan: its entries, planned quarters, overrides (with their history) and audit links are copied, the
  * scores are live again, and it needs approval again. The approved plan stays in force until the revision is approved. One open revision
  * per year: a second answers conflict.
  */
@@ -441,7 +464,7 @@ export function createRevision(actor: Actor, id: string, now = new Date()) {
 
       const entries = await tx.auditPlanEntry.findMany({
         where: { planId: id },
-        select: { id: true, kind: true, systemId: true, boundaryId: true, controlId: true, internalAuditId: true, auditLinkedAt: true, auditLinkedById: true, overrides: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
+        select: { id: true, kind: true, systemId: true, boundaryId: true, controlId: true, internalAuditId: true, auditLinkedAt: true, auditLinkedById: true, plannedQuarter: true, overrides: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
       });
       for (const entry of entries) {
         const copy = await tx.auditPlanEntry.create({
@@ -454,6 +477,7 @@ export function createRevision(actor: Actor, id: string, now = new Date()) {
             internalAuditId: entry.internalAuditId,
             auditLinkedAt: entry.auditLinkedAt,
             auditLinkedById: entry.auditLinkedById,
+            plannedQuarter: entry.plannedQuarter,
           },
           select: { id: true },
         });
