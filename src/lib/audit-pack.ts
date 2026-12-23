@@ -4,7 +4,6 @@ import { logChangeEvent } from "@/lib/change-events";
 import { loadAuditPlanIn, type Outcome } from "@/lib/audit-plans";
 import { loadWorkpapersIn } from "@/lib/workpapers";
 import {
-  PACK_EVENT_MARKER,
   PACK_FOREIGN_WORKPAPER_REFUSAL,
   PACK_NOT_APPROVED_REFUSAL,
   PACK_NOT_SIGNED_OFF_REFUSAL,
@@ -79,8 +78,8 @@ export async function buildAuditPack(actor: { id: string; name: string }, planId
     const count = pack.workpapers.length;
     await logChangeEvent(
       null,
-      "AUDIT_PLAN_CHANGED",
-      `${planLabel(plan)}: ${PACK_EVENT_MARKER} with ${count} signed-off ${count === 1 ? "Workpaper" : "Workpapers"}${pack.recipient ? ` for ${pack.recipient}` : ""}${pack.purpose ? ` (${pack.purpose})` : ""}`,
+      "AUDIT_PACK_EXPORTED",
+      `${planLabel(plan)}: export pack built with ${count} signed-off ${count === 1 ? "Workpaper" : "Workpapers"}${pack.recipient ? ` for ${pack.recipient}` : ""}${pack.purpose ? ` (${pack.purpose})` : ""}`,
       actor.id,
       tx,
     );
@@ -91,7 +90,7 @@ export async function buildAuditPack(actor: { id: string; name: string }, planId
 /** The packs built from a plan's year (every revision), newest first, read back from the audit trail. */
 export async function listPackLog(year: number): Promise<PackLogRow[]> {
   const rows = await prisma.changeEvent.findMany({
-    where: { action: "AUDIT_PLAN_CHANGED", detail: { startsWith: `Audit Plan ${year}, revision ` }, AND: { detail: { contains: `: ${PACK_EVENT_MARKER}` } } },
+    where: { action: "AUDIT_PACK_EXPORTED", detail: { startsWith: `Audit Plan ${year}, revision ` } },
     orderBy: { createdAt: "desc" },
     take: 50,
     select: { id: true, createdAt: true, detail: true },
