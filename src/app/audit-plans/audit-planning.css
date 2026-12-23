@@ -43,8 +43,8 @@
 
 .ap .ap-tbw { overflow-x: auto; }
 .ap .ap-tb { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
-.ap .ap-tb th { text-align: left; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--rg-muted); padding: 8px 12px; background: var(--hc-raised); border-bottom: 1px solid var(--hc-line-soft); }
-.ap .ap-tb td { padding: 9px 12px; border-bottom: 1px solid var(--hc-line-soft); vertical-align: middle; }
+.ap .ap-tb th { text-align: left; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--rg-muted); padding: 8px 10px; background: var(--hc-raised); border-bottom: 1px solid var(--hc-line-soft); }
+.ap .ap-tb td { padding: 9px 10px; border-bottom: 1px solid var(--hc-line-soft); vertical-align: middle; }
 .ap .ap-tb .num { text-align: right; font-variant-numeric: tabular-nums; }
 .ap .ap-tb tr.pick { cursor: pointer; }
 .ap .ap-tb tr.pick:hover td { background: var(--hc-raised); }
