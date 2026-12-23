@@ -26,6 +26,8 @@
   --rg-muted: #496171;
   --rg-accent: #075d68;
   --rg-accent-soft: #e4f1f1;
+  /* Text and marks on a filled --rg-accent, --rg-success or --rg-danger: those fills are dark in light mode and
+     pale in dark mode, and this flips with them (#706). Not for --rg-gold, which is pale in both. */
   --rg-on-accent: #ffffff;
   --rg-gold: #f3c876;
   --rg-gold-ink: #6b4a08;

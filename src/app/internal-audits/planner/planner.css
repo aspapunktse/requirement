@@ -66,7 +66,7 @@
 .ap-card-h p { color: var(--rg-muted); font-size: 0.78rem; margin-left: auto; text-align: right; }
 .ap-card-b { padding: 14px 18px 18px; }
 .ap-step { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--rg-accent-soft); color: var(--rg-accent); font-weight: 780; font-size: 0.8rem; flex: none; }
-.ap-step.done { background: var(--rg-success); color: #fff; }
+.ap-step.done { background: var(--rg-success); color: var(--rg-on-accent); }
 .ap-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--rg-muted); }
 
 .ap-field { display: grid; gap: 5px; font-size: 0.84rem; font-weight: 650; color: var(--rg-muted); min-width: 0; }
@@ -183,7 +183,7 @@ textarea.ap-inp { resize: vertical; min-height: 56px; }
 .ap-ready { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .ap-ready li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 0; font-size: 0.84rem; }
 .ap-ready .mk { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 1.5px dashed var(--rg-line); color: transparent; }
-.ap-ready li.ok .mk { background: var(--rg-success); border: 0; color: #fff; }
+.ap-ready li.ok .mk { background: var(--rg-success); border: 0; color: var(--rg-on-accent); }
 .ap-ready li.warn .mk { background: var(--rg-gold-soft); border: 0; color: var(--rg-gold-ink); }
 .ap-ready li.ok > span:last-child { color: var(--rg-muted); }
 .ap-ready small { display: block; color: var(--rg-muted); font-size: 0.76rem; }
