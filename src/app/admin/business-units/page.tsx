@@ -1,5 +1,6 @@
 import { getActingUser } from "@/lib/acting-user";
-import { BusinessUnitManager } from "@/components/BusinessUnitManager";
+import { loadBusinessUnitRegister } from "./business-unit-data";
+import { BusinessUnitRegister } from "./BusinessUnitRegister";
 
 export default async function BusinessUnitsPage() {
   const user = await getActingUser();
@@ -16,10 +17,5 @@ export default async function BusinessUnitsPage() {
     );
   }
 
-  return (
-    <div className="mx-auto max-w-2xl p-6">
-      <h1 className="mb-4 text-2xl">Business Units</h1>
-      <BusinessUnitManager />
-    </div>
-  );
+  return <BusinessUnitRegister key={user.id} units={await loadBusinessUnitRegister()} />;
 }

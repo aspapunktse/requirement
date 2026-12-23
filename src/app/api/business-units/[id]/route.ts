@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { authorize } from "@/lib/api-authz";
 import { ROLES_ALLOWED_TO_MANAGE_CATALOG } from "@/lib/catalog";
+import { UNIT_HAS_REPORTS_ERROR, UNIT_IN_USE_ERROR } from "@/lib/business-unit-rules";
 
 const updateBusinessUnitSchema = z
   .object({
@@ -48,15 +49,12 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/busin
 
   const systemsUsingIt = await prisma.system.count({ where: { businessUnits: { some: { id } } } });
   if (systemsUsingIt > 0) {
-    return NextResponse.json(
-      { error: "This Business Unit is assigned to one or more Systems and can't be retired" },
-      { status: 409 },
-    );
+    return NextResponse.json({ error: UNIT_IN_USE_ERROR }, { status: 409 });
   }
 
   // A Leadership Report is a record of the unit's month (#642): the unit stays while one exists.
   if ((await prisma.leadershipReport.count({ where: { businessUnitId: id } })) > 0) {
-    return NextResponse.json({ error: "This Business Unit has Leadership Reports and can't be deleted" }, { status: 409 });
+    return NextResponse.json({ error: UNIT_HAS_REPORTS_ERROR }, { status: 409 });
   }
 
   try {

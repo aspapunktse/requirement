@@ -1,0 +1,26 @@
+/* Admin -> Settings (#506, design proposal A): a lane per section, a row per setting, and the Sensitivity Level rows. */
+.adm .st-lanes ul { list-style: none; margin: 0; padding: 0; }
+.adm .st-lanes h3 { font: inherit; margin: 0; }
+.adm .set { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(200px, 0.9fr) minmax(0, 1.1fr); gap: 10px 22px; padding: 16px 18px; border-top: 1px solid var(--hc-line-soft); align-items: start; }
+.adm .set h4 { font-size: 0.96rem; font-weight: 700; margin: 0; }
+.adm .set .help { color: var(--rg-muted); font-size: 0.84rem; margin-top: 2px; }
+.adm .set .meta { color: var(--rg-muted); font-size: 0.76rem; margin-top: 6px; }
+.adm .ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.adm .ctl .inp { flex: 1 1 180px; width: auto; }
+.adm .ctl .inp.num { flex: 0 0 6rem; }
+.adm .ctl .on { display: inline-flex; gap: 8px; align-items: center; }
+.adm .ctl .on input { width: 18px; height: 18px; accent-color: var(--rg-accent); }
+.adm .eff { background: var(--hc-raised); border: 1px solid var(--hc-line-soft); border-radius: 12px; padding: 10px 12px; font-size: 0.84rem; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.adm .eff b { font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rg-muted); }
+.adm .st-lanes .eff ul { list-style: disc; padding-left: 18px; color: var(--rg-muted); }
+.adm .lane-note { color: var(--rg-muted); font-size: 0.82rem; padding: 10px 18px; border-top: 1px solid var(--hc-line-soft); }
+.adm .lv { display: grid; grid-template-columns: 11rem minmax(0, 1.5fr) 10rem 10rem minmax(0, 1fr); gap: 10px 16px; padding: 16px 18px; border-top: 1px solid var(--hc-line-soft); align-items: start; }
+.adm .lv .stack { display: grid; gap: 6px; min-width: 0; }
+.adm .lv .cap { font-size: 0.72rem; font-weight: 750; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rg-muted); }
+.adm .lv .colour { display: flex; gap: 6px; }
+.adm .lv .inp.pick { width: 40px; height: 36px; padding: 2px; flex: none; cursor: pointer; }
+.adm .lv .inp.hex { max-width: 7.5rem; font-family: var(--rg-font-mono); text-transform: uppercase; }
+.adm .lv .dark { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.adm .lv-acts { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.adm .lv-errors { grid-column: 1 / -1; background: var(--rg-danger-soft); color: var(--rg-danger); border-radius: 10px; padding: 8px 12px; font-size: 0.86rem; }
+@media (max-width: 1100px) { .adm .set, .adm .lv { grid-template-columns: minmax(0, 1fr); } }
