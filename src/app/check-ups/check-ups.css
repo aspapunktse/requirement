@@ -1,0 +1,22 @@
+/* The Check-up pages (#506, design A "list and detail"), on the Home look (`src/app/home/home.css`). Register tokens (--rg-*) only. The root carries `hc cu`. */
+.cu .cu-cols { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.cu .cu-cols > * { min-width: 0; }
+@media (max-width: 900px) { .cu .cu-cols { grid-template-columns: minmax(0, 1fr); } }
+.cu-listcard .hc-card-b { padding-top: 10px; }
+.cu-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.cu-list a { display: grid; gap: 4px; padding: 12px 18px; border-top: 1px solid var(--hc-line-soft); color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.cu-list li:last-child a { border-radius: 0 0 16px 16px; }
+.cu-list a:hover { background: var(--hc-raised); }
+.cu-list a[aria-current="true"] { background: var(--rg-accent-soft); box-shadow: inset 3px 0 var(--rg-accent); }
+.cu-list a:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: -2px; }
+.cu-list .top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.cu-list small { color: var(--rg-muted); font-size: 0.8rem; }
+.cu-detail { padding: 18px; overflow-wrap: anywhere; }
+.cu-detail h2 { font-size: 1.2rem; line-height: 1.35; }
+.cu-detail h2:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: 2px; }
+.cu-detail h3 { font-size: 0.95rem; font-weight: 720; margin-bottom: 6px; }
+.cu-detail section { margin-top: 20px; }
+.cu-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0 0; color: var(--rg-muted); font-size: 0.84rem; }
+.cu-lock { margin-top: 12px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--hc-line-soft); background: var(--hc-raised); color: var(--rg-muted); font-size: 0.86rem; }
+.cu .hc-hero > * { min-width: 0; }
+@media (max-width: 760px) { .cu .hc-hero { grid-template-columns: minmax(0, 1fr); } }

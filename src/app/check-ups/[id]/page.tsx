@@ -11,6 +11,8 @@ import { CheckUpResponseForm } from "@/components/CheckUpResponseForm";
 import { CheckUpEvaluationForm } from "@/components/CheckUpEvaluationForm";
 import { WithdrawCheckUpControl } from "@/components/WithdrawCheckUpControl";
 import { CreateCorrectiveActionControl } from "@/components/CreateCorrectiveActionControl";
+import { checkUpChip } from "../check-up-list-logic";
+import { DetailHeading } from "../DetailHeading";
 import { canCreateCorrectiveActions, canReadCorrectiveAction } from "@/lib/corrective-action-rules";
 
 /**
@@ -26,7 +28,7 @@ import { canCreateCorrectiveActions, canReadCorrectiveAction } from "@/lib/corre
  * Check-up exists. A Check-up an Internal Auditor withdrew (#158) shows the reason, who withdrew it and when,
  * and is read-only for everyone; an Internal Auditor can withdraw an unevaluated one from here, with a reason.
  * The recipient needs no right to read Internal Audits: this page shows their
- * Check-up, not the audit.
+ * Check-up, not the audit. Since #506 it is the detail pane beside the list the layout draws.
  */
 export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]">) {
   const { id } = await params;
@@ -46,36 +48,30 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
   const lockedReason = checkUpResponseRefusal({ auditStatus: checkUp.audit.status, evaluated: checkUp.evaluated, withdrawn: checkUp.withdrawn });
   const changedLater = checkUp.response !== null && checkUp.response.updatedAt !== checkUp.response.respondedAt;
 
+  const chip = checkUpChip({
+    withdrawn: checkUp.withdrawn,
+    outcome: checkUp.evaluation?.outcome ?? null,
+    answered: checkUp.answered,
+    overdue: checkUp.overdue,
+    open: checkUp.open,
+  });
+
   return (
-    <div className="mx-auto max-w-4xl p-6">
-      <p className="mb-2 flex gap-4 text-sm">
-        {isRecipient && (
-          <Link className="underline" href="/check-ups">
-            Your Check-ups
-          </Link>
-        )}
-        {canReadInternalAudits(user) && (
+    // Keyed, so a half-written form never carries over to another Check-up or acting user.
+    <article key={`${user.id}:${checkUp.id}`} aria-labelledby="cu-detail-title">
+      {canReadInternalAudits(user) && (
+        <p className="mb-2 text-sm">
           <Link className="underline" href={`/internal-audits/${checkUp.audit.id}`}>
             {checkUp.audit.title}
           </Link>
-        )}
-      </p>
+        </p>
+      )}
 
-      <h1 className="mb-2 text-2xl">
+      <DetailHeading id="cu-detail-title">
         {checkUp.control.code} {checkUp.control.title}
-      </h1>
-      <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-rg-muted">
-        {checkUp.withdrawal ? (
-          <StatusChip tone="neutral">Withdrawn</StatusChip>
-        ) : checkUp.evaluation ? (
-          <StatusChip tone={checkUpOutcomeTone(checkUp.evaluation.outcome)}>{CHECK_UP_OUTCOME_LABEL[checkUp.evaluation.outcome]}</StatusChip>
-        ) : checkUp.answered ? (
-          <StatusChip tone="success">Answered</StatusChip>
-        ) : checkUp.overdue ? (
-          <StatusChip tone="danger">Overdue</StatusChip>
-        ) : (
-          <StatusChip tone="accent">{checkUp.open ? "Open" : "Not answered"}</StatusChip>
-        )}
+      </DetailHeading>
+      <div className="cu-meta">
+        <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
         <span>Target: {checkUp.target.kind === "system" ? checkUp.target.name : "Organization"}</span>
         <span>
           Audit: {checkUp.audit.title} ({INTERNAL_AUDIT_STATUS_LABEL[checkUp.audit.status].toLowerCase()})
@@ -85,17 +81,21 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
       </div>
 
       {!checkUp.recipient && (
-        <p className="mb-4 text-sm text-rg-muted">
+        <p className="cu-lock" role="note">
           This Check-up has no recipient: its Control has no Control Owner. Nobody can answer it until one is assigned.
         </p>
       )}
-      {lockedReason && <p className="mb-4 text-sm text-rg-muted">{lockedReason}.</p>}
+      {lockedReason && (
+        <p className="cu-lock" role="note">
+          {lockedReason}.
+        </p>
+      )}
       {isRecipient && !access.canAnswer && !lockedReason && (
-        <p className="mb-4 text-sm text-rg-muted">An Internal Auditor can&apos;t answer a Check-up: the role is read-only.</p>
+        <p className="cu-lock" role="note">An Internal Auditor can&apos;t answer a Check-up: the role is read-only.</p>
       )}
 
-      <section className="mb-6">
-        <h2 className="mb-2 text-lg">{access.canAnswer ? (checkUp.response ? "Your response" : "Answer the questions") : checkUp.response ? "Response" : "Questions"}</h2>
+      <section>
+        <h3>{access.canAnswer ? (checkUp.response ? "Your response" : "Answer the questions") : checkUp.response ? "Response" : "Questions"}</h3>
         {checkUp.response && (
           <p className="mb-2 text-sm text-rg-muted">
             Submitted by {checkUp.response.respondedBy.name} on {checkUp.response.respondedAt.slice(0, 10)}
@@ -115,7 +115,7 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
         ) : (
           <ol className="flex flex-col gap-3 text-sm">
             {checkUp.questions.map((question) => (
-              <li key={question.id} className="rounded border border-rg-line p-3">
+              <li key={question.id} className="rounded-[10px] border border-rg-line p-3">
                 <p className="font-medium">
                   {question.position}. {question.text}
                 </p>
@@ -141,8 +141,8 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
       </section>
 
       {checkUp.response && !access.canAnswer && (
-        <section className="mb-6">
-          <h2 className="mb-1 text-lg">Evidence links</h2>
+        <section>
+          <h3>Evidence links</h3>
           {checkUp.response.evidenceLinks.length === 0 ? (
             <p className="text-sm text-rg-muted">No evidence links.</p>
           ) : (
@@ -162,8 +162,8 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
       )}
 
       {checkUp.withdrawal && (
-        <section aria-label="Withdrawal" className="mb-6">
-          <h2 className="mb-1 text-lg">Withdrawn</h2>
+        <section aria-label="Withdrawal">
+          <h3>Withdrawn</h3>
           <p className="mb-1 text-sm text-rg-muted">
             Withdrawn by {checkUp.withdrawal.withdrawnBy.name} on {checkUp.withdrawal.withdrawnAt.slice(0, 10)}. A withdrawal is final.
           </p>
@@ -173,7 +173,7 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
 
       {checkUp.evaluation ? (
         <section aria-label="Evaluation">
-          <h2 className="mb-1 text-lg">Evaluation</h2>
+          <h3>Evaluation</h3>
           <p className="mb-1 flex items-center gap-2 text-sm">
             <StatusChip tone={checkUpOutcomeTone(checkUp.evaluation.outcome)}>{CHECK_UP_OUTCOME_LABEL[checkUp.evaluation.outcome]}</StatusChip>
             <span className="text-rg-muted">
@@ -188,7 +188,7 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
         </section>
       ) : access.canEvaluate ? (
         <section aria-label="Evaluate this Check-up">
-          <h2 className="mb-2 text-lg">Evaluate this Check-up</h2>
+          <h3>Evaluate this Check-up</h3>
           <CheckUpEvaluationForm checkUpId={checkUp.id} />
         </section>
       ) : (
@@ -196,8 +196,8 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
       )}
 
       {access.canWithdraw && (
-        <section aria-label="Withdraw this Check-up" className="mt-6">
-          <h2 className="mb-2 text-lg">Withdraw this Check-up</h2>
+        <section aria-label="Withdraw this Check-up">
+          <h3>Withdraw this Check-up</h3>
           <p className="mb-2 text-sm text-rg-muted">
             Withdraw a Check-up that should not be answered or evaluated after all. It leaves the recipient&apos;s tasks; any response stays on record. A withdrawal is final.
           </p>
@@ -206,8 +206,8 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
       )}
 
       {checkUp.risk && access.canReadRisk && (
-        <section aria-label="Risk opened" className="mt-6">
-          <h2 className="mb-1 text-lg">Risk opened</h2>
+        <section aria-label="Risk opened">
+          <h3>Risk opened</h3>
           <p className="mb-1 flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">{checkUp.risk.title}</span>
             <StatusChip tone={riskStatusTone(checkUp.risk.status)}>{checkUp.risk.status}</StatusChip>
@@ -228,8 +228,8 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
       )}
 
       {checkUp.evaluation?.outcome === "NONCONFORMITY" && (canReadCorrectiveAction(user) || canCreateCorrectiveActions(user) || (isRecipient && checkUp.correctiveActionId !== null)) && (
-        <section aria-label="Corrective Action" className="mt-6">
-          <h2 className="mb-1 text-lg">Corrective Action</h2>
+        <section aria-label="Corrective Action">
+          <h3>Corrective Action</h3>
           {checkUp.correctiveActionId ? (
             <Link className="text-sm underline" href={`/corrective-actions/${checkUp.correctiveActionId}`}>
               Open the Corrective Action
@@ -242,6 +242,6 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
           )}
         </section>
       )}
-    </div>
+    </article>
   );
 }

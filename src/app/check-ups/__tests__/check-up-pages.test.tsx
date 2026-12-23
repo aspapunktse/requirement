@@ -11,14 +11,21 @@ vi.mock("@/lib/acting-user", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/acting-user")>();
   return { ...original, getActingUser: async () => (acting.userId ? prisma.user.findUnique({ where: { id: acting.userId } }) : null) };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
+  useSelectedLayoutSegment: () => null,
+  redirect: (url: string) => {
+    throw new Error(`redirect:${url}`);
+  },
+}));
 
 import CheckUpPage from "../[id]/page";
-import MyCheckUpsPage from "../page";
+import CheckUpsPage from "../page";
+import CheckUpsLayout from "../layout";
 import CorrectiveActionPage from "@/app/corrective-actions/[id]/page";
 import InternalAuditPage from "@/app/internal-audits/[id]/page";
 
-/** The Check-up page, "Your Check-ups" and the audit page's progress (#155), as static markup. Fixtures only. */
+/** The Check-up page, the list beside it (#506) and the audit page's progress (#155), as static markup. Fixtures only. */
 const SUFFIX = `${process.pid}-${Date.now()}`;
 const ROLES: UserRole[] = ["INTERNAL_AUDITOR", "ADMIN", "VIEWER", "SYSTEM_OWNER"];
 
@@ -99,7 +106,6 @@ describe("Check-up pages (#155)", () => {
     expect(html).toContain("Submit response");
     expect(html).toContain("Is it tested?");
     expect(html).not.toContain(`/internal-audits/${auditId}`);
-    expect(html).toContain("Your Check-ups");
   });
 
   it("gives the recipient the form filled in for an answered Check-up, to change it", async () => {
@@ -139,12 +145,21 @@ describe("Check-up pages (#155)", () => {
   });
 
   it("lists the recipient's Check-ups, open and answered, and nobody else's", async () => {
-    const mine = await render(recipientId, () => MyCheckUpsPage());
+    const mine = await render(recipientId, () => CheckUpsLayout({ children: null }));
+    expect(mine).toContain("Your Check-ups");
     expect(mine).toContain(`/check-ups/${answeredId}`);
     expect(mine).toContain(`/check-ups/${openId}`);
     expect(mine).toContain("Answered");
-    const admin = await render(users.ADMIN, () => MyCheckUpsPage());
-    expect(admin).toContain("No Check-ups are addressed to you");
+    for (const role of ["ADMIN", "VIEWER", "SYSTEM_OWNER"]) {
+      const other = await render(users[role], () => CheckUpsLayout({ children: null }));
+      expect(other, role).toContain("No Check-ups are addressed to you");
+      expect(other, role).not.toContain(SUFFIX);
+    }
+  });
+
+  it("opens the first Check-up of the list at its own URL, and nothing when the list is empty", async () => {
+    await expect(render(recipientId, () => CheckUpsPage() as Promise<React.ReactElement>)).rejects.toThrow(`redirect:/check-ups/${openId}`);
+    expect(await render(users.VIEWER, () => CheckUpsPage() as Promise<React.ReactElement>)).toContain("Nothing selected");
   });
 
   it("shows the audit's progress and links every Check-up row to its response", async () => {
@@ -250,7 +265,7 @@ describe("Check-up pages (#155)", () => {
     });
 
     it("shows the outcome in the recipient's list and the audit page, which counts it as evaluated", async () => {
-      const mine = await render(recipientId, () => MyCheckUpsPage());
+      const mine = await render(recipientId, () => CheckUpsLayout({ children: null }));
       expect(mine).toContain("Nonconformity");
       const html = await auditPage(users.INTERNAL_AUDITOR);
       expect(html).toContain("<b>1</b> evaluated");
