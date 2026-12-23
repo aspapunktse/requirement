@@ -52,7 +52,7 @@ function UnitCard({ unit }: { unit: BusinessUnitRollup }) {
       {unit.systems.length > 0 && (
         <details className="text-xs">
           <summary className="cursor-pointer text-rg-muted">Systems</summary>
-          <table className="mt-1 w-full">
+          <table className="mt-1 w-full [overflow-wrap:anywhere]">
             <thead>
               <tr className="text-left text-rg-muted">
                 <th>System</th>
@@ -120,83 +120,85 @@ export function RiskAppetiteRollup({ businessUnitId = "" }: { businessUnitId?: s
   const units = rollup?.businessUnits.filter((unit) => !businessUnitId || unit.id === businessUnitId) ?? [];
 
   return (
-    <section aria-labelledby="ra-rollup-h">
-      <h2 id="ra-rollup-h" className="mb-2 text-lg">
-        Risk appetite
-      </h2>
-      {areas.length > 0 && (
-        <div className="mb-2 flex flex-wrap items-center gap-2" role="group" aria-label="Roll-up level">
-          <Button variant="outline" aria-pressed={areaId === null} onClick={() => setAreaId(null)}>
-            Business Units
-          </Button>
-          <Button variant="outline" aria-pressed={areaId !== null} onClick={() => setAreaId(areaId ?? areas[0].id)}>
-            Business Area
-          </Button>
-          {areaId !== null && areas.length > 1 && (
-            <select aria-label="Business Area" className="rounded border border-rg-control p-2 text-sm" value={areaId} onChange={(event) => setAreaId(event.target.value)}>
-              {areas.map((area) => (
-                <option key={area.id} value={area.id}>
-                  {area.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-      )}
-      {loading ? (
-        <p className="text-sm text-rg-muted">Loading…</p>
-      ) : result.error ? (
-        <div className="flex items-center gap-2">
-          <p role="alert" className="text-sm text-rg-danger">
-            {result.error}
-          </p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setResult(null);
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Try again
-          </Button>
-        </div>
-      ) : rollup ? (
-        <div className="flex flex-col gap-3">
-          <p className="text-xs text-rg-muted">
-            Risk appetite {rollup.threshold} of 25: an open Risk whose residual score is above it is above appetite. Counts are open Risks on the
-            Systems of each Business Unit; not rated includes Legacy assessments.
-          </p>
-          {rollup.area ? (
-            <>
-              <div className="rounded border border-rg-line p-3" aria-label={`Business Area ${rollup.area.name} total`}>
-                <h3 className="font-medium">{rollup.area.name}: total</h3>
-                <Figures counts={rollup.area.total} />
-                <p className="text-xs text-rg-muted">
-                  {rollup.area.total.systemCount} {rollup.area.total.systemCount === 1 ? "System" : "Systems"}. The total counts each System once, so it can be less than
-                  the sum of the Business Units below.
-                </p>
-              </div>
-              {rollup.area.units.length === 0 ? (
-                <p className="text-sm text-rg-muted">This Business Area has no Business Units yet.</p>
-              ) : (
-                <ul className="grid gap-2 sm:grid-cols-2">
-                  {rollup.area.units.map((unit) => (
-                    <UnitCard key={unit.id} unit={unit} />
-                  ))}
-                </ul>
-              )}
-            </>
-          ) : units.length === 0 ? (
-            <p className="text-sm text-rg-muted">No Business Units in your portfolio.</p>
-          ) : (
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {units.map((unit) => (
-                <UnitCard key={unit.id} unit={unit} />
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
+    <section className="hc-card" aria-labelledby="ra-rollup-h">
+      <div className="hc-card-h">
+        <h2 id="ra-rollup-h">Risk appetite</h2>
+      </div>
+      <div className="hc-card-b">
+        {areas.length > 0 && (
+          <div className="mb-2 flex flex-wrap items-center gap-2" role="group" aria-label="Roll-up level">
+            <Button variant="outline" aria-pressed={areaId === null} onClick={() => setAreaId(null)}>
+              Business Units
+            </Button>
+            <Button variant="outline" aria-pressed={areaId !== null} onClick={() => setAreaId(areaId ?? areas[0].id)}>
+              Business Area
+            </Button>
+            {areaId !== null && areas.length > 1 && (
+              <select aria-label="Business Area" className="rounded border border-rg-control p-2 text-sm" value={areaId} onChange={(event) => setAreaId(event.target.value)}>
+                {areas.map((area) => (
+                  <option key={area.id} value={area.id}>
+                    {area.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+        {loading ? (
+          <p className="text-sm text-rg-muted">Loading…</p>
+        ) : result.error ? (
+          <div className="flex items-center gap-2">
+            <p role="alert" className="text-sm text-rg-danger">
+              {result.error}
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setResult(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : rollup ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-rg-muted">
+              Risk appetite {rollup.threshold} of 25: an open Risk whose residual score is above it is above appetite. Counts are open Risks on the
+              Systems of each Business Unit; not rated includes Legacy assessments.
+            </p>
+            {rollup.area ? (
+              <>
+                <div className="rounded border border-rg-line p-3" aria-label={`Business Area ${rollup.area.name} total`}>
+                  <h3 className="font-medium">{rollup.area.name}: total</h3>
+                  <Figures counts={rollup.area.total} />
+                  <p className="text-xs text-rg-muted">
+                    {rollup.area.total.systemCount} {rollup.area.total.systemCount === 1 ? "System" : "Systems"}. The total counts each System once, so it can be less than
+                    the sum of the Business Units below.
+                  </p>
+                </div>
+                {rollup.area.units.length === 0 ? (
+                  <p className="text-sm text-rg-muted">This Business Area has no Business Units yet.</p>
+                ) : (
+                  <ul className="grid gap-2 sm:grid-cols-2">
+                    {rollup.area.units.map((unit) => (
+                      <UnitCard key={unit.id} unit={unit} />
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : units.length === 0 ? (
+              <p className="text-sm text-rg-muted">No Business Units in your portfolio.</p>
+            ) : (
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {units.map((unit) => (
+                  <UnitCard key={unit.id} unit={unit} />
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

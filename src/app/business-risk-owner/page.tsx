@@ -1,7 +1,6 @@
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
 import { getAssignedScope } from "@/lib/business-risk-owner";
-import Link from "next/link";
 import { BusinessRiskOwnerDashboard } from "@/components/BusinessRiskOwnerDashboard";
 
 export default async function BusinessRiskOwnerPage() {
@@ -28,22 +27,12 @@ export default async function BusinessRiskOwnerPage() {
   const businessUnits = await prisma.businessUnit.findMany({ where: { id: { in: assigned.businessUnitIds } }, orderBy: { name: "asc" } });
 
   return (
-    <div className="mx-auto max-w-2xl p-6">
-      <h1 className="mb-1 text-2xl">Business Risk Owner Dashboard</h1>
-      <p className="mb-4 text-sm text-rg-muted">
-        Compliance percentage (Requirements met, per Framework), System portfolio, and Risks for Systems within your assigned Business Unit(s) and
-        Framework(s).
-      </p>
-      <p className="mb-4 text-sm">
-        <Link href="/leadership-reports" className="underline">
-          Leadership Reports
-        </Link>{" "}
-        for your Business Units: the monthly report to leadership.
-      </p>
-      <BusinessRiskOwnerDashboard
-        businessUnits={businessUnits}
-        frameworks={scoped?.frameworkScopes ?? []}
-      />
-    </div>
+    <BusinessRiskOwnerDashboard
+      // Keyed on the acting user, so switching user starts from a clean state.
+      key={user.id}
+      businessUnits={businessUnits}
+      frameworks={scoped?.frameworkScopes ?? []}
+      unrestricted={user.role === "ADMIN"}
+    />
   );
 }
