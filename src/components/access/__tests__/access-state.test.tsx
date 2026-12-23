@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { NAV_ITEMS } from "@/components/app-nav";
-import { ACCESS_PAGES, ALL_ROLES, HELP_GUIDES, type AccessPageKey } from "@/lib/access-pages";
+import { ACCESS_PAGES, ALL_ROLES, HELP_GUIDES, type AccessPageKey } from "@/components/access/access-pages";
 import { POLICY_ROLE_LABEL as ROLE_LABEL } from "@/lib/organization-policy-rules";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), notFound: vi.fn(), redirect: vi.fn() }));

@@ -4,7 +4,7 @@ import type { ReactElement } from "react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { ACCESS_PAGES, ALL_ROLES, type AccessPageKey } from "@/lib/access-pages";
+import { ACCESS_PAGES, ALL_ROLES, type AccessPageKey } from "@/components/access/access-pages";
 
 const acting = vi.hoisted(() => ({ userId: null as string | null }));
 vi.mock("@/lib/acting-user", async (importOriginal) => {

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { UserRole } from "@prisma/client";
 import { navItemsFor, type NavKey } from "@/components/app-nav";
 import { RoleChecker } from "@/components/RoleChecker";
-import { ACCESS_PAGES, ALL_ROLES, HELP_GUIDES, type AccessPage, type AccessPageKey } from "@/lib/access-pages";
+import { ACCESS_PAGES, ALL_ROLES, HELP_GUIDES, type AccessPage, type AccessPageKey } from "@/components/access/access-pages";
 import { isDevAuthStubEnabled } from "@/lib/acting-user";
 import { ACTIVE_USER } from "@/lib/active-user";
 import { POLICY_ROLE_LABEL as ROLE_LABEL } from "@/lib/organization-policy-rules";
@@ -148,7 +148,7 @@ export async function accessState(props: AccessStateProps) {
               ) : (
                 // "/" holds the app's sign-in (Microsoft Entra). No User is listed to someone who isn't signed in.
                 <p>
-                  <a href="/">Sign in</a>
+                  <Link href="/">Sign in</Link>
                 </p>
               ))}
             {!user && props.back && (
