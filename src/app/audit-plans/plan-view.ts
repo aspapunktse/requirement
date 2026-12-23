@@ -24,9 +24,24 @@ export const WORKPAPER_CHIP: Record<WorkpaperStatus, Chip> = {
   SIGNED_OFF: { cls: "sign", label: "Signed off" },
 };
 
-/** An audit of an approved plan, inside the plan, whose due date has passed without it closing. */
-export const isBehind = (plan: PlanDetail, entry: EntryView, today: string) =>
-  plan.status === "APPROVED" && entry.inPlan && entry.internalAudit !== null && entry.internalAudit.status !== "CLOSED" && entry.internalAudit.dueDate < today;
+const QUARTER_LAST_DAY = ["03-31", "06-30", "09-30", "12-31"];
+
+/**
+ * An entry inside an approved plan that is late. With a planned quarter: the quarter has ended (its last day is not late) and no audit of it
+ * is closed, started or not. Without one: its audit's due date has passed without the audit closing.
+ */
+export const isBehind = (plan: PlanDetail, entry: EntryView, today: string) => {
+  if (plan.status !== "APPROVED" || !entry.inPlan || entry.internalAudit?.status === "CLOSED") return false;
+  if (entry.plannedQuarter !== null) return today > `${plan.year}-${QUARTER_LAST_DAY[entry.plannedQuarter - 1]}`;
+  return entry.internalAudit !== null && entry.internalAudit.dueDate < today;
+};
+
+/** The quarter of the plan's year an entry counts in: the planned one, else that of its audit's due date; null when it has neither. */
+export function quarterOf(plan: PlanDetail, entry: EntryView): number | null {
+  if (entry.plannedQuarter !== null) return entry.plannedQuarter;
+  const due = entry.internalAudit?.dueDate;
+  return due && Number(due.slice(0, 4)) === plan.year ? Math.ceil(Number(due.slice(5, 7)) / 3) : null;
+}
 
 export const workpaperOf = (workpapers: WorkpaperView[], entry: EntryView) => (entry.internalAudit ? workpapers.find((w) => w.internalAuditId === entry.internalAudit!.id) : undefined);
 
@@ -43,18 +58,21 @@ export function progress(plan: PlanDetail) {
   return { n: inPlan.length, closed, launched, draft, none: inPlan.length - closed - launched - draft };
 }
 
-/** The audits of the plan by the quarter of their due date. */
+/** The in-plan entries by quarter. A "No quarter" row, shown only when it has entries, holds the rest, so the rows add up to the in-plan count. */
 export function quarters(plan: PlanDetail, today: string) {
-  return [1, 2, 3, 4].map((q) => {
-    const audits = plan.entries.filter((entry) => entry.inPlan && entry.internalAudit && Math.ceil(Number(entry.internalAudit.dueDate.slice(5, 7)) / 3) === q && Number(entry.internalAudit.dueDate.slice(0, 4)) === plan.year);
-    return {
-      label: `Q${q} ${plan.year}`,
-      planned: audits.length,
-      closed: audits.filter((entry) => entry.internalAudit!.status === "CLOSED").length,
-      launched: audits.filter((entry) => entry.internalAudit!.status === "LAUNCHED").length,
-      behind: audits.filter((entry) => isBehind(plan, entry, today)).length,
-    };
-  });
+  const inPlan = plan.entries.filter((entry) => entry.inPlan);
+  return [1, 2, 3, 4, null]
+    .map((q) => {
+      const rows = inPlan.filter((entry) => quarterOf(plan, entry) === q);
+      return {
+        label: q === null ? "No quarter" : `Q${q} ${plan.year}`,
+        planned: rows.length,
+        closed: rows.filter((entry) => entry.internalAudit?.status === "CLOSED").length,
+        launched: rows.filter((entry) => entry.internalAudit?.status === "LAUNCHED").length,
+        behind: rows.filter((entry) => isBehind(plan, entry, today)).length,
+      };
+    })
+    .filter((row) => row.label !== "No quarter" || row.planned > 0);
 }
 
 export type HistoryRow = { at: string; text: string; tone: "ok" | "bad" | "wait" | "evt" };

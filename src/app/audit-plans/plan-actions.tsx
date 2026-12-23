@@ -94,6 +94,41 @@ export function OverrideForm({ planId, entry, count }: { planId: string; entry: 
   );
 }
 
+/** Set or clear the quarter an entry is planned for. A failed save puts the stored value back and says why. */
+export function QuarterForm({ planId, entry, year }: { planId: string; entry: EntryView; year: number }) {
+  const { run, error, busy } = useAction();
+  const stored = String(entry.plannedQuarter ?? "");
+  const [value, setValue] = useState(stored);
+  return (
+    <form
+      className="ap-fm"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const quarter = value === "" ? null : Number(value);
+        if (!(await run(`/api/audit-plans/${planId}/entries/${entry.id}/quarter`, "PUT", { quarter }, "Could not set the quarter"))) setValue(stored);
+      }}
+    >
+      <label>
+        Planned quarter
+        <select aria-label={`Planned quarter for ${entry.name}`} value={value} disabled={busy} onChange={(event) => setValue(event.target.value)}>
+          <option value="">No quarter</option>
+          {[1, 2, 3, 4].map((q) => (
+            <option key={q} value={q}>
+              Q{q} {year}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="actions">
+        <button type="submit" className="hc-btn" disabled={busy || value === stored}>
+          {busy ? "Saving…" : "Save the quarter"}
+        </button>
+        <ErrorLine error={error} />
+      </div>
+    </form>
+  );
+}
+
 /** Start an Internal Audit from an entry of the approved plan, or link an existing one. */
 export function AuditForm({ planId, entry, choices }: { planId: string; entry: EntryView; choices: AuditPlanChoices }) {
   const { run, error, busy } = useAction();

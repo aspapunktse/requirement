@@ -176,6 +176,9 @@ export const addEntriesSchema = z.object({
 /** `rank: null` removes the override. A reason is required either way. */
 export const overrideSchema = z.object({ rank: z.number().int().min(1).nullable(), reason });
 
+/** The quarter of the plan's year an entry is planned for; `null` clears it. The key is required. */
+export const plannedQuarterSchema = z.object({ quarter: z.number().int().min(1).max(4).nullable() });
+
 export const returnSchema = z.object({ reason });
 
 /** Starts an Internal Audit from an entry, or links an existing one. */
@@ -219,6 +222,8 @@ export type EntryView = {
   rank: number;
   scoreRank: number;
   inPlan: boolean;
+  /** The quarter (1 to 4) of the plan's year it is planned for, or null when none is set (#683). */
+  plannedQuarter: number | null;
   parts: ScoreParts;
   /** The override in force (the newest history row, when its rank is set). */
   override: { rank: number; reason: string; byName: string | null; at: string } | null;

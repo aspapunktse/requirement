@@ -51,6 +51,7 @@ export async function buildAuditPack(actor: { id: string; name: string }, planId
           name: entry.name,
           kind: entry.kind,
           inPlan: entry.inPlan,
+          plannedQuarter: entry.plannedQuarter,
           scoreRank: entry.scoreRank,
           parts: entry.parts,
           override: entry.override && { rank: entry.override.rank, reason: entry.override.reason },

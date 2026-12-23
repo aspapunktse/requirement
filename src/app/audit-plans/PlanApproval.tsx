@@ -190,7 +190,7 @@ function Progress({ plan, today }: { plan: PlanDetail; today: string }) {
         <table className="ap-tb">
           <thead>
             <tr>
-              <th>Due in</th>
+              <th>Quarter</th>
               <th className="num">Planned</th>
               <th className="num">Closed</th>
               <th className="num">Launched</th>
@@ -239,7 +239,7 @@ export function PlanApproval({ plan, role, today }: { plan: PlanDetail; role: Ro
           <section className="hc-card">
             <div className="hc-card-h">
               <h2>Progress over the year</h2>
-              <p>Audits against their due date</p>
+              <p>Audits against their quarter</p>
             </div>
             <div className="hc-card-b">
               <Progress plan={plan} today={today} />

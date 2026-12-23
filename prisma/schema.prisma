@@ -3424,6 +3424,8 @@ model AuditPlanEntry {
   control         Control?            @relation(fields: [controlId], references: [id], onDelete: Restrict)
   createdAt       DateTime            @default(now())
   frozen          Json?
+  /// The quarter (1 to 4, a CHECK in the migration) of the plan's year the entry is planned for, or null (#683). Set only on an editable plan.
+  plannedQuarter  Int?
   internalAuditId String?
   internalAudit   InternalAudit?      @relation(fields: [internalAuditId], references: [id], onDelete: SetNull)
   auditLinkedAt   DateTime?

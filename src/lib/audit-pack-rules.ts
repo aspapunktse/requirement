@@ -34,6 +34,7 @@ export type PackEntry = {
   name: string;
   kind: AuditPlanEntryKind;
   inPlan: boolean;
+  plannedQuarter: number | null;
   scoreRank: number;
   parts: ScoreParts;
   override: { rank: number; reason: string } | null;

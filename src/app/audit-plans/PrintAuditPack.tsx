@@ -59,6 +59,7 @@ export function PrintAuditPack({ pack, organizationName }: { pack: AuditPack; or
             <th>Months since audit</th>
             <th>Score</th>
             <th>In plan</th>
+            <th>Quarter</th>
             <th>Internal Audit</th>
           </tr>
         </thead>
@@ -81,6 +82,7 @@ export function PrintAuditPack({ pack, organizationName }: { pack: AuditPack; or
               <td>{entry.parts.monthsSinceAudit ?? "never audited"}</td>
               <td>{entry.parts.score}</td>
               <td>{entry.inPlan ? "Yes" : "Below the line"}</td>
+              <td>{entry.plannedQuarter === null ? "—" : `Q${entry.plannedQuarter}`}</td>
               <td>{entry.audit ? `${entry.audit.title} (${entry.audit.status.toLowerCase()})` : "—"}</td>
             </tr>
           ))}

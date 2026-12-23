@@ -146,6 +146,16 @@ describe("Audit pack export (#640)", () => {
     expect(log[0].detail).toContain("1 signed-off Workpaper");
   });
 
+  it("the pack carries each entry's planned quarter (#683)", async () => {
+    const { planId } = await approvedPlan(["DRAFT", "DRAFT"]);
+    const first = await prisma.auditPlanEntry.findFirstOrThrow({ where: { planId }, orderBy: { createdAt: "asc" }, include: { system: true } });
+    await prisma.auditPlanEntry.update({ where: { id: first.id }, data: { plannedQuarter: 3 } });
+    const result = await exportAs(planId, ia, { workpaperIds: [] });
+    const entries = result.json.pack.plan.entries as { name: string; plannedQuarter: number | null }[];
+    expect(entries.find((e) => e.name === first.system!.name)!.plannedQuarter).toBe(3);
+    expect(entries.find((e) => e.name !== first.system!.name)!.plannedQuarter).toBeNull();
+  });
+
   it("the log reads packs by their action and keeps to its year, so an override that starts like a pack is left out", async () => {
     const first = await approvedPlan(["DRAFT"]);
     const second = await approvedPlan(["DRAFT"]);
