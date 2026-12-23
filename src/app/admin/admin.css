@@ -32,6 +32,7 @@
 .adm .av { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--rg-accent-soft); color: var(--rg-accent); font-size: 0.68rem; font-weight: 750; flex: none; }
 .adm .avs .av { margin-right: -6px; border: 2px solid var(--rg-surface); box-sizing: content-box; }
 .adm .avs .t { margin-left: 14px; font-size: 0.8rem; color: var(--rg-muted); white-space: nowrap; }
+.adm .avs .t:first-child { margin-left: 0; }
 
 /* Fields */
 .adm .field { display: grid; gap: 5px; font-size: 0.82rem; color: var(--rg-muted); font-weight: 600; }
