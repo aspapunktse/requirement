@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from "react";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { HOME_LANES, type HomeLane, type HomeStat, type HomeTask, type HomeView } from "@/components/home-types";
+import { HOME_LANES, type HomeLane, type HomeTask, type HomeView } from "@/components/home-types";
 import { SHOW_ACTIVITY, SHOW_JUMP_PALETTE, SHOW_STAT_TRENDS } from "./home-config";
 import { Icon, kindOf, Ring, Spark } from "@/components/HomeGraphics";
 import { ago, initialsOf } from "./home-format";
@@ -25,10 +25,11 @@ export const greetingFor = (hour: number) => (hour < 5 ? "Good evening" : hour <
 
 const noopSubscribe = () => () => {};
 
-/** The tasks that match the filters, in the chosen order. Exported for the tests. */
-export function visibleTasks(tasks: HomeTask[], filters: { kind: string; q: string; sort: TaskSort }): HomeTask[] {
+/** The tasks that match the filters, in the chosen order; `ids` are a pressed stat card's tasks. Exported for the tests. */
+export function visibleTasks(tasks: HomeTask[], filters: { kind: string; ids?: string[]; q: string; sort: TaskSort }): HomeTask[] {
   const q = filters.q.trim().toLowerCase();
-  let list = tasks.filter((task) => !filters.kind || task.kind === filters.kind);
+  const ids = filters.ids && new Set(filters.ids);
+  let list = tasks.filter((task) => (!filters.kind || task.kind === filters.kind) && (!ids || ids.has(task.id)));
   if (q) list = list.filter((task) => `${task.kind} ${task.title} ${task.subtitle ?? ""} ${task.status}`.toLowerCase().includes(q));
   // A task with no date sorts last in every order.
   const byDays = (direction: 1 | -1) => (a: HomeTask, b: HomeTask) =>
@@ -54,7 +55,8 @@ export function HomeCommandCenter({ view }: { view: HomeView }) {
   const you = count("you");
   const kinds = [...new Set(tasks.map((task) => task.kind))];
   const tabKinds = kind && !kinds.includes(kind) ? [...kinds, kind] : kinds;
-  const list = useMemo(() => visibleTasks(tasks, { kind, q, sort }), [tasks, kind, q, sort]);
+  const statIds = statIndex === null ? undefined : view.stats[statIndex]?.taskIds;
+  const list = useMemo(() => visibleTasks(tasks, { kind, ids: statIds, q, sort }), [tasks, kind, statIds, q, sort]);
   const primaryTile = tiles.find((tile) => tile.primary) ?? tiles[0];
 
   // The Ctrl+K palette belongs to the app header; this page only says what is in it (#256).
@@ -62,10 +64,10 @@ export function HomeCommandCenter({ view }: { view: HomeView }) {
   usePagePalette({ items: pageItems });
   useSearchHotkey(searchRef);
 
-  function toggleStat(index: number, stat: HomeStat) {
-    const next = statIndex === index ? null : index;
-    setStatIndex(next);
-    setKind(next === null ? "" : (stat.filter ?? ""));
+  // A stat card and a kind tab are one filter: choosing either drops the other, so a card always shows all it counts.
+  function toggleStat(index: number) {
+    setStatIndex(statIndex === index ? null : index);
+    setKind("");
   }
 
   function chooseTab(next: string) {
@@ -217,17 +219,17 @@ export function HomeCommandCenter({ view }: { view: HomeView }) {
 
       <section className="hc-stats" aria-label="Headline numbers">
         {view.stats.map((stat, index) => {
-          const Tag = stat.filter ? "button" : "div";
+          const Tag = stat.taskIds ? "button" : "div";
           const trend = SHOW_STAT_TRENDS && stat.trend ? <Spark values={stat.trend} color={STAT_COLOR[stat.tone ?? ""] ?? "var(--rg-accent)"} /> : null;
           return (
             <Tag
               key={stat.label}
               className={`hc-card hc-stat ${stat.tone ?? ""}`}
-              {...(stat.filter ? { type: "button" as const, "aria-pressed": statIndex === index, onClick: () => toggleStat(index, stat) } : {})}
+              {...(stat.taskIds ? { type: "button" as const, "aria-pressed": statIndex === index, onClick: () => toggleStat(index) } : {})}
             >
               <span className="k">
                 {stat.label}
-                {stat.filter && <em aria-hidden="true">Filter →</em>}
+                {stat.taskIds && <em aria-hidden="true">Filter →</em>}
               </span>
               <span className="v">{stat.value}</span>
               {trend}

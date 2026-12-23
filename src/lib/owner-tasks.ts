@@ -12,13 +12,13 @@ export type OwnerTasks = {
   /** How many Systems the user owns (`ownerId === user.id`). 0 means there is nothing owner-side to show. */
   ownedCount: number;
   rows: TaskRow[];
-  /** Distinct owned Systems with at least one attention row. */
-  needingAttentionCount: number;
-  /** Open Assessment Queries on owned Systems whose latest message isn't the owner's ("Awaiting your reply"). */
-  openQuestionCount: number;
+  /** The ids of the attention rows: one per owned System that needs attention. */
+  attentionTaskIds: string[];
+  /** The ids of the open Assessment Query rows on owned Systems whose latest message isn't the owner's ("Awaiting your reply"). */
+  openQuestionTaskIds: string[];
 };
 
-const NO_OWNER_TASKS: OwnerTasks = { ownedCount: 0, rows: [], needingAttentionCount: 0, openQuestionCount: 0 };
+const NO_OWNER_TASKS: OwnerTasks = { ownedCount: 0, rows: [], attentionTaskIds: [], openQuestionTaskIds: [] };
 
 /**
  * The "My tasks" rows a user has as the owner of Systems (#98): rejected /
@@ -52,13 +52,18 @@ export async function getOwnerTasks(user: { id: string; role: UserRole }): Promi
     getChangeReviewsNeedingBsoForOwner(user),
   ]);
 
-  const rows: TaskRow[] = [
-    ...attention.map((system): TaskRow => ({
+  // One row per System, so "needing attention" counts the rows it lists (#696). Only `needs-assessment` and `stale`
+  // can both apply: the first names the row, and its subtitle keeps the stale Assessments in sight.
+  const stale = new Set(attention.filter((system) => system.reason === "stale").map((system) => system.id));
+  const unassessed = new Set(attention.filter((system) => system.reason === "needs-assessment").map((system) => system.id));
+  const attentionRows = attention
+    .filter((system) => system.reason !== "stale" || !unassessed.has(system.id))
+    .map((system): TaskRow => ({
       id: `${system.id}:${system.reason}`,
       kind: "System",
       title: system.name,
       ...(system.reason === "needs-assessment" && {
-        subtitle: `${system.count} ${system.count === 1 ? "Control needs" : "Controls need"} assessment`,
+        subtitle: `${system.count} ${system.count === 1 ? "Control needs" : "Controls need"} assessment${stale.has(system.id) ? " · stale Assessments" : ""}`,
       }),
       tone: attentionReasonTone(system.reason),
       status:
@@ -68,7 +73,10 @@ export async function getOwnerTasks(user: { id: string; role: UserRole }): Promi
             ? "Needs assessment"
             : "Stale assessment",
       href: `/systems/${system.id}`,
-    })),
+    }));
+
+  const rows: TaskRow[] = [
+    ...attentionRows,
     // An open Change Review can't be decided until the System has a Business System Owner (#334, F-CR.3).
     ...needingBso.map(
       (system): TaskRow => ({
@@ -97,8 +105,8 @@ export async function getOwnerTasks(user: { id: string; role: UserRole }): Promi
   return {
     ownedCount: owned.length,
     rows,
-    needingAttentionCount: new Set(attention.map((system) => system.id)).size,
-    openQuestionCount: openQueries.length,
+    attentionTaskIds: attentionRows.map((row) => row.id),
+    openQuestionTaskIds: openQueries.map((query) => query.id),
   };
 }
 

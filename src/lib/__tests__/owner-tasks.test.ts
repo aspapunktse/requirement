@@ -111,8 +111,8 @@ describe("getOwnerTasks", () => {
       status: "Rejected",
       href: `/systems/${rejectedSystemByRole[role]}`,
     });
-    expect(tasks.needingAttentionCount).toBe(1);
-    expect(tasks.openQuestionCount).toBe(0);
+    expect(tasks.attentionTaskIds).toEqual([`${rejectedSystemByRole[role]}:rejected`]);
+    expect(tasks.openQuestionTaskIds).toEqual([]);
   });
 
   it("gives its owner no task for a Not selected System: not a stale Draft, not a Query (#376)", async () => {
@@ -127,8 +127,8 @@ describe("getOwnerTasks", () => {
     const tasks = await getOwnerTasks({ id: owner.id, role: "SYSTEM_OWNER" });
     expect(tasks.rows).toEqual([]);
     expect(tasks.ownedCount).toBe(1); // still theirs, but no work in it
-    expect(tasks.needingAttentionCount).toBe(0);
-    expect(tasks.openQuestionCount).toBe(0);
+    expect(tasks.attentionTaskIds).toEqual([]);
+    expect(tasks.openQuestionTaskIds).toEqual([]);
   });
 
   it("never includes a System someone else owns", async () => {
@@ -146,19 +146,19 @@ describe("getOwnerTasks", () => {
     expect(await getOwnerTasks({ id: userIds[key], role })).toEqual({
       ownedCount: 0,
       rows: [],
-      needingAttentionCount: 0,
-      openQuestionCount: 0,
+      attentionTaskIds: [],
+      openQuestionTaskIds: [],
     });
   });
 
   it("gives a COMPLIANCE_MANAGER nothing, even though they are recorded as a System's owner", async () => {
     const tasks = await getOwnerTasks({ id: userIds["COMPLIANCE_MANAGER"], role: "COMPLIANCE_MANAGER" });
-    expect(tasks).toEqual({ ownedCount: 0, rows: [], needingAttentionCount: 0, openQuestionCount: 0 });
+    expect(tasks).toEqual({ ownedCount: 0, rows: [], attentionTaskIds: [], openQuestionTaskIds: [] });
   });
 
   it("gives an INTERNAL_AUDITOR nothing, even though they are recorded as a System's owner (#147)", async () => {
     const tasks = await getOwnerTasks({ id: userIds["INTERNAL_AUDITOR"], role: "INTERNAL_AUDITOR" });
-    expect(tasks).toEqual({ ownedCount: 0, rows: [], needingAttentionCount: 0, openQuestionCount: 0 });
+    expect(tasks).toEqual({ ownedCount: 0, rows: [], attentionTaskIds: [], openQuestionTaskIds: [] });
   });
 
   describe("Queries awaiting the owner's reply", () => {
@@ -177,13 +177,13 @@ describe("getOwnerTasks", () => {
           subtitle: system.name,
           href: `/systems/${system.id}?query=${awaitingOwner.id}#controls/TEST-OT-${suffix}`,
         });
-        expect(tasks.openQuestionCount).toBe(1);
+        expect(tasks.openQuestionTaskIds).toEqual([awaitingOwner.id]);
 
         // Once the owner replies it's the reviewer side's turn, so it isn't the owner's task any more.
         await addQueryMessage(awaitingOwner.id, userIds[role], "Here you go", NAMED);
         const afterReply = await getOwnerTasks({ id: userIds[role], role });
         expect(afterReply.rows.map((r) => r.id)).not.toContain(awaitingOwner.id);
-        expect(afterReply.openQuestionCount).toBe(0);
+        expect(afterReply.openQuestionTaskIds).toEqual([]);
 
         // A resolved Query is nobody's task.
         await addQueryMessage(awaitingOwner.id, approverId, "Another question", NAMED);

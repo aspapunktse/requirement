@@ -236,22 +236,10 @@ function toHomeTask(row: TaskRow, role: UserRole, now: Date): HomeTask {
   };
 }
 
-/** The task kind a headline figure filters the list by, where it counts exactly those rows. */
-const STAT_FILTER: Record<string, string> = {
-  "Needing attention": "System",
-  "Your Systems needing attention": "System",
-  "Awaiting review": "System",
-  "Open questions": "Query",
-  "Open risks": "Risk",
-  "Open risks in scope": "Risk",
-};
-/** Figures that read as "something to do" when above zero. */
-const WARN_WHEN_POSITIVE = new Set(Object.keys(STAT_FILTER));
-
+/** A figure that carries the ids of the tasks it counts (`taskIds`) reads as "something to do" when above zero. */
 function decorateStat(stat: HomeStat): HomeStat {
-  const filter = STAT_FILTER[stat.label];
-  const tone = stat.tone ?? (WARN_WHEN_POSITIVE.has(stat.label) && typeof stat.value === "number" && stat.value > 0 ? "warn" : stat.label === "Onboarded systems" ? "ok" : undefined);
-  return { ...stat, ...(filter && { filter }), ...(tone && { tone }) };
+  const tone = stat.tone ?? (stat.taskIds && typeof stat.value === "number" && stat.value > 0 ? "warn" : stat.label === "Onboarded systems" ? "ok" : undefined);
+  return { ...stat, ...(tone && { tone }) };
 }
 
 function titleCase(value: string): string {
@@ -436,20 +424,22 @@ export async function roleView(user: { id: string; name: string; role: UserRole 
   if (checkUps.total > 0) view.tiles = [...view.tiles, MY_CHECK_UPS_TILE];
 
   let stats = [...view.stats];
+  // Each owner figure counts its own task rows, and pressing its card shows exactly those (#696).
+  const ownerStat = (label: string, taskIds: string[]): HomeStat => ({ label, value: taskIds.length, taskIds });
   let tasks = view.tasks ?? [];
   if (isSystemOwnerRole || owner.ownedCount > 0 || controlRows.length > 0 || riskOwnerRows.length > 0 || riskAnalysisRows.length > 0 || checkUps.rows.length > 0 || newOwnerRows.length > 0 || vendorReviewRows.length > 0 || renewalRows.length > 0 || correctiveActionRows.length > 0 || waiverApprovalRows.length > 0 || waiverExpiryRows.length > 0 || policyApprovalRows.length > 0 || policyAcknowledgementRows.length > 0 || policyReviewRows.length > 0 || leadershipReportRows.length > 0 || auditPlanRows.length > 0 || workpaperRows.length > 0 || privacyRows.length > 0 || recoveryExerciseRows.length > 0 || regulatoryChangeRows.length > 0 || aiDecisionRows.length > 0) {
     if (isSystemOwnerRole) {
-      stats.push({ label: "Needing attention", value: owner.needingAttentionCount });
-      stats.push({ label: "Open questions", value: owner.openQuestionCount });
+      stats.push(ownerStat("Needing attention", owner.attentionTaskIds));
+      stats.push(ownerStat("Open questions", owner.openQuestionTaskIds));
     } else if (owner.ownedCount > 0) {
       // A second headline pair next to the role's own would clutter the strip.
       // "Your Systems needing attention" is always new information; the open
       // questions are skipped where the role's own "Open questions" stat
       // already counts them (REVIEWER, RISK_OWNER: it spans every System,
       // owner-side Queries on owned Systems included).
-      stats.push({ label: "Your Systems needing attention", value: owner.needingAttentionCount });
+      stats.push(ownerStat("Your Systems needing attention", owner.attentionTaskIds));
       if (!stats.some((stat) => stat.label === "Open questions")) {
-        stats.push({ label: "Open questions", value: owner.openQuestionCount });
+        stats.push(ownerStat("Open questions", owner.openQuestionTaskIds));
       }
     }
     tasks = mergeTaskRows([...owner.rows, ...controlRows, ...riskOwnerRows, ...riskAnalysisRows, ...checkUps.rows, ...newOwnerRows, ...vendorReviewRows, ...renewalRows, ...correctiveActionRows, ...waiverApprovalRows, ...waiverExpiryRows, ...policyApprovalRows, ...policyAcknowledgementRows, ...policyReviewRows, ...leadershipReportRows, ...auditPlanRows, ...workpaperRows, ...privacyRows, ...recoveryExerciseRows, ...regulatoryChangeRows, ...aiDecisionRows], tasks);
@@ -683,8 +673,8 @@ async function roleOwnView(user: { id: string; name: string; role: UserRole }, r
       return {
         lede: "Systems waiting on your Approval decision, and questions where the System Owner has replied.",
         stats: [
-          { label: "Awaiting review", value: reviewStepRows.length },
-          { label: "Open questions", value: openQueries.length },
+          { label: "Awaiting review", value: reviewStepRows.length, taskIds: reviewStepRows.map((row) => row.id) },
+          { label: "Open questions", value: openQueries.length, taskIds: openQueries.map((query) => query.id) },
           { label: "Oldest waiting", value: waits.length === 0 ? "none" : `${oldest} d`, ...(oldest > REVIEW_TARGET_DAYS && { tone: "danger" as const }) },
         ],
         picture: reviewWaitPicture(waits),
@@ -704,9 +694,9 @@ async function roleOwnView(user: { id: string; name: string; role: UserRole }, r
       return {
         lede: "Open Risks across every System that still need a status update, and questions where it's your turn to look.",
         stats: [
-          { label: "Open risks", value: openRisks.length },
+          { label: "Open risks", value: openRisks.length, taskIds: openRisks.map((risk) => risk.id) },
           { label: "Critical", value: openRisks.filter((risk) => risk.severity === "CRITICAL").length, ...(openRisks.some((risk) => risk.severity === "CRITICAL") && { tone: "danger" as const }) },
-          { label: "Open questions", value: openQueries.length },
+          { label: "Open questions", value: openQueries.length, taskIds: openQueries.map((query) => query.id) },
         ],
         picture: riskHeatPicture(openRisks),
         tasks: riskAndQueryTasks(openRisks, openQueries),
@@ -755,7 +745,7 @@ async function roleOwnView(user: { id: string; name: string; role: UserRole }, r
       return {
         lede: "Open Risks across the Systems in your assigned Business Unit(s)/Framework(s).",
         ...(scopeNames.length > 0 && { scope: scopeNames.join(" · ") }),
-        stats: [{ label: "Open risks in scope", value: openRisks.length }],
+        stats: [{ label: "Open risks in scope", value: openRisks.length, taskIds: openRisks.map((risk) => risk.id) }],
         picture: await loadPortfolioPicture(scope, openRisks),
         tasks: riskAndQueryTasks(openRisks, openQueries, await appetiteBreaches(openRisks.map((risk) => risk.id))),
         tiles: [

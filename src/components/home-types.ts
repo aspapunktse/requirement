@@ -37,8 +37,8 @@ export type HomeStat = {
   label: string;
   value: number | string;
   tone?: HomeStatTone;
-  /** The task kind this card filters the task list by; a card without one is not a button. */
-  filter?: string;
+  /** The ids of the tasks this figure counts, which pressing the card filters the list to; a card without them is not a button. */
+  taskIds?: string[];
   /** Oldest to newest. Weekly points, filled when `SHOW_STAT_TRENDS` is on; see `home-trends.ts` and `home-snapshots.ts`. */
   trend?: number[];
 };

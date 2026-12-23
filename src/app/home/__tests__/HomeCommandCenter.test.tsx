@@ -34,8 +34,8 @@ const view = (over: Partial<HomeView> = {}): HomeView => ({
   roleLabel: "System Owner",
   lede: "Track the Systems you own.",
   stats: [
-    { label: "Needing attention", value: 1, tone: "warn", filter: "System", trend: [0, 1, 1, 2, 1, 1, 1] },
-    { label: "Open questions", value: 2, tone: "warn", filter: "Query" },
+    { label: "Needing attention", value: 1, tone: "warn", taskIds: ["s1"], trend: [0, 1, 1, 2, 1, 1, 1] },
+    { label: "Open questions", value: 2, tone: "warn", taskIds: ["q1", "q2"] },
     { label: "Controls", value: 124 },
   ],
   tasks: TASKS,
@@ -84,7 +84,7 @@ describe("HomeCommandCenter: hero (#226)", () => {
 });
 
 describe("HomeCommandCenter: stat cards", () => {
-  it("makes a card with a task kind a toggle button that filters the list, and a plain card a non-button", async () => {
+  it("makes a card with task ids a toggle button that shows exactly those tasks, and a plain card a non-button", async () => {
     const user = userEvent.setup();
     render(<HomeCommandCenter view={view()} />);
     expect(screen.queryByRole("button", { name: /Controls/ })).not.toBeInTheDocument();
@@ -94,8 +94,9 @@ describe("HomeCommandCenter: stat cards", () => {
     expect(attention).toHaveAttribute("aria-pressed", "false");
     await user.click(attention);
     expect(attention).toHaveAttribute("aria-pressed", "true");
-    expect(rowTitles()).toEqual(["Payroll Portal", "HR Archive"]);
-    expect(screen.getByRole("tab", { name: /Systems/ })).toHaveAttribute("aria-selected", "true");
+    // Not "HR Archive": a System too, but not one the figure counts (#696).
+    expect(rowTitles()).toEqual(["Payroll Portal"]);
+    expect(screen.getByRole("tab", { name: /All/ })).toHaveAttribute("aria-selected", "true");
 
     await user.click(attention);
     expect(attention).toHaveAttribute("aria-pressed", "false");
@@ -116,6 +117,28 @@ describe("HomeCommandCenter: stat cards", () => {
     await user.click(screen.getByRole("tab", { name: /Check-ups/ }));
     expect(questions).toHaveAttribute("aria-pressed", "false");
     expect(rowTitles()).toEqual(["A.8.15 Logging"]);
+  });
+
+  it("replaces a chosen kind tab with the card's tasks, and narrows them with the text filter", async () => {
+    const user = userEvent.setup();
+    render(<HomeCommandCenter view={view()} />);
+    await user.click(screen.getByRole("tab", { name: /Check-ups/ }));
+    const questions = screen.getByRole("button", { name: /Open questions/ });
+    await user.click(questions);
+    expect(screen.getByRole("tab", { name: /All/ })).toHaveAttribute("aria-selected", "true");
+    expect(rowTitles()).toEqual(["A.5.23 Cloud services", "A.8.5 Secure authentication"]);
+    await user.type(screen.getByRole("searchbox"), "cloud");
+    expect(rowTitles()).toEqual(["A.5.23 Cloud services"]);
+  });
+
+  it("shows no task for a card that counts none", async () => {
+    const user = userEvent.setup();
+    render(<HomeCommandCenter view={view({ stats: [{ label: "Needing attention", value: 0, taskIds: [] }] })} />);
+    await user.click(screen.getByRole("button", { name: /Needing attention/ }));
+    expect(screen.getByText("No tasks match")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(rowTitles()).toHaveLength(5);
+    expect(screen.getByRole("button", { name: /Needing attention/ })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("draws a sparkline for a card with a trend, and none for one without", () => {
@@ -216,7 +239,7 @@ describe("HomeCommandCenter: My tasks", () => {
     expect(screen.queryByRole("searchbox", { name: "x" })).not.toBeInTheDocument();
   });
 
-  it("keeps a stat-filtered kind with no task as an empty, clearable list", async () => {
+  it("keeps a card whose tasks are not listed as an empty, clearable list", async () => {
     const user = userEvent.setup();
     render(<HomeCommandCenter view={view({ tasks: [TASKS[1]] })} />);
     await user.click(screen.getByRole("button", { name: /Needing attention/ }));
