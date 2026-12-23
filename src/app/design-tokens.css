@@ -27,11 +27,15 @@
   --rg-accent: #075d68;
   --rg-accent-soft: #e4f1f1;
   /* Text and marks on a filled --rg-accent, --rg-success or --rg-danger: those fills are dark in light mode and
-     pale in dark mode, and this flips with them (#706). Not for --rg-gold, which is pale in both. */
+     pale in dark mode, and this flips with them (#706). Not for --rg-gold, which is pale in both: see --rg-on-gold. */
   --rg-on-accent: #ffffff;
   --rg-gold: #f3c876;
   --rg-gold-ink: #6b4a08;
   --rg-gold-soft: #fbecc8;
+  /* Text and marks on a filled --rg-gold (#712): dark in both modes, as the gold is pale in both. --rg-gold-ink is
+     for text on --rg-gold-soft and on the surfaces, and is pale in dark mode. In light it is that ink, or a darker
+     shade where the ink is under 4.5:1 on the gold (Parchment and Slate). */
+  --rg-on-gold: #6b4a08;
   --rg-success: #0b7a4b;
   --rg-success-soft: #def3e8;
   --rg-danger: #a33a2b;
@@ -86,6 +90,7 @@
     --rg-gold: #d9ad5a;
     --rg-gold-ink: #f3d79c;
     --rg-gold-soft: #3a2f17;
+    --rg-on-gold: #3a2f17;
     --rg-success: #5ccf95;
     --rg-success-soft: #173a2b;
     --rg-danger: #ef8d7d;
@@ -110,6 +115,7 @@
   --rg-gold: #d9ad5a;
   --rg-gold-ink: #f3d79c;
   --rg-gold-soft: #3a2f17;
+  --rg-on-gold: #3a2f17;
   --rg-success: #5ccf95;
   --rg-success-soft: #173a2b;
   --rg-danger: #ef8d7d;
@@ -146,6 +152,7 @@
   --rg-gold: #ffc400;
   --rg-gold-ink: #5c3d00;
   --rg-gold-soft: #fff0b3;
+  --rg-on-gold: #5c3d00;
   --rg-success: #006b2e;
   --rg-success-soft: #d9f5e3;
   --rg-danger: #b00020;
@@ -175,6 +182,7 @@
     --rg-gold: #ffd23f;
     --rg-gold-ink: #ffe08a;
     --rg-gold-soft: #3d3000;
+    --rg-on-gold: #3d3000;
     --rg-success: #5ee08f;
     --rg-success-soft: #0c3a1e;
     --rg-danger: #ff8a8a;
@@ -200,6 +208,7 @@
   --rg-gold: #ffd23f;
   --rg-gold-ink: #ffe08a;
   --rg-gold-soft: #3d3000;
+  --rg-on-gold: #3d3000;
   --rg-success: #5ee08f;
   --rg-success-soft: #0c3a1e;
   --rg-danger: #ff8a8a;
@@ -226,6 +235,7 @@
   --rg-gold: #e0a63a;
   --rg-gold-ink: #6b4300;
   --rg-gold-soft: #f7e6b8;
+  --rg-on-gold: #5c3a00;
   --rg-success: #3d6b2a;
   --rg-success-soft: #e2efd6;
   --rg-danger: #a8281f;
@@ -255,6 +265,7 @@
     --rg-gold: #e0b050;
     --rg-gold-ink: #f2d38a;
     --rg-gold-soft: #413116;
+    --rg-on-gold: #413116;
     --rg-success: #9bd47a;
     --rg-success-soft: #2a3d1e;
     --rg-danger: #ff9a8a;
@@ -280,6 +291,7 @@
   --rg-gold: #e0b050;
   --rg-gold-ink: #f2d38a;
   --rg-gold-soft: #413116;
+  --rg-on-gold: #413116;
   --rg-success: #9bd47a;
   --rg-success-soft: #2a3d1e;
   --rg-danger: #ff9a8a;
@@ -306,6 +318,7 @@
   --rg-gold: #f0b429;
   --rg-gold-ink: #6b4a00;
   --rg-gold-soft: #fbebc2;
+  --rg-on-gold: #634400;
   --rg-success: #13733a;
   --rg-success-soft: #dcf3e4;
   --rg-danger: #b42318;
@@ -335,6 +348,7 @@
     --rg-gold: #e0b04a;
     --rg-gold-ink: #f4d68a;
     --rg-gold-soft: #3b3015;
+    --rg-on-gold: #3b3015;
     --rg-success: #5fd38b;
     --rg-success-soft: #17382a;
     --rg-danger: #f5a097;
@@ -360,6 +374,7 @@
   --rg-gold: #e0b04a;
   --rg-gold-ink: #f4d68a;
   --rg-gold-soft: #3b3015;
+  --rg-on-gold: #3b3015;
   --rg-success: #5fd38b;
   --rg-success-soft: #17382a;
   --rg-danger: #f5a097;
@@ -386,6 +401,7 @@
   --rg-gold: #e5b23b;
   --rg-gold-ink: #5f4400;
   --rg-gold-soft: #f7e8b6;
+  --rg-on-gold: #5f4400;
   --rg-success: #296e2d;
   --rg-success-soft: #e0f1da;
   --rg-danger: #a63a24;
@@ -415,6 +431,7 @@
     --rg-gold: #dbb04f;
     --rg-gold-ink: #f1d795;
     --rg-gold-soft: #3a3016;
+    --rg-on-gold: #3a3016;
     --rg-success: #9ad86a;
     --rg-success-soft: #24401a;
     --rg-danger: #f0998a;
@@ -440,6 +457,7 @@
   --rg-gold: #dbb04f;
   --rg-gold-ink: #f1d795;
   --rg-gold-soft: #3a3016;
+  --rg-on-gold: #3a3016;
   --rg-success: #9ad86a;
   --rg-success-soft: #24401a;
   --rg-danger: #f0998a;

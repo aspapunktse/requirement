@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { PlannerData, PlannerInitial } from "@/lib/audit-planner";
-import { contrast, MODES, parseCss, resetTheme, resolve, type Rule, themes, tokensFor } from "@/test/css-contrast";
+import { contrast, MODES, painted, parseCss, resetTheme, resolve, themes, tokensFor } from "@/test/css-contrast";
 import { HomePictureView } from "../home/HomePictures";
 import { AuditPlanner } from "../internal-audits/planner/AuditPlanner";
 
@@ -13,27 +13,6 @@ import { AuditPlanner } from "../internal-audits/planner/AuditPlanner";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }));
 // The preview never answers: the marks checked here don't depend on it.
 vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
-
-/** (ids, classes and attributes, elements) as one comparable number; enough for the selectors used here. */
-function specificity(selector: string): number {
-  const count = (pattern: RegExp) => selector.match(pattern)?.length ?? 0;
-  return count(/#[\w-]+/g) * 10000 + count(/\.[\w-]+|\[[^\]]*\]/g) * 100 + count(/(^|[\s>+~])[a-z]+/gi);
-}
-
-/** The value the cascade paints `element` with, outside a state such as hover. */
-function painted(rules: Rule[], element: Element, properties: string[]): string {
-  let best: { specificity: number; value: string } | undefined;
-  for (const rule of rules) {
-    const matching = rule.selectors.filter((selector) => !selector.includes(":") && element.matches(selector));
-    const value = properties.flatMap((property) => rule.declarations.get(property) ?? []).at(-1);
-    if (matching.length === 0 || value === undefined) continue;
-    if (rule.media !== null) throw new Error(`Unhandled at-rule around ${matching.join(", ")}: ${rule.media}`);
-    const weight = Math.max(...matching.map(specificity));
-    if (!best || weight >= best.specificity) best = { specificity: weight, value };
-  }
-  if (!best) throw new Error(`Nothing paints ${properties[0]} of .${element.className}`);
-  return best.value;
-}
 
 const data: PlannerData = {
   controls: [{ id: "c1", code: "SEC-001", title: "Test Control", applicability: "PER_SYSTEM", category: "Security", question: "Test question?", lastAudited: null }],
