@@ -1,5 +1,6 @@
 import { getActingUser } from "@/lib/acting-user";
-import { BusinessRiskOwnerAssignments } from "@/components/BusinessRiskOwnerAssignments";
+import { loadRiskOwnerMatrix } from "./risk-owner-data";
+import { RiskOwnerMatrix } from "./RiskOwnerMatrix";
 
 export default async function BusinessRiskOwnersPage() {
   const user = await getActingUser();
@@ -16,14 +17,5 @@ export default async function BusinessRiskOwnersPage() {
     );
   }
 
-  return (
-    <div className="mx-auto max-w-2xl p-6">
-      <h1 className="mb-1 text-2xl">Business Risk Owners</h1>
-      <p className="mb-4 text-sm text-rg-muted">
-        Assign each Business Risk Owner the Business Unit(s) and/or Framework(s) they see Risks and compliance
-        for. Independent axes — a Business Risk Owner may own either, both, or neither yet.
-      </p>
-      <BusinessRiskOwnerAssignments />
-    </div>
-  );
+  return <RiskOwnerMatrix key={user.id} data={await loadRiskOwnerMatrix()} />;
 }
