@@ -6,6 +6,7 @@ import { ACTING_USER_COOKIE } from "@/lib/acting-user";
 import { BASE_REVIEW_STEP_NAME, groupsWhoseRemitIncludes } from "@/lib/review-steps";
 import { getVisibleSystem, getVisibleSystems } from "@/lib/system-visibility";
 import { getActionableQueries, getActionableQueryCountsBySystem } from "@/lib/assessment-queries";
+import { queryHref } from "@/app/systems/[id]/system-page-logic";
 import { roleView } from "@/app/home/role-view";
 import { cleanupFixtureRequirements, createFixtureFramework, getBaseFramework, mapControlsToFramework } from "@/test/framework-fixtures";
 import { GET as listAssessments } from "../../../route";
@@ -526,6 +527,9 @@ describe("Review Group members: visibility and Assessment Queries (#201)", () =>
       const tasks = (await roleView(user)).tasks ?? [];
       expect(tasks.filter((t) => t.kind === "Query").map((t) => t.id)).toContain(remit);
       expect(tasks.map((t) => t.id)).not.toContain(base);
+      // It links to the question, not to the System (#695).
+      const { controlAssessment } = await prisma.assessmentQuery.findUniqueOrThrow({ where: { id: remit }, select: { controlAssessment: { select: { control: { select: { code: true } } } } } });
+      expect(tasks.find((t) => t.id === remit)?.href).toBe(queryHref(systems.draft, controlAssessment.control.code, remit));
 
       // Resolved, it drops out.
       expect((await resolveAs("viewerMember", "draft", "gdpr", remit)).status).toBe(200);

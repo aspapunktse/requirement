@@ -3,7 +3,7 @@ import { paletteItems } from "@/components/JumpPalette";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { raiseQuery, NAMED } from "@/lib/assessment-queries";
+import { addQueryMessage, raiseQuery, NAMED } from "@/lib/assessment-queries";
 import { roleView } from "../role-view";
 
 describe("roleView: owner tasks for any role (#98)", () => {
@@ -88,6 +88,18 @@ describe("roleView: owner tasks for any role (#98)", () => {
     expect(labels(view)).toEqual(["Awaiting review", "Open questions", "Oldest waiting", "Your Systems needing attention"]);
     expect(view.stats.find((s) => s.label === "Your Systems needing attention")?.value).toBe(1);
     expect(view.tiles.map((t) => t.title)).toEqual(["Browse Systems", "Control Library", "Statement of Applicability"]);
+  });
+
+  it.each(["REVIEWER", "RISK_OWNER"] as const)("links a %s's Query task to the question itself, not the System (#695)", async (role) => {
+    const user = await makeUser(`query-link-${role}`, role);
+    const owner = await makeUser(`query-link-owner-${role}`, "SYSTEM_OWNER");
+    const system = await makeSystem(owner.id, `query link ${role}`);
+    const query = await raiseQuery(system, controlId, approverId, "Please explain", NAMED);
+    // The owner has replied, so it is the reviewing side's turn.
+    await addQueryMessage(query.id, owner.id, "Here you go", NAMED);
+
+    const task = (await roleView(user)).tasks?.find((t) => t.id === query.id);
+    expect(task).toMatchObject({ kind: "Query", status: "Your turn", href: `/systems/${system.id}?query=${query.id}#controls/TEST-HOME-${suffix}` });
   });
 
   it("creates the My tasks list for an owning VIEWER, who has none today", async () => {

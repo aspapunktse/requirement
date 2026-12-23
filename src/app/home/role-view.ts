@@ -11,6 +11,7 @@ import { getOpenRecommendationsForUser } from "@/lib/evaluation-oag";
 import { getChangeReviewDecisionTasksForUser, getOpenChangeReviewRecommendationsForUser } from "@/lib/change-review";
 import { scopedSystemsWhere, getAssignedScope } from "@/lib/business-risk-owner";
 import { getActionableQueries } from "@/lib/assessment-queries";
+import { queryHref } from "@/lib/system-links";
 import { getOwnerTasks, mergeTaskRows } from "@/lib/owner-tasks";
 import { getControlOwnerTasks } from "@/lib/control-owner-tasks";
 import { getNeedsNewOwnerTasks } from "@/lib/needs-new-owner-tasks";
@@ -519,7 +520,7 @@ async function withMemberQueryTasks(view: RoleViewDraft, user: { id: string; rol
       tone: "accent",
       status: "Your turn",
       updatedAt: query.updatedAt,
-      href: `/systems/${query.systemId}`,
+      href: queryHref(query.systemId, query.controlCode, query.id),
     }));
   return rows.length === 0 ? view : { ...view, tasks: [...(view.tasks ?? []), ...rows] };
 }
@@ -657,7 +658,7 @@ async function roleOwnView(user: { id: string; name: string; role: UserRole }, r
           tone: "accent",
           status: "Your turn",
           updatedAt: query.updatedAt,
-          href: `/systems/${query.systemId}`,
+          href: queryHref(query.systemId, query.controlCode, query.id),
         })),
       ];
 
@@ -820,7 +821,7 @@ function riskAndQueryTasks(
       tone: "accent",
       status: "Your turn",
       updatedAt: query.updatedAt,
-      href: `/systems/${query.systemId}`,
+      href: queryHref(query.systemId, query.controlCode, query.id),
     })),
   ];
 }

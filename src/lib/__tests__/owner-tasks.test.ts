@@ -175,7 +175,7 @@ describe("getOwnerTasks", () => {
           kind: "Query",
           status: "Awaiting your reply",
           subtitle: system.name,
-          href: `/systems/${system.id}`,
+          href: `/systems/${system.id}?query=${awaitingOwner.id}#controls/TEST-OT-${suffix}`,
         });
         expect(tasks.openQuestionCount).toBe(1);
 

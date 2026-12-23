@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OnboardingStatus } from "@prisma/client";
 import { canMarkOnboarded } from "@/lib/onboarding";
 import { canSubmit } from "@/lib/system-permissions";
-import { buildAttention, controlHash, controlIsDone, formatDay, lifecycleNote, lifecycleStages, nextStepFor, parseHash, riskGridOf, riskIdFromHash, sourceKeyOf, tabFromHash } from "../system-page-logic";
+import { buildAttention, controlHash, controlIsDone, formatDay, lifecycleNote, lifecycleStages, nextStepFor, parseHash, queryHref, queryIdFromSearch, riskGridOf, riskIdFromHash, sourceKeyOf, tabFromHash } from "../system-page-logic";
 import type { DecisionStep } from "../system-page-types";
 
 const STATUSES: OnboardingStatus[] = ["DRAFT", "IN_REVIEW", "APPROVED", "REJECTED", "ONBOARDED"];
@@ -222,5 +222,26 @@ describe("the small rules", () => {
     const provider = { kind: "PROVIDER" as const, status: "FULFILLED" as const, provider: { id: "p", name: "P" }, providerOnboarded: true, appliesToProvider: true, customerResponsibility: null };
     expect(sourceKeyOf({ ...provider, type: "FULL" })).toBe("provider-full");
     expect(sourceKeyOf({ ...provider, type: "SHARED" })).toBe("provider-shared");
+  });
+});
+
+describe("queryHref (#695)", () => {
+  it("names the Query and opens its Control's drawer", () => {
+    expect(queryHref("s1", "A.5.13", "q1")).toBe("/systems/s1?query=q1#controls/A.5.13");
+  });
+
+  it("round-trips a Control code and Query id with special characters", () => {
+    for (const code of ["6.1/x y", "A&B?c=1", "#7", "100%", "Å-1"]) {
+      const url = new URL(queryHref("s1", code, "q &#1"), "http://localhost");
+      expect(url.pathname).toBe("/systems/s1");
+      expect(parseHash(url.hash)).toEqual({ tab: "controls", controlCode: code });
+      expect(queryIdFromSearch(url.search)).toBe("q &#1");
+    }
+  });
+
+  it("reads no Query from a URL that names none", () => {
+    expect(queryIdFromSearch("")).toBeNull();
+    expect(queryIdFromSearch("?query=")).toBeNull();
+    expect(queryIdFromSearch("?other=1")).toBeNull();
   });
 });

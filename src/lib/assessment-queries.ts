@@ -546,6 +546,7 @@ export type ActionableQuery = {
   id: string;
   systemId: string;
   systemName: string;
+  controlCode: string;
   controlTitle: string;
   updatedAt: Date;
 };
@@ -573,7 +574,7 @@ export async function getActionableQueries(
       controlAssessment: {
         include: {
           system: { select: { id: true, name: true, ownerId: true } },
-          control: { select: { title: true } },
+          control: { select: { code: true, title: true } },
         },
       },
       messages: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
@@ -590,6 +591,7 @@ export async function getActionableQueries(
       id: query.id,
       systemId: system.id,
       systemName: system.name,
+      controlCode: control.code,
       controlTitle: control.title,
       updatedAt: query.messages[0]?.createdAt ?? query.createdAt,
     });

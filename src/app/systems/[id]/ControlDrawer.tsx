@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { StatusChip } from "@/components/ui/StatusChip";
@@ -325,6 +325,10 @@ type ControlDrawerProps = {
   editAccess: AssessmentEditAccess;
   /** The Sensitivity Levels with their live labels, for the "From <label>" chip. */
   sensitivityLevels: SensitivityLevelInfo[];
+  /** The Assessment Query to bring into view as the drawer opens (#695); read only then. An unknown or resolved one is ignored. */
+  focusQueryId?: string | null;
+  /** Called once the drawer has taken `focusQueryId`, so opening it again doesn't move there again. */
+  onQueryFocused?: () => void;
   onClose: () => void;
   onSaved: (assessment: NonNullable<Assessment>) => void;
   /** Called with the Assessment's Evidence records after one was added or removed (and the Assessment's id when adding created it). */
@@ -346,6 +350,8 @@ export function ControlDrawer({
   readOnly,
   editAccess,
   sensitivityLevels,
+  focusQueryId = null,
+  onQueryFocused,
   onClose,
   onSaved,
   onEvidenceChanged,
@@ -384,6 +390,8 @@ export function ControlDrawer({
     };
   }, []);
 
+  const arrivalQueryId = useQueryArrival(asideRef, row.queries, focusQueryId, onQueryFocused);
+
   // Focus stays in the drawer: a disabled button (Save while saving) or a refresh of the page can drop it.
   useEffect(() => {
     const active = document.activeElement;
@@ -403,10 +411,13 @@ export function ControlDrawer({
     const first = items[0];
     const last = items[items.length - 1];
     const active = document.activeElement;
-    if (event.shiftKey && (active === first || active === aside)) {
+    // Also wrap from a focused element outside the Tab order (a Query arrived at) with nothing further that way.
+    const towards = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+    const atEnd = !!active && !items.some((item) => item !== active && active.compareDocumentPosition(item) & towards);
+    if (event.shiftKey && (active === first || active === aside || atEnd)) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && (active === last || active === aside)) {
+    } else if (!event.shiftKey && (active === last || active === aside || atEnd)) {
       event.preventDefault();
       first.focus();
     }
@@ -511,6 +522,7 @@ export function ControlDrawer({
             canEdit={canEdit}
             canReset={canReset}
             onSaved={onSaved}
+            arrivalQueryId={arrivalQueryId}
             onEvidenceChanged={onEvidenceChanged}
             onQueriesChanged={onQueriesChanged}
             onReset={onReset}
@@ -521,6 +533,42 @@ export function ControlDrawer({
     </div>,
     document.body,
   );
+}
+
+/** How long after arriving the Query is kept in view while the sections above it load. */
+const ARRIVAL_SETTLE_MS = 5000;
+const USER_ACTS = ["pointerdown", "keydown", "wheel", "touchstart", "click"] as const;
+
+/**
+ * Bring the Query a link named into view (#695), once, as the drawer opens: scroll to it and focus its reply box,
+ * else the Query itself. Sections above it load their own records and push it down, so it is scrolled to again as
+ * they appear, until the user does anything. Call it after the drawer's own focus effect, which this overrides.
+ */
+function useQueryArrival(drawer: RefObject<HTMLElement | null>, queries: AssessmentQuery[], focusQueryId: string | null, onQueryFocused: (() => void) | undefined) {
+  const [arrival] = useState(() => ({ id: queries.some((query) => query.id === focusQueryId && !query.resolved) ? focusQueryId : null, requested: focusQueryId, done: onQueryFocused }));
+
+  useEffect(() => {
+    if (arrival.requested) arrival.done?.();
+    const aside = drawer.current;
+    const thread = arrival.id && aside ? [...aside.querySelectorAll<HTMLElement>("[data-query-id]")].find((element) => element.dataset.queryId === arrival.id) : undefined;
+    if (!aside || !thread) return;
+    const still = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    (thread.querySelector("textarea") ?? thread).focus({ preventScroll: true });
+    thread.scrollIntoView?.({ block: "start", behavior: still ? "auto" : "smooth" });
+
+    const observer = new MutationObserver(() => thread.scrollIntoView?.({ block: "start", behavior: "auto" }));
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      for (const type of USER_ACTS) document.removeEventListener(type, stop, true);
+    };
+    const timer = setTimeout(stop, ARRIVAL_SETTLE_MS);
+    observer.observe(aside, { childList: true, subtree: true });
+    for (const type of USER_ACTS) document.addEventListener(type, stop, true);
+    return stop;
+  }, [arrival, drawer]);
+
+  return arrival.id;
 }
 
 function useAssessmentEditor({
@@ -759,11 +807,13 @@ function ControlAssessmentSections({
   onQueriesChanged,
   onReset,
   onRemoved,
+  arrivalQueryId,
 }: Pick<
   ControlDrawerProps,
   "row" | "stale" | "systemId" | "userRole" | "currentUserId" | "systemOwnerId" | "readOnly" |
   "editAccess" | "onSaved" | "onEvidenceChanged" | "onQueriesChanged" | "onReset" | "onRemoved"
 > & {
+  arrivalQueryId: string | null;
   canEdit: boolean;
   canReset: boolean;
 }) {
@@ -816,6 +866,7 @@ function ControlAssessmentSections({
         isSystemOwner={isSystemOwner}
         readOnly={readOnly}
         canManage={row.canManageQueries}
+        arrivalQueryId={arrivalQueryId}
         onChange={onQueriesChanged}
       />
 

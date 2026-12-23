@@ -25,6 +25,7 @@ function QueryThreadItem({
   controlId,
   canReply,
   canResolve,
+  arrivedAt,
   onUpdated,
 }: {
   query: AssessmentQuery;
@@ -32,6 +33,8 @@ function QueryThreadItem({
   controlId: string;
   canReply: boolean;
   canResolve: boolean;
+  /** The Query a link named (#695): it can take focus when there is no reply box to take it. */
+  arrivedAt: boolean;
   onUpdated: (query: AssessmentQuery) => void;
 }) {
   const [reply, setReply] = useState("");
@@ -62,7 +65,7 @@ function QueryThreadItem({
   }
 
   return (
-    <li className="sc-thread">
+    <li className="sc-thread" data-query-id={query.id} tabIndex={arrivedAt ? -1 : undefined}>
       <div className="sc-thread-h">
         <StatusChip tone={query.resolved ? "success" : "warn"}>{query.resolved ? "Resolved" : "Open"}</StatusChip>
         {query.resolved && (query.resolvedBy || query.resolvedAttributedTo) && (
@@ -122,6 +125,7 @@ export function ControlQueries({
   isSystemOwner,
   readOnly,
   canManage,
+  arrivalQueryId = null,
   onChange,
 }: {
   queries: AssessmentQuery[];
@@ -132,6 +136,7 @@ export function ControlQueries({
   readOnly: boolean;
   /** The server's per-Control answer; undefined falls back to the role (a Review Group member's right comes only from the server, #201). */
   canManage?: boolean;
+  arrivalQueryId?: string | null;
   onChange: (queries: AssessmentQuery[]) => void;
 }) {
   const canRaise = canManage ?? (!readOnly && ROLES_ALLOWED_TO_MANAGE_QUERIES.includes(userRole));
@@ -190,6 +195,7 @@ export function ControlQueries({
               controlId={controlId}
               canReply={canReply}
               canResolve={canRaise}
+              arrivedAt={query.id === arrivalQueryId}
               onUpdated={(updated) => onChange(queries.map((candidate) => (candidate.id === updated.id ? updated : candidate)))}
             />
           ))}

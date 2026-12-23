@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { TaskRow } from "@/lib/task-row";
 import { getSystemsNeedingAttention } from "@/lib/dashboard";
 import { getActionableQueries } from "@/lib/assessment-queries";
+import { queryHref } from "@/lib/system-links";
 import { attentionReasonTone } from "@/lib/status-tones";
 import { isReadOnlySystemRole } from "@/lib/system-permissions";
 import { getChangeReviewsNeedingBsoForOwner } from "@/lib/change-review";
@@ -89,7 +90,7 @@ export async function getOwnerTasks(user: { id: string; role: UserRole }): Promi
       tone: "accent",
       status: "Awaiting your reply",
       updatedAt: query.updatedAt,
-      href: `/systems/${query.systemId}`,
+      href: queryHref(query.systemId, query.controlCode, query.id),
     })),
   ];
 
