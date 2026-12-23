@@ -25,6 +25,8 @@
 // A page that shows its own picker opts out with mount({ themePicker: false }). A page can also add an item
 // beside the Mode switch with mount({ barExtra: () => '<button ...>' })  (a function, or a string); the header
 // re-renders on a role change and then fires 'appbar:render' on window so the page can re-bind it.
+// A page can offer roles beyond the seven here with mount({ roles: [{ key, label, person, nav }] }) (used by the landing
+// proposals for external users): they join the acting-user menu on that page only, and `nav` lists the only items they see.
 (function () {
   const SELF = document.currentScript && document.currentScript.src;
   // themes.js arrives after this script when the page did not load it, so the header draws the Theme menu once it has
@@ -116,8 +118,8 @@
     dispatchEvent(new HashChangeEvent('hashchange'));
   }
 
-  // Nav items the acting role sees: an item with `only` shows to that role alone
-  const visibleNav = () => NAV.filter((n) => !n.only || n.only === roleKey());
+  // Nav items the acting role sees: an item with `only` shows to that role alone, and a role with `nav` (keys) sees only those
+  const visibleNav = () => NAV.filter((n) => (!n.only || n.only === roleKey()) && (!role().nav || role().nav.includes(n.key)));
 
   let opts = {};
   const $ = (id) => document.getElementById(id);
@@ -339,6 +341,7 @@
 
   function mount(o) {
     opts = o || {};
+    (opts.roles || []).forEach((r) => { if (!ROLES.some((x) => x.key === r.key)) ROLES.push(r); });
     render(); renderProto(); mountPal(); bindTheme(); mounted = true;
     addEventListener('resize', fit);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);

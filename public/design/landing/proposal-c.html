@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Landing page proposal C: The people waiting for each role, in their own words.">
+<title>Landing Who Is Waiting</title>
+<script src="../shared/themes.js"></script>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="land.css">
+<style>
+/* People first: each person who waits, in their own words; opening one shows the work under it */
+.two { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-6); align-items: start; }
+.people { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.people > li { border-bottom: 1px solid var(--line); }
+.row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: var(--space-1) var(--space-4); align-items: start; text-align: left; border: 0; background: none; padding: var(--space-5) var(--space-2); cursor: pointer; }
+.row:hover .say { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.row .say { font-size: var(--text-l); line-height: 1.4; font-weight: 600; max-width: 52ch; display: block; text-wrap: pretty; }
+.row .who { display: block; margin-bottom: var(--space-1); }
+.row .what { display: block; margin-top: var(--space-1); }
+.row .when { text-align: right; display: grid; gap: var(--space-2); justify-items: end; }
+.under { padding: 0 var(--space-2) var(--space-6) calc(36px + var(--space-4) + var(--space-2)); }
+.under .ask { display: none; }
+.rail { display: grid; gap: var(--space-5); }
+.out { list-style: none; margin: 0; padding: 0 var(--space-5) var(--space-4); display: grid; gap: var(--space-4); }
+.out li { display: flex; gap: var(--space-3); }
+/* Someone from outside may have nothing beside the list: then it takes the page, at a readable width */
+.two:not(:has(.rail > *)) { grid-template-columns: minmax(0, 920px); }
+@media (max-width: 1000px) { .two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .row { grid-template-columns: 36px minmax(0, 1fr); padding-inline: 0; } .row .when { grid-column: 2; display: flex; align-items: center; }
+  .under { padding-inline: 0; }
+}
+</style>
+</head>
+<body>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script src="land.js"></script>
+<script>
+const { esc, tag, dueTag, face, first, names, plural, work, links, access, intro, nothing, by } = Land;
+Land.init({
+  proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+  onSelect: (id) => { const b = document.querySelector(`[data-sel="${id}"]`); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); } },
+  render: ({ role, you, waiting, sel }) => {
+    const who = [...new Set(you.map((i) => i.from).filter((n) => n !== role.person))].map((n) => n === 'Default Admin' ? 'the Admin' : first(n));
+    const head = who.length ? `${names(who).replace(/^the/, 'The')} ${who.length === 1 ? 'is' : 'are'} waiting for you.` : 'Nobody is waiting for you.';
+    return `${intro(head, role.scope)}
+    <div class="two">
+      ${you.length ? `<ul class="people">${you.map((i) => `<li>
+        <button type="button" class="row" data-sel="${i.id}" aria-expanded="${i === sel}">${face(i.from)}
+          <span><span class="who small">${esc(by(i))}</span><span class="say">${esc(i.ask)}</span><span class="what small">${esc(i.title)}${i.on ? ' on ' + esc(i.on) : ''}</span></span>
+          <span class="when">${tag(i)}${dueTag(i)}</span></button>
+        ${i === sel ? `<div class="under" id="open">${work(i)}</div>` : ''}</li>`).join('')}</ul>` : `<section class="sheet">${nothing()}</section>`}
+      <div class="rail">
+        ${waiting.length ? `<section class="sheet"><header><h2>You are waiting for</h2></header><ul class="out">${waiting.map((i) => `<li>${face(i.from)}<div><b>${esc(i.from)}</b><p class="small">${esc(i.title)}${i.on ? ' on ' + esc(i.on) : ''}. ${esc(i.ask)}</p></div></li>`).join('')}</ul></section>` : ''}
+        ${links('Shared with you', role.shared)}${links('Go to', role.go)}${role.external ? '' : access()}
+      </div>
+    </div>`;
+  },
+});
+</script>
+</body>
+</html>

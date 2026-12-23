@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Landing page proposal A: The first piece of work for each role, open and ready to decide.">
+<title>Landing Open Work</title>
+<script src="../shared/themes.js"></script>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="land.css">
+<style>
+/* One piece of work open, the rest in a queue beside it */
+.desk { display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: start; gap: var(--space-5); }
+.queue { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.queue button { width: 100%; min-height: 44px; text-align: left; display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid transparent; border-radius: var(--r-control); background: none; cursor: pointer; }
+.queue button:hover { background: var(--raised); border-color: var(--line-soft); }
+.queue button[aria-current] { background: var(--surface); border-color: var(--accent); }
+.queue b { font-weight: 650; }
+.queue span { display: flex; justify-content: space-between; gap: var(--space-3); }
+.side { display: grid; gap: var(--space-5); }
+.side > section > h2 { padding: 0 var(--space-4); margin-bottom: var(--space-2); }
+.still { list-style: none; margin: 0; padding: 0 var(--space-4); display: grid; gap: var(--space-3); }
+.open > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--space-3); padding: var(--space-5) var(--space-6) 0; }
+.open > header h2 { font-size: var(--text-xl); letter-spacing: -.01em; overflow-wrap: break-word; }
+.open > .work { padding: var(--space-5) var(--space-6) var(--space-6); }
+.fin { display: flex; justify-content: space-between; align-items: start; gap: var(--space-3); }
+.fin .textbtn { min-height: 32px; }
+.foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); margin-top: var(--space-5); align-items: start; }
+@media (max-width: 900px) {
+  .desk, .foot { grid-template-columns: minmax(0, 1fr); }
+  /* The open work first, then the queue, then where to go */
+  .desk > .main { display: contents; }
+  .desk .side { order: 1; } .desk .foot { order: 2; margin-top: 0; }
+  .open > header, .open > .work { padding-inline: var(--space-4); }
+}
+</style>
+</head>
+<body>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script src="land.js"></script>
+<script>
+const { esc, tag, dueTag, plural, words, work, links, access, intro, nothing, first, names, handled, saved, drafts } = Land;
+Land.init({
+  proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+  skeleton: `<div class="desk" aria-hidden="true"><div class="skel">${'<i></i>'.repeat(4)}</div><div class="sheet skel">${'<i></i>'.repeat(8)}</div></div>`,
+  onSelect: () => document.getElementById('open').scrollIntoView({ block: 'nearest' }),
+  render: ({ role, you, waiting, sel }) => {
+    const more = you.length - 1;
+    const who = [...new Set(you.map((i) => first(i.from)))], finished = handled();
+    // Someone from outside knows the person who asked, not the names of our records
+    const head = role.external && you.length ? `${names(who)} ${who.length === 1 ? 'is' : 'are'} waiting for you.` : !you.length ? 'You are up to date.' : `Start with ${you[0].title}.${more ? ` ${words[more]} more after it.` : ''}`;
+    return `${intro(head, role.scope)}
+    <div class="desk">
+      <div class="side">
+        ${you.length ? `<section><h2>Your work</h2><ul class="queue">${you.map((i) => `<li><button type="button" data-sel="${i.id}"${i === sel ? ' aria-current="true"' : ''}><b>${esc(i.title)}</b><span><span class="small">${saved.has(i.id) || (drafts.get(i.id) || '').trim() ? 'Draft kept' : esc(i.on || i.kind)}</span>${dueTag(i)}</span></button></li>`).join('')}</ul></section>` : ''}
+        ${finished.length ? `<section><h2>Done in this visit</h2><ul class="still">${finished.map(({ i, act }) => `<li class="fin"><span><b>${esc(i.title)}</b><br><span class="small">${esc(act)}</span></span><button type="button" class="textbtn" data-undo="${i.id}" aria-label="Undo ${esc(act)}, ${esc(i.title)}">Undo</button></li>`).join('')}</ul></section>` : ''}
+        ${waiting.length ? `<section><h2>With someone else</h2><ul class="still">${waiting.map((i) => `<li><b>${esc(i.title)}</b><br><span class="small">${esc(i.ask)}</span></li>`).join('')}</ul></section>` : ''}
+        ${you.length ? '' : access()}
+      </div>
+      <div class="main">
+        <section class="sheet open" id="open">${sel ? `<header><div><h2>${esc(sel.title)}</h2><p class="small">${esc(sel.kind)}${sel.on ? ' on ' + esc(sel.on) : ''}</p></div><div>${tag(sel)} ${dueTag(sel)}</div></header>${work(sel, true)}` : nothing()}</section>
+        <div class="foot">${links('Shared with you', role.shared)}${links('Go to', role.go)}${you.length && !role.external ? access() : ''}</div>
+      </div>
+    </div>`;
+  },
+});
+</script>
+</body>
+</html>
