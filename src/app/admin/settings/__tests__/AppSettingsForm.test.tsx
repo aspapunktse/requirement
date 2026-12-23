@@ -162,3 +162,28 @@ describe("AppSettingsForm Review Group setting (#646)", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ key: "privacy.reviewGroup", value: "g2" });
   });
 });
+
+describe("AppSettingsForm in the register (#506)", () => {
+  const facts = { now: "2026-12-11T00:00:00.000Z", systems: [], openRisks: 0, residualScores: [], reviewGroups: [], processingActivities: 0, aiUseCases: 0 };
+
+  it("shows the effect of the typed value, and Use default fills the draft without saving", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AppSettingsForm sections={["Systems list"]} definitions={definitions} values={values} facts={facts} />);
+    expect(screen.getByText(/would be under 80% met/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Use default for Under N% met threshold" }));
+    expect(screen.getByLabelText("Under N% met threshold")).toHaveValue("70");
+    expect(screen.getByText(/would be under 70% met\. Now 0 at 80%/)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("hides a row the register filters out without losing its draft", async () => {
+    const { rerender } = render(<AppSettingsForm sections={["Systems list"]} definitions={definitions} values={values} />);
+    await userEvent.clear(screen.getByLabelText("Stale Draft after"));
+    await userEvent.type(screen.getByLabelText("Stale Draft after"), "45");
+    rerender(<AppSettingsForm sections={["Systems list"]} definitions={definitions} values={values} isShown={() => false} />);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    rerender(<AppSettingsForm sections={["Systems list"]} definitions={definitions} values={values} />);
+    expect(screen.getByLabelText("Stale Draft after")).toHaveValue("45");
+  });
+});

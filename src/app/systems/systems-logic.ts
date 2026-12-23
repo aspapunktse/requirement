@@ -50,6 +50,18 @@ export function viewCounts(rows: SystemRow[]): Record<ViewKey, number> {
   return Object.fromEntries(VIEW_KEYS.map((view) => [view, rows.filter((row) => inView(row, view)).length])) as Record<ViewKey, number>;
 }
 
+// The two Admin-set thresholds, shared with the Settings page's "If you save this" figures
+
+/** A Draft that has not changed for more than `staleDraftDays` days (an Admin setting). */
+export const isStaleDraft = (row: Pick<SystemRow, "status" | "updatedAt">, now: Date, staleDraftDays: number): boolean =>
+  row.status === "DRAFT" && now.getTime() - Date.parse(row.updatedAt) > staleDraftDays * 86_400_000;
+
+/** Base-Framework fulfilment under `underFulfilledPercent`%, on a System that is neither a Draft nor Not selected and has something to measure. */
+export function isUnderMet(row: Pick<SystemRow, "status" | "met" | "applicable">, underFulfilledPercent: number): boolean {
+  const share = fulfilment(row);
+  return row.status !== "DRAFT" && row.status !== "NOT_SELECTED" && share !== null && share < underFulfilledPercent / 100;
+}
+
 // Highest Impact Level
 
 const levels = (row: SystemRow): (ImpactLevel | null)[] => [row.integrity, row.availability];
