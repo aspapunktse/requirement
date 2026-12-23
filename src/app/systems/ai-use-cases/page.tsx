@@ -1,31 +1,58 @@
-import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
-import { loadUseCaseRegister } from "@/lib/ai-use-cases";
-import { NO_AI_GROUP_TEXT } from "@/lib/ai-use-case-rules";
-import { buttonClassName } from "@/components/ui/Button";
-import { UseCaseList } from "./UseCaseList";
+import { loadAiRegister } from "@/lib/ai-use-case-register";
+import { parseRegisterQuery } from "@/lib/ai-use-case-register-rules";
+import { GroupView } from "./GroupView";
+import { RegisterShell } from "./RegisterShell";
+import { RegisterView } from "./RegisterView";
+import { SystemView } from "./SystemView";
+import { selectedDetail } from "./UseCaseDetailPanel";
 
 /**
- * The AI Use Case register (#654, slice 1 of #559): the use cases on the Systems the acting User can see, and whether an AI Review Group
- * is chosen. Minimal: the full UI follows the picked design (#656). It sits under Systems and has no main-navigation item of its own.
+ * The AI use cases (#656): the register (design proposal A), the System view (proposal C) and the AI Review Group. The view,
+ * filters and selection are in the address. A use case or System the User can't see is not selected, as if it did not exist. No
+ * main-navigation item: it sits under Systems.
  */
-export default async function AiUseCasesPage() {
+export default async function AiUseCasesPage({ searchParams }: PageProps<"/systems/ai-use-cases">) {
   const user = await getActingUser();
   if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
-  const register = await loadUseCaseRegister(user);
+
+  const query = parseRegisterQuery(await searchParams);
+  const data = await loadAiRegister(user);
+  const picked = data.items.find((item) => item.id === query.selected) ?? null;
+
+  let content;
+  if (query.view === "system") {
+    const systemId = data.systems.find((system) => system.id === (query.system ?? picked?.systemId))?.id ?? (query.system ? null : (data.systems[0]?.id ?? null));
+    const selected = picked && picked.systemId === systemId ? picked.id : null;
+    content = (
+      <SystemView
+        systems={data.systems}
+        items={data.items}
+        systemId={systemId}
+        selected={selected}
+        groupSet={data.groupSet}
+        detail={selectedDetail(user, selected, "Pick a use case above to see its decision, change it or read its history.")}
+      />
+    );
+  } else if (query.view === "group") {
+    content = <GroupView groupName={data.groupName} isAdmin={user.role === "ADMIN"} isGroupMember={data.isGroupMember} items={data.items} />;
+  } else {
+    const selected = picked?.id ?? null;
+    content = (
+      <RegisterView
+        items={data.items}
+        canRegister={data.systems.some((system) => system.canRegister)}
+        state={query.state}
+        tier={query.tier}
+        selected={selected}
+        detail={selectedDetail(user, selected, "Pick a use case in the register to see its review and record.")}
+      />
+    );
+  }
 
   return (
-    <div className="mx-auto max-w-5xl p-6">
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <h1 className="text-2xl">AI use cases</h1>
-        <Link className={buttonClassName("primary")} href="/systems/ai-use-cases/new">
-          Add an AI use case
-        </Link>
-      </div>
-      <p className="mb-4 text-sm text-rg-muted" role="status">
-        {register.groupSet ? `The AI Review Group is ${register.groupName}.${register.isGroupMember ? " You are a member." : ""}` : NO_AI_GROUP_TEXT}
-      </p>
-      <UseCaseList items={register.items} />
-    </div>
+    <RegisterShell view={query.view} data={data}>
+      {content}
+    </RegisterShell>
   );
 }

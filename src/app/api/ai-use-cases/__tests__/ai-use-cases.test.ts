@@ -5,6 +5,8 @@ import { ACTING_USER_COOKIE } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
 import { requestAs } from "@/test/provider-fixtures";
 import { isAiReviewGroupMember } from "@/lib/ai-use-cases";
+import { loadAiRegister, loadUseCaseDetail } from "@/lib/ai-use-case-register";
+import { laneOf } from "@/lib/ai-use-case-register-rules";
 import { getAiDecisionTasks } from "@/lib/ai-decision-tasks";
 import { roleView } from "@/app/home/role-view";
 import { POST as DECIDE } from "../[id]/decisions/route";
@@ -717,5 +719,67 @@ describe("review by the AI Review Group (#655)", () => {
     await decide(users.member, id, approve());
     expect(await taskIds(users.member, "VIEWER")).not.toContain(rowId);
     expect(await taskIds(secondMember, "VIEWER")).not.toContain(rowId);
+  });
+});
+
+describe("the register and detail loaders (#656)", () => {
+  const as = (key: string) => ({ id: users[key], role: ROLES[key] });
+  const mine = <T extends { name: string }>(list: T[]) => list.filter((entry) => entry.name.includes(suffix));
+  let onA: string;
+  let onDraft: string;
+
+  beforeAll(async () => {
+    await setGroup(groupId);
+    onA = (await create("sysOwner", { name: `Test 654 Loader A ${suffix}` })).json.useCase.id;
+    onDraft = (await create("admin", { name: `Test 654 Loader Secret ${suffix}`, systemId: draftSys, informationTypeIds: [] })).json.useCase.id;
+  });
+
+  it("gives a System Owner their own Systems first and nothing from a System they can't see", async () => {
+    const data = await loadAiRegister(as("sysOwner"));
+    expect(data.systems[0]).toMatchObject({ id: sysA, canRegister: true });
+    expect(data.systems.map((system) => system.id)).not.toContain(draftSys);
+    expect(data.systems.find((system) => system.id === sysB)).toMatchObject({ canRegister: false });
+    expect(data.items.map((item) => item.id)).toContain(onA);
+    expect(data.items.map((item) => item.id)).not.toContain(onDraft);
+  });
+
+  it("lets a group member register and decide, and keeps an Admin who isn't a member from deciding", async () => {
+    const member = await loadAiRegister(as("member"));
+    expect(member.isGroupMember).toBe(true);
+    expect(mine(member.systems).every((system) => system.canRegister)).toBe(true);
+    expect(member.items.find((item) => item.id === onA)).toMatchObject({ canDecide: true });
+    const admin = await loadAiRegister(as("admin"));
+    expect(admin.isGroupMember).toBe(false);
+    expect(admin.items.filter((item) => item.canDecide)).toEqual([]);
+    expect(admin.items.map((item) => item.id)).toContain(onDraft);
+  });
+
+  it("leaks no counts to an unrelated User", async () => {
+    const data = await loadAiRegister(as("stranger"));
+    const visible = new Set(data.systems.map((system) => system.id));
+    expect(visible.has(draftSys)).toBe(false);
+    expect(data.items.every((item) => visible.has(item.systemId))).toBe(true);
+    expect(data.systems.every((system) => !system.canRegister)).toBe(true);
+    expect(await loadUseCaseDetail(as("stranger"), onDraft)).toBeNull();
+  });
+
+  it("loads the change form's choices and history for the use case owner only", async () => {
+    const owner = await loadUseCaseDetail(as("owner"), onA);
+    expect(owner!.systemStatus).toBe("ONBOARDED");
+    expect(owner!.systemUseCaseCount).toBe(await prisma.aiUseCase.count({ where: { systemId: sysA } }));
+    expect(owner!.choices!.systems).toMatchObject([{ id: sysA, informationTypes: [{ id: typeA }, { id: typeB }] }]);
+    expect(owner!.choices!.users.map((entry) => entry.id)).not.toContain(users.deactivated);
+    expect(owner!.useCase.history).not.toBeNull();
+    const reader = await loadUseCaseDetail(as("stranger"), onA);
+    expect(reader!.choices).toBeNull();
+    expect(reader!.useCase.history).toBeNull();
+  });
+
+  it("reads a use case changed after a decision as back in review", async () => {
+    await DECIDE(requestAs(`/api/ai-use-cases/${onA}/decisions`, users.member, "POST", { outcome: "APPROVED", reason: "Fine", cycle: 1 }), ctx(onA));
+    await patch("owner", onA, { modelReference: "Vendor model v2" });
+    const listed = (await loadAiRegister(as("owner"))).items.find((item) => item.id === onA)!;
+    expect(laneOf(listed)).toBe("back");
+    expect(listed.latestDecision).toMatchObject({ cycle: 1 });
   });
 });
