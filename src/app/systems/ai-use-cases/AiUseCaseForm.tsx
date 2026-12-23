@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { RISK_TIERS, RISK_TIER_LABELS, type RiskTierValue } from "@/lib/ai-use-case-rules";
+import { REASSESSMENT_TEXT, RISK_TIERS, RISK_TIER_LABELS, type RiskTierValue } from "@/lib/ai-use-case-rules";
 
 type Option = { id: string; name: string };
 export type AiUseCaseChoices = { systems: { id: string; name: string; informationTypes: Option[] }[]; users: Option[] };
@@ -144,6 +144,7 @@ export function AiUseCaseForm({ useCase, choices, currentUserId, defaultSystemId
           ))}
         </select>
       </label>
+      {useCase && <p className="text-sm text-rg-muted">{REASSESSMENT_TEXT}</p>}
       {error && (
         <p role="alert" className="text-sm text-rg-danger">
           {error}

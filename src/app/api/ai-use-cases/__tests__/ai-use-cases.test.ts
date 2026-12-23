@@ -5,14 +5,18 @@ import { ACTING_USER_COOKIE } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
 import { requestAs } from "@/test/provider-fixtures";
 import { isAiReviewGroupMember } from "@/lib/ai-use-cases";
+import { getAiDecisionTasks } from "@/lib/ai-decision-tasks";
+import { roleView } from "@/app/home/role-view";
+import { POST as DECIDE } from "../[id]/decisions/route";
 import { GET, POST } from "../route";
 import { GET as GET_ONE, PATCH } from "../[id]/route";
 import { GET as GET_SETTINGS, PATCH as PATCH_SETTING } from "@/app/api/settings/route";
 import { DELETE as DELETE_TYPE } from "@/app/api/information-types/[id]/route";
 
 /**
- * The AI Use Case record (#654, slice 1 of #559): who reads and edits, what must exist, the history and the AI Review Group setting.
- * Fixtures are `Test 654 ...` and removed in afterAll. This file owns the `ai.reviewGroup` setting for its run.
+ * The AI Use Case record (#654, slice 1 of #559): who reads and edits, what must exist, the history and the AI Review Group setting;
+ * and its review by the AI Review Group with reassessment (#655). Both live here because they share the `ai.reviewGroup` setting,
+ * which this file owns for its run. Fixtures are `Test 654 ...` and removed in afterAll.
  */
 
 const suffix = `${process.pid}${Date.now()}`;
@@ -388,5 +392,315 @@ describe("the AI Review Group setting", () => {
     expect((await GET(requestAs("/api/ai-use-cases", users.owner, "GET"))).status).toBe(200);
     expect((await (await GET(requestAs("/api/ai-use-cases", users.owner, "GET"))).json()).groupSet).toBe(false);
     await setGroup(groupId);
+  });
+});
+
+describe("review by the AI Review Group (#655)", () => {
+  let secondMember: string;
+  let ownSys: string; // owned by the member
+  let facetId: string;
+  let controlId: string;
+  let n = 0;
+
+  const newCase = async (extra: Record<string, unknown> = {}, by = "sysOwner") => {
+    const { status, json } = await create(by, { name: `Test 654 Review ${n++} ${suffix}`, ...extra });
+    expect(status).toBe(201);
+    return json.useCase.id as string;
+  };
+  const decide = async (userId: string | null, id: string, payload: unknown) => {
+    const response = await DECIDE(requestAs(`/api/ai-use-cases/${id}/decisions`, userId, "POST", payload), ctx(id));
+    return { status: response.status, json: await response.json() };
+  };
+  const approve = (extra: Record<string, unknown> = {}) => ({ outcome: "APPROVED", reason: "Oversight is adequate", cycle: 1, ...extra });
+  const full = async (id: string) =>
+    JSON.stringify(await prisma.aiUseCase.findUnique({ where: { id }, include: { informationTypes: { orderBy: { informationTypeId: "asc" } }, history: { orderBy: { id: "asc" } }, decisions: { orderBy: { cycle: "asc" } } } }));
+  const stored = (id: string) => prisma.aiUseCase.findUniqueOrThrow({ where: { id }, include: { decisions: { orderBy: { cycle: "asc" } }, history: true } });
+  const taskIds = async (userId: string, role: UserRole) => (await getAiDecisionTasks({ id: userId, role })).map((row) => row.id);
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  beforeAll(async () => {
+    await setGroup(groupId);
+    secondMember = (await prisma.user.create({ data: { email: `test-654-second-${suffix}@example.com`, name: "Test 654 second", role: "VIEWER" } })).id;
+    users.second = secondMember;
+    await prisma.reviewGroup.update({ where: { id: groupId }, data: { members: { connect: { id: secondMember } } } });
+    ownSys = (await prisma.system.create({ data: { name: `Test 654 Own ${suffix}`, ownerId: users.member, status: "ONBOARDED" } })).id;
+    facetId = (await prisma.deploymentFacet.create({ data: { name: `Test 654 Facet ${suffix}` } })).id;
+    controlId = (
+      await prisma.control.create({
+        data: { code: `T654-${suffix}`, title: "Test 654 Control", description: "Fixture", category: "Security", applicability: "PER_SYSTEM", deploymentFacets: { connect: { id: facetId } } },
+      })
+    ).id;
+  });
+
+  afterAll(async () => {
+    await prisma.aiUseCase.deleteMany({ where: { id: { in: useCaseIds } } });
+    await prisma.controlAssessment.deleteMany({ where: { controlId } });
+    await prisma.control.deleteMany({ where: { id: controlId } });
+    await prisma.deploymentFacet.deleteMany({ where: { id: facetId } });
+    await prisma.system.deleteMany({ where: { id: ownSys } });
+  });
+
+  it("records an approval with its reason, decider, group and cycle, one history row, and shows it to every reader", async () => {
+    const id = await newCase();
+    const { status, json } = await decide(users.member, id, approve({ reason: "  Oversight is adequate  " }));
+    expect(status).toBe(201);
+    expect(json.useCase).toMatchObject({ reviewStatus: "APPROVED", reviewCycle: 1, canDecide: false, blockedReason: null });
+    const row = await stored(id);
+    expect(row.reviewStatus).toBe("APPROVED");
+    expect(row.decisions).toMatchObject([{ cycle: 1, outcome: "APPROVED", reason: "Oversight is adequate", deciderId: users.member, reviewGroupId: groupId, reviewGroupName: `Test 654 AI ${suffix}` }]);
+    expect(row.history.filter((entry) => entry.kind === "DECIDED")).toMatchObject([{ actorId: users.member }]);
+
+    const asReader = (await read("other", id)).json.useCase;
+    expect(asReader).toMatchObject({ history: null, canDecide: false, isGroupMember: false });
+    expect(asReader.decisions).toMatchObject([{ outcome: "APPROVED", reason: "Oversight is adequate", deciderName: "Test 654 member", groupName: `Test 654 AI ${suffix}`, cycle: 1 }]);
+    const list = await (await GET(requestAs("/api/ai-use-cases", users.other, "GET"))).json();
+    expect(list.useCases.find((u: { id: string }) => u.id === id)).toMatchObject({ reviewStatus: "APPROVED", canDecide: false, latestDecision: { outcome: "APPROVED", cycle: 1 } });
+  });
+
+  it("records a rejection, whatever the risk tier, and lets a Prohibited use case be approved", async () => {
+    const rejected = await newCase({ riskTier: "MINIMAL" });
+    expect((await decide(users.member, rejected, approve({ outcome: "REJECTED" }))).json.useCase.reviewStatus).toBe("REJECTED");
+    const prohibited = await newCase({ riskTier: "PROHIBITED" });
+    expect((await decide(users.member, prohibited, approve())).status).toBe(201);
+  });
+
+  it("offers the decision to an eligible member only", async () => {
+    const id = await newCase();
+    expect((await read("member", id)).json.useCase).toMatchObject({ canDecide: true, blockedReason: null, isGroupMember: true });
+    expect((await read("admin", id)).json.useCase).toMatchObject({ canDecide: false, blockedReason: expect.stringContaining("Admin who isn't a member") });
+    expect((await read("sysOwner", id)).json.useCase.canDecide).toBe(false);
+  });
+
+  it.each([
+    ["the use case's owner, a member", { extra: () => ({ ownerId: users.member }), who: "member", error: /You own this AI use case/ }],
+    ["the System's owner, a member", { extra: () => ({ systemId: ownSys, informationTypeIds: [] }), who: "member", error: /You own this System/ }],
+    ["a non-member", { extra: () => ({}), who: "other", error: /Only members/ }],
+    ["an Admin who isn't a member", { extra: () => ({}), who: "admin", error: /Admin who isn't a member/ }],
+  ])("refuses %s with 403 and changes nothing", async (_label, { extra, who, error }) => {
+    const id = await newCase(extra(), "admin");
+    const before = await full(id);
+    const { status, json } = await decide(users[who], id, approve());
+    expect(status).toBe(403);
+    expect(json.error).toMatch(error);
+    expect(await full(id)).toBe(before);
+    expect(await taskIds(users[who], ROLES[who])).not.toContain(`${id}:ai-review`);
+  });
+
+  it("refuses a former member with 403 and changes nothing", async () => {
+    const id = await newCase();
+    await prisma.reviewGroup.update({ where: { id: groupId }, data: { members: { disconnect: { id: secondMember } } } });
+    const before = await full(id);
+    expect((await decide(secondMember, id, approve())).status).toBe(403);
+    expect(await full(id)).toBe(before);
+    expect(await taskIds(secondMember, "VIEWER")).toEqual([]);
+    await prisma.reviewGroup.update({ where: { id: groupId }, data: { members: { connect: { id: secondMember } } } });
+  });
+
+  it("refuses everyone while no group is chosen, with nothing changed and no task", async () => {
+    const id = await newCase();
+    await setGroup(null);
+    const before = await full(id);
+    const { status, json } = await decide(users.member, id, approve());
+    expect(status).toBe(403);
+    expect(json.error).toMatch(/No AI Review Group is chosen/);
+    expect(await full(id)).toBe(before);
+    expect(await taskIds(users.member, "VIEWER")).toEqual([]);
+    await setGroup(groupId);
+  });
+
+  it("answers 404 for a System the member can't see or a missing id, and 401 unsigned, changing nothing", async () => {
+    const hidden = await newCase({ systemId: draftSys, informationTypeIds: [] }, "admin");
+    const before = await full(hidden);
+    expect((await decide(users.member, hidden, approve())).status).toBe(404);
+    expect((await decide(users.member, "missing-id", approve())).status).toBe(404);
+    expect((await decide(null, hidden, approve())).status).toBe(401);
+    expect(await full(hidden)).toBe(before);
+    expect(await taskIds(users.member, "VIEWER")).not.toContain(`${hidden}:ai-review`);
+  });
+
+  it.each([
+    ["no outcome", { reason: "x", cycle: 1 }],
+    ["pending review as outcome", { outcome: "PENDING_REVIEW", reason: "x", cycle: 1 }],
+    ["a blank reason", { outcome: "APPROVED", reason: "   ", cycle: 1 }],
+    ["an overlong reason", { outcome: "APPROVED", reason: "x".repeat(2001), cycle: 1 }],
+    ["no cycle", { outcome: "APPROVED", reason: "x" }],
+    ["a cycle that is text", { outcome: "APPROVED", reason: "x", cycle: "1" }],
+    ["an unknown field", { outcome: "APPROVED", reason: "x", cycle: 1, deciderId: "me" }],
+  ])("refuses %s with 400 and changes nothing", async (_label, payload) => {
+    const id = await newCase();
+    const before = await full(id);
+    expect((await decide(users.member, id, payload)).status).toBe(400);
+    expect(await full(id)).toBe(before);
+  });
+
+  it("refuses a second decision and a stale cycle with 409 and reload wording, changing nothing", async () => {
+    const id = await newCase();
+    await decide(users.member, id, approve());
+    let before = await full(id);
+    const again = await decide(secondMember, id, approve({ outcome: "REJECTED" }));
+    expect(again.status).toBe(409);
+    expect(again.json.error).toMatch(/Reload/);
+    expect(await full(id)).toBe(before);
+
+    const pending = await newCase();
+    await patch("sysOwner", pending, { riskTier: "HIGH" }); // still pending, but the content moved on
+    expect((await stored(pending)).reviewCycle).toBe(2);
+    before = await full(pending);
+    const stale = await decide(users.member, pending, approve());
+    expect(stale.status).toBe(409);
+    expect(stale.json.error).toMatch(/changed since you opened it. Reload/);
+    expect(await full(pending)).toBe(before);
+    expect((await decide(users.member, pending, approve({ cycle: 2 }))).status).toBe(201);
+  });
+
+  it("lets exactly one of two concurrent decisions through", async () => {
+    for (let round = 0; round < 3; round++) {
+      const id = await newCase();
+      const results = await Promise.all([decide(users.member, id, approve()), decide(secondMember, id, approve({ outcome: "REJECTED" }))]);
+      expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+      const row = await stored(id);
+      expect(row.decisions).toHaveLength(1);
+      expect(row.reviewStatus).toBe(row.decisions[0].outcome);
+      expect(row.history.filter((entry) => entry.kind === "DECIDED")).toHaveLength(1);
+    }
+  });
+
+  it("never leaves changed content approved when a decision races a trigger edit", async () => {
+    for (let round = 0; round < 3; round++) {
+      const id = await newCase();
+      const [decision, edit] = await Promise.all([decide(users.member, id, approve()), patch("sysOwner", id, { modelReference: `Model ${round}` })]);
+      expect(edit.status).toBe(200);
+      expect([201, 409]).toContain(decision.status);
+      const row = await stored(id);
+      expect(row).toMatchObject({ reviewStatus: "PENDING_REVIEW", reviewCycle: 2 });
+      expect(row.decisions.map((entry) => entry.cycle)).toEqual(decision.status === 201 ? [1] : []);
+    }
+  });
+
+  it("waits for an edit in progress and refuses the decision made on the old content", async () => {
+    const id = await newCase();
+    let pending: ReturnType<typeof decide> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await tx.aiUseCase.update({ where: { id }, data: { reviewCycle: 2 } });
+      pending = decide(users.member, id, approve());
+      await sleep(300);
+    });
+    expect((await pending!).status).toBe(409);
+    expect((await stored(id)).decisions).toEqual([]);
+  });
+
+  it("refuses a member who is becoming the System's owner while deciding", async () => {
+    const id = await newCase();
+    let pending: ReturnType<typeof decide> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await tx.system.update({ where: { id: sysA }, data: { ownerId: users.member } });
+      pending = decide(users.member, id, approve());
+      await sleep(300);
+    });
+    try {
+      expect((await pending!).status).toBe(403);
+      expect((await stored(id)).reviewStatus).toBe("PENDING_REVIEW");
+    } finally {
+      await prisma.system.update({ where: { id: sysA }, data: { ownerId: users.sysOwner } });
+    }
+  });
+
+  it.each([
+    ["the model reference", () => ({ modelReference: "Vendor model v9" }), "model reference"],
+    ["the data categories", () => ({ dataCategories: ["HR queries", "Health"] }), "data categories"],
+    ["the Information Types", () => ({ informationTypeIds: [typeA, typeB] }), "Information Types"],
+    ["the risk tier", () => ({ riskTier: "HIGH" }), "risk tier"],
+  ])("puts an approved use case back to review when %s change, keeping the decision", async (_label, change, field) => {
+    const id = await newCase();
+    await decide(users.member, id, approve());
+    const before = (await stored(id)).decisions;
+    expect((await patch("sysOwner", id, change())).json.useCase).toMatchObject({ reviewStatus: "PENDING_REVIEW", reviewCycle: 2, decisions: [{ cycle: 1 }] });
+    const row = await stored(id);
+    expect(row.decisions).toEqual(before);
+    expect(row.history.filter((entry) => entry.kind === "REOPENED").map((entry) => entry.detail)).toEqual([`Back to pending review: ${field} changed. The earlier decisions stay as history`]);
+    expect(await taskIds(users.member, "VIEWER")).toContain(`${id}:ai-review`);
+    expect((await decide(users.member, id, approve({ outcome: "REJECTED", cycle: 2 }))).status).toBe(201);
+    expect((await stored(id)).decisions.map((entry) => entry.cycle)).toEqual([1, 2]);
+  });
+
+  it("re-opens a rejected use case once for an edit mixing several trigger and other fields", async () => {
+    const id = await newCase();
+    await decide(users.member, id, approve({ outcome: "REJECTED" }));
+    await patch("sysOwner", id, { riskTier: "MINIMAL", modelReference: "Vendor model v3", intendedUse: "Something else" });
+    const row = await stored(id);
+    expect(row).toMatchObject({ reviewStatus: "PENDING_REVIEW", reviewCycle: 2 });
+    expect(row.history.filter((entry) => entry.kind === "REOPENED").map((entry) => entry.detail)).toEqual([expect.stringContaining("model reference, risk tier changed")]);
+  });
+
+  it.each([
+    ["the name", () => ({ name: `Test 654 Review renamed ${suffix}` })],
+    ["the owner", () => ({ ownerId: users.sysOwner })],
+    ["the intended use", () => ({ intendedUse: "Draft job adverts" })],
+    ["the human oversight", () => ({ humanOversight: "Two officers review" })],
+    ["nothing at all", () => ({ riskTier: "LIMITED", modelReference: "Vendor model v1", informationTypeIds: [typeA], dataCategories: ["HR queries", "Payroll"] })],
+    ["only the order of the data categories", () => ({ dataCategories: ["Payroll", "HR queries"] })],
+    ["only the letter case of the data categories", () => ({ dataCategories: ["hr queries", "PAYROLL"] })],
+  ])("keeps the approval when an edit changes %s", async (_label, change) => {
+    const id = await newCase({ dataCategories: ["HR queries", "Payroll"] });
+    await decide(users.member, id, approve());
+    expect((await patch("sysOwner", id, change())).status).toBe(200);
+    const row = await stored(id);
+    expect(row).toMatchObject({ reviewStatus: "APPROVED", reviewCycle: 1 });
+    expect(row.history.filter((entry) => entry.kind === "REOPENED")).toEqual([]);
+  });
+
+  it("keeps a past decision as it was after the setting changes and the group is renamed and deleted", async () => {
+    const doomed = (await prisma.reviewGroup.create({ data: { name: `Test 654 Doomed Deciders ${suffix}`, members: { connect: { id: users.stranger } } } })).id;
+    await setGroup(doomed);
+    const id = await newCase();
+    expect((await decide(users.stranger, id, approve())).status).toBe(201);
+    const before = (await stored(id)).decisions;
+    const expectUnchanged = async () => {
+      expect((await stored(id)).decisions).toEqual(before);
+      expect((await read("sysOwner", id)).json.useCase).toMatchObject({ reviewStatus: "APPROVED", decisions: [{ groupName: `Test 654 Doomed Deciders ${suffix}`, deciderName: "Test 654 stranger" }] });
+    };
+    await setGroup(otherGroupId);
+    await expectUnchanged();
+    await prisma.reviewGroup.update({ where: { id: doomed }, data: { name: `Test 654 Doomed Renamed ${suffix}` } });
+    await expectUnchanged();
+    await prisma.reviewGroup.delete({ where: { id: doomed } });
+    await expectUnchanged();
+    await setGroup(groupId);
+  });
+
+  it("changes no ATO, gate decision, Control Assessment, Change Review or Change Event when deciding, rejecting or re-opening", async () => {
+    await prisma.controlAssessment.create({ data: { systemId: sysA, controlId } });
+    await prisma.changeReview.create({ data: { systemId: sysA } });
+    await prisma.gateDecision.create({ data: { systemId: sysA, gate: "OG1", outcome: "AUTHORIZE", comment: "Test 654", decidedById: users.admin } });
+    const picture = async () =>
+      JSON.stringify([
+        await prisma.system.findUnique({ where: { id: sysA } }),
+        await prisma.controlAssessment.findMany({ where: { systemId: sysA }, orderBy: { id: "asc" } }),
+        await prisma.gateDecision.findMany({ where: { systemId: sysA }, orderBy: { id: "asc" } }),
+        await prisma.approval.findMany({ where: { systemId: sysA }, orderBy: { id: "asc" } }),
+        await prisma.changeReview.findMany({ where: { systemId: sysA }, include: { controls: true }, orderBy: { id: "asc" } }),
+        await prisma.changeEvent.findMany({ where: { OR: [{ systemId: sysA }, { actorId: { in: [users.member, users.sysOwner] } }] }, orderBy: { id: "asc" } }),
+      ]);
+    const before = await picture();
+    const id = await newCase();
+    await decide(users.member, id, approve());
+    await patch("sysOwner", id, { riskTier: "PROHIBITED" });
+    await decide(users.member, id, approve({ outcome: "REJECTED", cycle: 2 }));
+    await patch("sysOwner", id, { riskTier: "HIGH" });
+    expect((await stored(id)).reviewCycle).toBe(3);
+    expect(await picture()).toBe(before);
+  });
+
+  it("gives each eligible member a My tasks row that goes once decided", async () => {
+    const id = await newCase();
+    const rowId = `${id}:ai-review`;
+    expect(await taskIds(users.member, "VIEWER")).toContain(rowId);
+    expect(await taskIds(secondMember, "VIEWER")).toContain(rowId);
+    for (const who of ["admin", "other", "sysOwner", "owner"]) expect(await taskIds(users[who], ROLES[who])).toEqual([]);
+    const home = await roleView({ id: users.member, name: "Test 654 member", role: "VIEWER" });
+    expect(home.tasks?.find((task) => task.id === rowId)).toMatchObject({ kind: "AI use case review", href: `/systems/ai-use-cases/${id}` });
+    await decide(users.member, id, approve());
+    expect(await taskIds(users.member, "VIEWER")).not.toContain(rowId);
+    expect(await taskIds(secondMember, "VIEWER")).not.toContain(rowId);
   });
 });
