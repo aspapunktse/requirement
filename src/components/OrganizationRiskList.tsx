@@ -218,8 +218,8 @@ export function OrganizationRiskList({
                         <StatusChip tone={riskStatusTone(risk.status)}>{WORD(risk.status)}</StatusChip>
                       </td>
                       <td>{risk.owner ? risk.owner.name : <span className="muted">Unassigned</span>}</td>
-                      <td className="muted">{day(risk.deadline) || "None"}</td>
-                      <td className="muted">{day(risk.createdAt)}</td>
+                      <td className="muted rr-date">{day(risk.deadline) || "None"}</td>
+                      <td className="muted rr-date">{day(risk.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>

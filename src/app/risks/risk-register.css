@@ -67,3 +67,4 @@
 .rr .rr-cols > * { min-width: 0; }
 .rr .hc-hero > * { min-width: 0; }
 @media (max-width: 760px) { .rr .hc-hero { grid-template-columns: minmax(0, 1fr); } }
+.rr td.rr-date { white-space: nowrap; }

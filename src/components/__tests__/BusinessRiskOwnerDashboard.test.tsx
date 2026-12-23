@@ -89,7 +89,7 @@ describe("BusinessRiskOwnerDashboard compliance copy (#90)", () => {
     const user = userEvent.setup();
     render(<BusinessRiskOwnerDashboard businessUnits={[]} frameworks={[iso, nis2]} />);
     expect(await screen.findByText("Finding")).toBeInTheDocument();
-    expect(screen.getByText("Source: Audit finding")).toBeInTheDocument();
+    expect(screen.getByText(/· Audit finding$/)).toBeInTheDocument();
 
     expect(screen.getByRole("tab", { name: /All sources/ })).toHaveTextContent("2");
     await user.click(screen.getByRole("tab", { name: /Ad hoc/ }));

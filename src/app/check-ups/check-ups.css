@@ -20,3 +20,5 @@
 .cu-lock { margin-top: 12px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--hc-line-soft); background: var(--hc-raised); color: var(--rg-muted); font-size: 0.86rem; }
 .cu .hc-hero > * { min-width: 0; }
 @media (max-width: 760px) { .cu .hc-hero { grid-template-columns: minmax(0, 1fr); } }
+/* Stacked: the list scrolls in itself, so the open Check-up is not pushed a whole list down. */
+@media (max-width: 900px) { .cu .cu-list { max-height: 42vh; overflow-y: auto; } }

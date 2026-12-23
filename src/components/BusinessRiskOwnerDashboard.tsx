@@ -11,7 +11,7 @@ import { frameworkLabel } from "@/lib/framework-label";
 import { formatCompliancePercentage } from "@/lib/requirement-status-rules";
 import { RISK_SOURCES, RISK_SOURCE_LABELS, type RiskSourceValue } from "@/lib/risk-source";
 import { RiskAppetiteRollup } from "@/components/RiskAppetiteRollup";
-import { onboardingStatusTone, riskStatusTone } from "@/lib/status-tones";
+import { onboardingStatusTone, riskSeverityTone, riskStatusTone } from "@/lib/status-tones";
 import { ONBOARDING_STATUS_LABEL } from "@/lib/internal-audit-system-filter";
 import type { OnboardingStatus } from "@prisma/client";
 
@@ -34,6 +34,9 @@ const PORTFOLIO_STATUS_ORDER = ["DRAFT", "IN_REVIEW", "APPROVED", "REJECTED", "O
 
 /** The lifecycle label of a status (Approved shows as ATO); an unknown value is shown as it is. */
 const statusText = (status: string) => ONBOARDING_STATUS_LABEL[status as OnboardingStatus] ?? status;
+
+/** An enum value as a word: "OPEN" is "Open". */
+const word = (value: string) => value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ");
 
 type Risk = {
   id: string;
@@ -153,14 +156,16 @@ function Risks({ risks }: { risks: Risk[] }) {
               <li key={risk.id}>
                 <div className="t">
                   <span>{risk.title}</span>
-                  <StatusChip tone={riskStatusTone(risk.status as Parameters<typeof riskStatusTone>[0])}>{risk.status}</StatusChip>
+                  <StatusChip tone={riskStatusTone(risk.status as Parameters<typeof riskStatusTone>[0])}>{word(risk.status)}</StatusChip>
                 </div>
-                <p className="bro-note">System: {risk.system.name}</p>
-                <p className="bro-note">{risk.description}</p>
                 <p className="bro-note">
-                  Severity: {risk.severity} · Likelihood: {risk.likelihood}
+                  {risk.system.name} · {RISK_SOURCE_LABELS[risk.source]}
                 </p>
-                <p className="bro-note">Source: {RISK_SOURCE_LABELS[risk.source]}</p>
+                <p>{risk.description}</p>
+                <div className="t">
+                  <StatusChip tone={riskSeverityTone(risk.severity)}>{`Severity ${word(risk.severity)}`}</StatusChip>
+                  <StatusChip tone="neutral">{`Likelihood ${word(risk.likelihood)}`}</StatusChip>
+                </div>
                 {risk.controlAssessment && (
                   <p className="bro-note">
                     Originated from {risk.controlAssessment.control.code} — {risk.controlAssessment.control.title}
@@ -229,7 +234,7 @@ export function BusinessRiskOwnerDashboard({
       <section className="hc-hero" aria-labelledby="bro-title">
         <div>
           <span className="hc-eyebrow">Business Risk Owner</span>
-          <h1 id="bro-title">Business Risk Owner Dashboard</h1>
+          <h1 id="bro-title">My Business Risks</h1>
           <p className="hc-lede">
             Compliance percentage (Requirements met, per Framework), System portfolio, and Risks for Systems within your assigned Business Unit(s) and
             Framework(s).
