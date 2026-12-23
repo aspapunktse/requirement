@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@/components/ui/Button";
 import { SUMMARY_MAX, TITLE_MAX } from "@/lib/regulatory-change-rules";
 
 export type FrameworkChoice = { id: string; label: string; owners: { id: string; name: string }[] };
@@ -18,10 +17,7 @@ export type RegulatoryChangeFormValues = {
   actionDeadline: string;
 };
 
-const FIELD = "rounded-[var(--rg-radius-md)] border border-rg-line bg-rg-surface p-2 text-sm text-rg-ink";
-const LABEL = "flex flex-col gap-1 font-semibold text-rg-ink";
-
-/** Records or changes a Regulatory Change (#630): minimal. `change` set means an edit (PATCH; the Framework is fixed). */
+/** Records or changes a Regulatory Change (#630, styled per #632). `change` set means an edit (PATCH; the Framework is fixed). */
 export function RegulatoryChangeForm({ change, frameworks, currentUserId }: { change?: RegulatoryChangeFormValues; frameworks: FrameworkChoice[]; currentUserId: string }) {
   const router = useRouter();
   const [frameworkId, setFrameworkId] = useState(change?.frameworkId ?? "");
@@ -70,10 +66,10 @@ export function RegulatoryChangeForm({ change, frameworks, currentUserId }: { ch
   }
 
   return (
-    <form onSubmit={submit} aria-label={change ? "Edit Regulatory Change" : "New Regulatory Change"} className="flex max-w-3xl flex-col gap-4 rounded-2xl border border-rg-line bg-rg-surface p-5">
-      <label className={LABEL}>
+    <form onSubmit={submit} aria-label={change ? "Edit Regulatory Change" : "New Regulatory Change"} className="rc-form">
+      <label>
         Framework
-        <select className={FIELD} value={frameworkId} onChange={(event) => changeFramework(event.target.value)} disabled={change !== undefined} required>
+        <select value={frameworkId} onChange={(event) => changeFramework(event.target.value)} disabled={change !== undefined} required>
           <option value="">Choose a Framework</option>
           {frameworks.map((entry) => (
             <option key={entry.id} value={entry.id}>
@@ -82,50 +78,54 @@ export function RegulatoryChangeForm({ change, frameworks, currentUserId }: { ch
           ))}
         </select>
       </label>
-      <label className={LABEL}>
+      <label>
         Title
-        <input className={FIELD} value={title} onChange={(event) => setTitle(event.target.value)} maxLength={TITLE_MAX} required />
+        <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={TITLE_MAX} required />
       </label>
-      <label className={LABEL}>
+      <label>
         Source link
-        <input className={FIELD} type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} required />
+        <input type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} required />
       </label>
-      <label className={LABEL}>
+      <label>
         Summary
-        <textarea className={FIELD} value={summary} onChange={(event) => setSummary(event.target.value)} maxLength={SUMMARY_MAX} rows={4} required />
+        <textarea value={summary} onChange={(event) => setSummary(event.target.value)} maxLength={SUMMARY_MAX} rows={4} required />
       </label>
-      <label className={LABEL}>
-        Publication date
-        <input className={FIELD} type="date" value={publicationDate} onChange={(event) => setPublicationDate(event.target.value)} required />
-      </label>
-      <label className={LABEL}>
-        Effective date
-        <input className={FIELD} type="date" value={effectiveDate} onChange={(event) => setEffectiveDate(event.target.value)} required />
-      </label>
-      <label className={LABEL}>
-        Owner
-        <select className={FIELD} value={ownerId} onChange={(event) => setOwnerId(event.target.value)} required>
-          <option value="">Choose an owner</option>
-          {owners.map((user) => (
-            <option key={user.id} value={user.id}>
-              {user.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className={LABEL}>
-        Action deadline
-        <input className={FIELD} type="date" value={actionDeadline} onChange={(event) => setActionDeadline(event.target.value)} required />
-      </label>
+      <div className="two">
+        <label>
+          Publication date
+          <input type="date" value={publicationDate} onChange={(event) => setPublicationDate(event.target.value)} required />
+        </label>
+        <label>
+          Effective date
+          <input type="date" value={effectiveDate} onChange={(event) => setEffectiveDate(event.target.value)} required />
+        </label>
+      </div>
+      <div className="two">
+        <label>
+          Owner
+          <select value={ownerId} onChange={(event) => setOwnerId(event.target.value)} required>
+            <option value="">Choose an owner</option>
+            {owners.map((user) => (
+              <option key={user.id} value={user.id}>
+                {user.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Action deadline
+          <input type="date" value={actionDeadline} onChange={(event) => setActionDeadline(event.target.value)} required />
+        </label>
+      </div>
       {error && (
-        <p role="alert" className="text-sm text-rg-danger">
+        <p role="alert" className="rc-err">
           {error}
         </p>
       )}
-      <div>
-        <Button type="submit" variant="primary" disabled={saving}>
+      <div className="rc-actions">
+        <button type="submit" className="hc-btn primary" disabled={saving}>
           {saving ? "Saving…" : change ? "Save changes" : "Record change"}
-        </Button>
+        </button>
       </div>
     </form>
   );
