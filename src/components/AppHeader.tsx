@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Icon } from "@/components/HomeGraphics";
 import { JumpPalette, usePaletteToggle, type PaletteItem } from "@/components/JumpPalette";
 import type { PublicUser } from "@/lib/acting-user";
 import { ADMIN_PAGES, GO_TO_GROUP, currentNavKey, goToPaletteItems, navItemsFor, type NavItem } from "@/components/app-nav";
+import { fitNavItems } from "@/components/nav-fit";
 import { usePageRegistration, type PageRegistration } from "@/components/PaletteProvider";
 import { RoleSwitcher, UserChip } from "@/components/RoleSwitcher";
 import { ModeSwitch } from "@/components/ModeSwitch";
@@ -122,6 +123,31 @@ function MenuLink({ href, label, current }: { href: string; label: string; curre
 
 const onAdminPage = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
+function AdminPageLinks({ pathname }: { pathname: string }) {
+  return ADMIN_PAGES.map((page) => <MenuLink key={page.href} href={page.href} label={page.label} current={onAdminPage(pathname, page.href)} />);
+}
+
+/** The Admin pages under an "Admin" heading, in a menu that lists other pages too. */
+function AdminGroup({ pathname }: { pathname: string }) {
+  return (
+    <nav aria-label="Admin pages" className="mt-1 grid gap-0.5 border-t border-rg-line pt-1">
+      <span className="px-2.5 pt-1 pb-0.5 text-[11px] font-bold tracking-wider text-rg-muted uppercase">Admin</span>
+      <AdminPageLinks pathname={pathname} />
+    </nav>
+  );
+}
+
+/** A main item's content; Admin, which opens a menu, has the caret. */
+function ItemLabel({ item }: { item: NavItem }) {
+  return (
+    <>
+      <Icon name={item.icon} size={16} />
+      {item.label}
+      {!item.href && <Chevron />}
+    </>
+  );
+}
+
 function AdminMenu({ item, current, pathname }: { item: NavItem; current: boolean; pathname: string }) {
   return (
     <PopoverMenu
@@ -129,27 +155,132 @@ function AdminMenu({ item, current, pathname }: { item: NavItem; current: boolea
       current={current}
       buttonClassName={`${NAV_ITEM} cursor-pointer`}
       panelClassName={`${PANEL} left-0 w-64`}
-      label={
-        <>
-          <Icon name={item.icon} size={16} />
-          {item.label}
-          <Chevron />
-        </>
-      }
+      label={<ItemLabel item={item} />}
     >
       <nav aria-label="Admin pages" className="grid gap-0.5">
-        {ADMIN_PAGES.map((page) => (
-          <MenuLink key={page.href} href={page.href} label={page.label} current={onAdminPage(pathname, page.href)} />
-        ))}
+        <AdminPageLinks pathname={pathname} />
       </nav>
     </PopoverMenu>
+  );
+}
+
+function MoreLabel() {
+  return (
+    <>
+      More
+      <Chevron />
+    </>
+  );
+}
+
+const subscribeNever = () => () => {};
+/** Whether the widths can be measured: never on the server, so the server's HTML and hydration agree. */
+const useCanMeasure = () =>
+  useSyncExternalStore(subscribeNever, () => typeof ResizeObserver !== "undefined", () => false);
+
+/** The space between inline items (`gap-x-0.5`). */
+const NAV_GAP = 2;
+
+/**
+ * The inline main navigation, shown from 1401px (#697): as many items as fit its width, the rest under "More".
+ * Widths come from a hidden copy of every item, so an item under "More" can come back. Until measured (the
+ * server's HTML) all items are there, and those that don't fit wrap onto a clipped second line, which shows
+ * if focus gets into it, so the page never scrolls sideways and focus is never invisible.
+ */
+function MainNav({ items, currentKey, pathname }: { items: NavItem[]; currentKey: string | null; pathname: string }) {
+  const navRef = useRef<HTMLElement>(null);
+  const copyRef = useRef<HTMLDivElement>(null);
+  const canMeasure = useCanMeasure();
+  const [fitting, setFitting] = useState<number | null>(null);
+  const itemKeys = items.map((item) => item.key).join();
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const copy = copyRef.current;
+    if (!canMeasure || !nav || !copy) return;
+    let active = true;
+    function measure() {
+      if (!active || !nav || !copy) return;
+      const available = nav.getBoundingClientRect().width;
+      // No width: the navigation is hidden (the collapsed menu is showing). Measured when it gets one.
+      if (available === 0) return;
+      const widths = [...copy.children].map((child) => child.getBoundingClientRect().width);
+      const more = widths.pop() ?? 0;
+      setFitting(fitNavItems(widths, more, available, NAV_GAP));
+    }
+    measure();
+    // The nav's width follows the window and the controls on the right; the copy's follows the font, so a
+    // font that finishes loading or a theme with another font measures again too.
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    observer.observe(copy);
+    document.fonts?.ready.then(measure);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [canMeasure, itemKeys, currentKey]);
+
+  const measured = fitting !== null;
+  const shown = measured ? items.slice(0, fitting) : items;
+  const rest = measured ? items.slice(fitting) : [];
+  const restHasCurrent = rest.some((item) => item.key === currentKey);
+
+  return (
+    <nav ref={navRef} aria-label="Main" className="relative hidden min-w-0 flex-1 min-[1401px]:block">
+      <div className={`-m-1 flex h-[42px] items-center gap-x-0.5 p-1 ${measured ? "" : "flex-wrap content-start gap-y-4 overflow-hidden focus-within:overflow-visible"}`}>
+        {shown.map((item) =>
+          item.href ? (
+            <Link key={item.key} href={item.href} title={item.title} aria-current={item.key === currentKey ? "page" : undefined} className={NAV_ITEM}>
+              <ItemLabel item={item} />
+            </Link>
+          ) : (
+            <AdminMenu key={item.key} item={item} current={item.key === currentKey} pathname={pathname} />
+          ),
+        )}
+        {rest.length > 0 && (
+          <PopoverMenu
+            id="more-menu"
+            current={restHasCurrent}
+            buttonClassName={`${NAV_ITEM} cursor-pointer`}
+            panelClassName={`${PANEL} right-0 max-h-[calc(100vh-80px)] w-64 overflow-y-auto`}
+            label={
+              <>
+                <MoreLabel />
+                {restHasCurrent && <span className="sr-only">, holds the current page</span>}
+              </>
+            }
+          >
+            {rest.map(
+              (item) => item.href && <MenuLink key={item.key} href={item.href} label={item.title ?? item.label} current={item.key === currentKey} />,
+            )}
+            {rest.some((item) => item.key === "admin") && <AdminGroup pathname={pathname} />}
+          </PopoverMenu>
+        )}
+      </div>
+      {canMeasure && (
+        <div aria-hidden inert className="pointer-events-none invisible absolute inset-0 overflow-hidden">
+          {/* Every item, then "More" in its widest (current) style. */}
+          <div ref={copyRef} data-nav-measure className="flex w-max">
+            {items.map((item) => (
+              <span key={item.key} aria-current={item.key === currentKey ? "page" : undefined} className={NAV_ITEM}>
+                <ItemLabel item={item} />
+              </span>
+            ))}
+            <span aria-current="page" className={NAV_ITEM}>
+              <MoreLabel />
+            </span>
+          </div>
+        </div>
+      )}
+    </nav>
   );
 }
 
 /**
  * The app header (#65, #256): the wordmark on the left, the main navigation with the current part of the app
  * marked, "Jump to" (Ctrl+K) and the acting user. Items a role can't open are left out. Up to 1400px wide the
- * navigation collapses into a menu button showing the current page. The header owns the one Ctrl+K palette:
+ * navigation collapses into a menu button showing the current page; wider, items that don't fit go under "More". The header owns the one Ctrl+K palette:
  * a page's own items (registered through `PaletteProvider`) come first, then the "Go to" pages.
  * On the sign-in page (`/`) only the wordmark shows, so the tile picker is the single way to choose a user there.
  */
@@ -215,7 +346,8 @@ ${user?.id ?? ""}`;
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2 border-b border-rg-line bg-rg-surface px-4 py-2.5 sm:px-5 sm:py-3">
-      <div className="flex min-w-0 items-center gap-3 min-[1401px]:gap-5">
+      {/* From 1401px this takes what the controls leave; its minimum (logo and "More") is what wraps them. */}
+      <div className="flex min-w-0 items-center gap-3 min-[1401px]:min-w-[270px] min-[1401px]:flex-1 min-[1401px]:gap-5">
         <Link
           href={isSignIn ? "/" : "/home"}
           className={`flex shrink-0 items-center gap-3 rounded-[10px] text-rg-ink no-underline ${FOCUS}`}
@@ -232,24 +364,7 @@ ${user?.id ?? ""}`;
 
         {!isSignIn && items.length > 0 && (
           <>
-            <nav aria-label="Main" className="hidden items-center gap-0.5 min-[1401px]:flex">
-              {items.map((item) =>
-                item.href ? (
-                  <Link
-                    key={item.key}
-                    href={item.href}
-                    title={item.title}
-                    aria-current={item.key === currentKey ? "page" : undefined}
-                    className={NAV_ITEM}
-                  >
-                    <Icon name={item.icon} size={16} />
-                    {item.label}
-                  </Link>
-                ) : (
-                  <AdminMenu key={item.key} item={item} current={item.key === currentKey} pathname={pathname} />
-                ),
-              )}
-            </nav>
+            <MainNav items={items} currentKey={currentKey} pathname={pathname} />
 
             <div className="min-w-0 min-[1401px]:hidden">
               <PopoverMenu
@@ -279,14 +394,7 @@ ${user?.id ?? ""}`;
                     <Chevron />
                   </button>
                 </div>
-                {items.some((item) => item.key === "admin") && (
-                  <nav aria-label="Admin pages" className="mt-1 grid gap-0.5 border-t border-rg-line pt-1">
-                    <span className="px-2.5 pt-1 pb-0.5 text-[11px] font-bold tracking-wider text-rg-muted uppercase">Admin</span>
-                    {ADMIN_PAGES.map((adminPage) => (
-                      <MenuLink key={adminPage.href} href={adminPage.href} label={adminPage.label} current={onAdminPage(pathname, adminPage.href)} />
-                    ))}
-                  </nav>
-                )}
+                {items.some((item) => item.key === "admin") && <AdminGroup pathname={pathname} />}
               </PopoverMenu>
             </div>
           </>
@@ -294,7 +402,7 @@ ${user?.id ?? ""}`;
       </div>
 
       {!isSignIn && (
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5 min-[1401px]:ml-auto">
           {user && (
             <button type="button" onClick={openJump} aria-keyshortcuts="Control+K" aria-label="Jump to" className={BUTTON}>
               <Icon name="search" size={16} />
