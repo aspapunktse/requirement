@@ -9,6 +9,9 @@ import { prisma } from "@/lib/prisma";
  * gone from the schema, so each test adds it back inside a transaction, creates its fixtures, runs the migration's own `DO` block
  * (read from the SQL file, so the test cannot drift from it) and asserts, then rolls everything back by throwing. Nothing is
  * left in the database, and the base Framework's flag is never touched.
+ *
+ * The data step links every System, and the other test files create and delete Systems in the same database while it runs (#708:
+ * a System deleted mid-statement is a foreign key violation). So the block gets a `System` table of its own, see `ownSystems`.
  */
 const sql = readFileSync(path.join(process.cwd(), "prisma/migrations/20261128100000_boundary_statement_of_applicability/migration.sql"), "utf8");
 const DATA_STEP = /DO \$\$[\s\S]*?END \$\$;/.exec(sql)?.[0] ?? "";
@@ -28,6 +31,16 @@ async function inRolledBackTransaction(run: (tx: Prisma.TransactionClient) => Pr
   ).rejects.toThrow(ROLLBACK);
 }
 
+/**
+ * A temporary "System" table holding just these ids, dropped with the transaction. The data step names its tables without a schema,
+ * and Postgres looks in the temporary schema first, so to the block these are all the Systems there are. Prisma's own queries name
+ * `public`, so they still see the real table, which is also what the block's foreign keys refer to.
+ */
+async function ownSystems(tx: Prisma.TransactionClient, ids: string[]) {
+  await tx.$executeRawUnsafe('CREATE TEMPORARY TABLE "System" ("id" TEXT NOT NULL) ON COMMIT DROP');
+  for (const id of ids) await tx.$executeRaw`INSERT INTO pg_temp."System" ("id") VALUES (${id})`;
+}
+
 async function fixtures(tx: Prisma.TransactionClient) {
   const base = await tx.framework.findFirstOrThrow({ where: { isBase: true } });
   const other = await tx.framework.create({ data: { name: `Test 420 mig other ${suffix}`, version: "1", status: "PUBLISHED" } });
@@ -39,8 +52,12 @@ async function fixtures(tx: Prisma.TransactionClient) {
   const requirement = async (frameworkId: string, code: string, controlIds: string[]) =>
     (await tx.requirement.create({ data: { frameworkId, code: `T420M-${code}-${suffix}`, section: "Test", title: code, text: "t", mappings: { create: controlIds.map((controlId) => ({ controlId, coverage: "FULL" as const })) } } })).id;
   const owner = await tx.user.create({ data: { email: `test-420-mig-${suffix}@example.com`, name: "Test 420 mig", role: "SYSTEM_OWNER" } });
-  const system = await tx.system.create({ data: { name: `Test 420 mig system ${suffix}`, ownerId: owner.id } });
-  return { base, other, control, requirement, system };
+  const system = async (name: string) => (await tx.system.create({ data: { name: `Test 420 mig system ${name} ${suffix}`, ownerId: owner.id } })).id;
+  const systemIds = [await system("A"), await system("B")];
+  // A System the block cannot see: were its "System" the real table, this one would be linked too.
+  await system("unseen");
+  await ownSystems(tx, systemIds);
+  return { base, other, control, requirement, systemIds };
 }
 
 const boundaryNamed = (tx: Prisma.TransactionClient, like: string) =>
@@ -53,7 +70,7 @@ describe("the ISMS Boundary migration's data step (#420)", { timeout: 90_000 }, 
 
   it("creates the Boundary with the base Framework and every System, and copies the justifications onto the base Requirements", async () => {
     await inRolledBackTransaction(async (tx) => {
-      const { base, other, control, requirement, system } = await fixtures(tx);
+      const { base, other, control, requirement, systemIds } = await fixtures(tx);
       const single = await control("SINGLE", "  Not used here  ");
       const twoA = await control("TWOA", "Out of scope");
       const twoB = await control("TWOB", "Handled elsewhere");
@@ -72,8 +89,8 @@ describe("the ISMS Boundary migration's data step (#420)", { timeout: 90_000 }, 
       const boundary = await boundaryNamed(tx, existing === 0 ? "ISMS scope (ISO 27001)" : "ISMS scope (ISO 27001) (migrated)");
       expect(boundary).not.toBeNull();
       expect(boundary!.frameworks.map((f) => f.frameworkId)).toEqual([base.id]);
-      expect(boundary!.systems.map((s) => s.systemId)).toContain(system.id);
-      expect(boundary!.systems.length).toBe(await tx.system.count());
+      // Every System the block can see, and no other.
+      expect(boundary!.systems.map((s) => s.systemId).sort()).toEqual([...systemIds].sort());
       expect(boundary!.retiredAt).toBeNull();
       const text = new Map(boundary!.exclusionJustifications.map((j) => [j.requirementId, j.text]));
       expect(text.get(rSingle)).toBe("Not used here");
