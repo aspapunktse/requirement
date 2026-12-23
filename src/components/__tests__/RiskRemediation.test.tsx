@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { OrganizationRiskList } from "../OrganizationRiskList";
-import type { Risk } from "../RiskList";
+import { OrganizationRiskList, type OrganizationRisk } from "../OrganizationRiskList";
 
-const risk: Risk = {
+const risk: OrganizationRisk = {
+  createdAt: "2026-01-02",
+  controlCode: null,
   id: "r1",
   title: "Unpatched server",
   description: "Found wanting",
@@ -29,9 +30,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Renders the register and opens the Risk's panel. */
+function show(canManage: boolean) {
+  render(<OrganizationRiskList initialRisks={[risk]} canManage={canManage} canOpenCheckUp owners={[]} today="2026-06-01" />);
+  fireEvent.click(screen.getByRole("button", { name: risk.title }));
+}
+
 describe("Risk deadline and remediation milestones (#456)", () => {
   it("shows the deadline and the milestones to someone who may only read", () => {
-    render(<OrganizationRiskList initialRisks={[risk]} canManage={false} canOpenCheckUp owners={[]} />);
+    show(false);
     expect(screen.getByText("Deadline: 2027-03-31")).toBeInTheDocument();
     expect(screen.getByText("Order the patch")).toBeInTheDocument();
     expect(screen.getByText("completed 2027-02-10")).toBeInTheDocument();
@@ -44,7 +51,7 @@ describe("Risk deadline and remediation milestones (#456)", () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ risk: after }) });
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
-    render(<OrganizationRiskList initialRisks={[risk]} canManage canOpenCheckUp owners={[]} />);
+    show(true);
 
     expect(screen.queryByRole("button", { name: "Delete milestone Test the patch" })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(`New milestone for ${risk.title}`), "Restart");
@@ -74,7 +81,7 @@ describe("Risk deadline and remediation milestones (#456)", () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ risk: { ...risk, deadline: null } }) });
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
-    render(<OrganizationRiskList initialRisks={[risk]} canManage canOpenCheckUp owners={[]} />);
+    show(true);
     fireEvent.change(screen.getByLabelText(`Deadline for ${risk.title}`), { target: { value: "" } });
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -84,7 +91,7 @@ describe("Risk deadline and remediation milestones (#456)", () => {
   it("shows the server's refusal and keeps the milestones", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "A completed milestone can't be deleted" }) }));
     const user = userEvent.setup();
-    render(<OrganizationRiskList initialRisks={[risk]} canManage canOpenCheckUp owners={[]} />);
+    show(true);
     await user.click(screen.getByRole("button", { name: "Delete milestone Order the patch" }));
     expect(await screen.findByText("A completed milestone can't be deleted")).toBeInTheDocument();
     expect(screen.getByText("Order the patch")).toBeInTheDocument();

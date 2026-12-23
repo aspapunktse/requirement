@@ -4,8 +4,7 @@ import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
 import { canManageOrganizationRisks, canReadOrganizationRisks, getOrganizationRisks } from "@/lib/risks";
 import { canReadInternalAudits } from "@/lib/internal-audit-rules";
-import { OrganizationRiskList } from "@/components/OrganizationRiskList";
-import type { Risk } from "@/components/RiskList";
+import { OrganizationRiskList, type OrganizationRisk } from "@/components/OrganizationRiskList";
 
 /**
  * The Organization Risks (PRD 0001 F-IA.7, #157): Risks that belong to no System, opened by an
@@ -32,7 +31,8 @@ export default async function OrganizationRisksPage() {
       prisma.user.findMany({ where: ACTIVE_USER, select: { id: true, name: true }, orderBy: { name: "asc" } })
       : Promise.resolve([]),
   ]);
-  const risks: Risk[] = rows.map((risk) => ({
+  const canOpenCorrectiveAction = canReadCorrectiveAction(user);
+  const risks: OrganizationRisk[] = rows.map((risk) => ({
     id: risk.id,
     title: risk.title,
     description: risk.description,
@@ -44,18 +44,24 @@ export default async function OrganizationRisksPage() {
     ownerId: risk.ownerId,
     owner: risk.owner && { id: risk.owner.id, name: risk.owner.name },
     controlAssessment: null,
-    checkUp: risk.checkUp && { id: risk.checkUp.id },
+    // The Corrective Action's id only reaches the roles that may read it.
+    checkUp: risk.checkUp && { id: risk.checkUp.id, correctiveAction: canOpenCorrectiveAction ? risk.checkUp.correctiveAction : null },
+    controlCode: risk.checkUp?.control.code ?? null,
+    createdAt: risk.createdAt.toISOString(),
+    deadline: risk.deadline?.toISOString() ?? null,
+    milestones: risk.milestones.map((m) => ({ id: m.id, title: m.title, plannedDate: m.plannedDate.toISOString(), completedDate: m.completedDate?.toISOString() ?? null })),
   }));
 
   return (
-    <div className="mx-auto max-w-4xl p-6">
-      <h1 className="mb-1 text-2xl">Organization Risks</h1>
-      <p className="mb-4 text-sm text-rg-muted">
-        Risks that belong to no System: an Internal Auditor&apos;s Nonconformity on the Organization&apos;s own implementation of a Control opens one,
-        and it links to that finding.
-        {canManage ? "" : " You can read them; a Risk Owner or an Admin manages them."}
-      </p>
-      <OrganizationRiskList initialRisks={risks} canManage={canManage} canOpenCheckUp={canReadInternalAudits(user)} canOpenCorrectiveAction={canReadCorrectiveAction(user)} owners={owners} />
-    </div>
+    <OrganizationRiskList
+      // Keyed on the acting user, so switching user starts from a clean state.
+      key={user.id}
+      initialRisks={risks}
+      canManage={canManage}
+      canOpenCheckUp={canReadInternalAudits(user)}
+      canOpenCorrectiveAction={canOpenCorrectiveAction}
+      owners={owners}
+      today={new Date().toISOString().slice(0, 10)}
+    />
   );
 }
