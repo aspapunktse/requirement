@@ -29,6 +29,8 @@ export type HomeTask = {
   days: number | null;
   /** The one primary action of the row, e.g. "Reply". */
   action: string;
+  /** A Risk the Risk Owner is the owner of, listed first by urgency (#699). Set for that role only. */
+  ownRisk?: boolean;
 };
 
 export type HomeStatTone = "warn" | "danger" | "ok";

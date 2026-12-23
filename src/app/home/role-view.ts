@@ -133,6 +133,8 @@ type RoleViewDraft = {
   picture?: HomePicture;
   /** When each review the Reviewer waits on was submitted, for the trend of its figures. */
   reviewStarts?: Date[];
+  /** The Risks the Risk Owner owns, by id (`Risk.ownerId`), which their list puts first (#699). */
+  ownRiskIds?: Set<string>;
 };
 
 /**
@@ -472,7 +474,7 @@ export async function roleView(user: { id: string; name: string; role: UserRole 
     lede: view.lede,
     ...(view.scope && { scope: view.scope }),
     stats,
-    tasks: tasks.map((row) => toHomeTask(row, user.role, now)),
+    tasks: tasks.map((row) => ({ ...toHomeTask(row, user.role, now), ...(view.ownRiskIds?.has(row.id) && { ownRisk: true }) })),
     tiles: view.tiles,
     picture,
     activity,
@@ -700,6 +702,7 @@ async function roleOwnView(user: { id: string; name: string; role: UserRole }, r
         ],
         picture: riskHeatPicture(openRisks),
         tasks: riskAndQueryTasks(openRisks, openQueries),
+        ownRiskIds: new Set(openRisks.filter((risk) => risk.ownerId === user.id).map((risk) => risk.id)),
         tiles: [{ title: "Browse Systems", description: "Every System across every status.", href: "/systems" }],
       };
     }

@@ -106,6 +106,9 @@ button.hc-stat:hover .k em, button.hc-stat[aria-pressed="true"] .k em, button.hc
 .hc-task:hover .go, .hc-task:focus-within .go, .hc-task.you .go { opacity: 1; transform: none; }
 /* The action link stretches over the whole row, so the row is one click target. */
 .hc-task .go::after { content: ""; position: absolute; inset: 0; }
+.hc-more { display: flex; justify-content: center; padding: 8px 18px 10px; border-top: 1px solid var(--hc-line-soft); }
+/* Room for the sticky app header when collapsing scrolls the button back into view. */
+.hc-more button { scroll-margin-block: 80px; }
 @keyframes hc-rise { from { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 640px) {
   .hc-task { grid-template-columns: 32px minmax(0, 1fr) auto; }

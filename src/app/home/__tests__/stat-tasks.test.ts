@@ -151,6 +151,21 @@ describe("roleView: a stat card carries exactly the tasks it counts (#696)", () 
     expect(cardTasks(view, "Open questions").every((t) => t.kind === "Query")).toBe(true);
   });
 
+  it("marks the Risks a Risk Owner owns, and marks none for another role (#699)", async () => {
+    const riskOwner = await makeUser("own-risk-owner", "RISK_OWNER");
+    const admin = await makeUser("own-admin", "ADMIN");
+    const system = await makeSystem(admin.id, "own risks");
+    const own = await openRisk(system.id, "mine", riskOwner.id);
+    const adminsOwn = await openRisk(system.id, "admin's", admin.id);
+
+    const marked = (await roleView(riskOwner)).tasks.filter((t) => t.ownRisk).map((t) => t.id);
+
+    expect(marked).toEqual([own.id]);
+    const adminTasks = (await roleView(admin)).tasks;
+    expect(adminTasks.map((t) => t.id)).toContain(adminsOwn.id);
+    expect(adminTasks.filter((t) => t.ownRisk)).toEqual([]);
+  });
+
   it("Business Risk Owner: 'Open risks in scope' leaves out a Risk they own outside the scope", async () => {
     const owner = await makeUser("bro", "BUSINESS_RISK_OWNER", { businessUnitScopes: { connect: [{ id: unitId }] } });
     const other = await makeUser("bro-system-owner", "SYSTEM_OWNER");

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withHeader } from "@/components/__tests__/with-header";
@@ -247,6 +247,91 @@ describe("HomeCommandCenter: My tasks", () => {
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(rowTitles()).toEqual(["A.8.5 Secure authentication"]);
     expect(screen.getByRole("button", { name: /Needing attention/ })).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("HomeCommandCenter: long lanes (#699)", () => {
+  const many = (prefix: string, n: number, over: Partial<HomeTask> = {}) =>
+    Array.from({ length: n }, (_, i) => task({ id: `${prefix}${i + 1}`, kind: "Risk", title: `${prefix} ${i + 1}`, days: n - i, ...over }));
+  const LONG = [...many("Now", 11), ...many("Later", 9, { lane: "soon" }), ...many("Wait", 8, { lane: "waiting" })];
+  const lane = (name: string) => within(screen.getByRole("region", { name }));
+  const rows = (name: string) => [...screen.getByRole("region", { name }).querySelectorAll("li b")].map((b) => b.textContent);
+
+  it("shows 8 of a longer lane with a button naming its total, leaves a lane of 8 as it is, and keeps the full counts", () => {
+    render(<HomeCommandCenter view={view({ tasks: LONG })} />);
+    expect(rows("Your move")).toHaveLength(8);
+    expect(rows("Coming up")).toHaveLength(8);
+    expect(rows("Waiting on others")).toHaveLength(8);
+    expect(lane("Your move").getByRole("button", { name: "Show all 11" })).toHaveAttribute("aria-expanded", "false");
+    expect(lane("Coming up").getByRole("button", { name: "Show all 9" })).toBeInTheDocument();
+    expect(lane("Waiting on others").queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Your move · 11/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /All/ })).toHaveTextContent("All28");
+    expect(screen.getByRole("img", { name: "11 of 28 tasks are your move" })).toBeInTheDocument();
+  });
+
+  it("expands one lane and collapses it again from the keyboard, keeping focus on the button", async () => {
+    const user = userEvent.setup();
+    render(<HomeCommandCenter view={view({ tasks: LONG })} />);
+    const button = lane("Your move").getByRole("button", { name: "Show all 11" });
+    button.focus();
+    await user.keyboard("{Enter}");
+    expect(rows("Your move")).toHaveLength(11);
+    expect(rows("Coming up")).toHaveLength(8);
+    expect(button).toHaveTextContent("Show fewer");
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(button.getAttribute("aria-controls")!)!.querySelectorAll("li")).toHaveLength(11);
+    await waitFor(() => expect(button).toHaveFocus());
+
+    await user.keyboard(" ");
+    expect(rows("Your move")).toHaveLength(8);
+    expect(button).toHaveTextContent("Show all 11");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it("searches the tasks that are not expanded", async () => {
+    const user = userEvent.setup();
+    render(<HomeCommandCenter view={view({ tasks: LONG })} />);
+    expect(screen.queryByText("Now 11")).not.toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox"), "now 11");
+    expect(rows("Your move")).toEqual(["Now 11"]);
+    expect(lane("Your move").queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("names the total of the current list on a pressed stat card", async () => {
+    const user = userEvent.setup();
+    const ids = LONG.slice(0, 10).map((t) => t.id);
+    render(<HomeCommandCenter view={view({ tasks: LONG, stats: [{ label: "Open risks", value: 10, taskIds: ids }] })} />);
+    await user.click(screen.getByRole("button", { name: /Open risks/ }));
+    expect(rows("Your move")).toHaveLength(8);
+    await user.click(screen.getByRole("button", { name: "Show all 10" }));
+    expect(rows("Your move")).toHaveLength(10);
+  });
+
+  it("limits the list the same way in an order without lanes", async () => {
+    const user = userEvent.setup();
+    render(<HomeCommandCenter view={view({ tasks: LONG })} />);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Order" }), "old");
+    expect(rowTitles()).toHaveLength(8);
+    await user.click(screen.getByRole("button", { name: "Show all 28" }));
+    expect(rowTitles()).toHaveLength(28);
+  });
+
+  it("puts a Risk Owner's own Risks first in their lane by urgency, and only by urgency", async () => {
+    const user = userEvent.setup();
+    const tasks = [
+      ...many("Other", 9, { tone: "danger" }),
+      task({ id: "mine", kind: "Risk", title: "Mine", tone: "warn", days: 1, ownRisk: true }),
+      task({ id: "mine-later", kind: "Risk", title: "Mine later", tone: "neutral", lane: "soon", days: 1, ownRisk: true }),
+      task({ id: "other-later", kind: "Risk", title: "Other later", tone: "warn", lane: "soon", days: 2 }),
+    ];
+    render(<HomeCommandCenter view={view({ role: "RISK_OWNER", tasks })} />);
+    expect(rows("Your move")[0]).toBe("Mine");
+    expect(rows("Coming up")).toEqual(["Mine later", "Other later"]);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Order" }), "old");
+    expect(rowTitles()[0]).toBe("Other 1");
+    expect(rowTitles()).not.toContain("Mine");
   });
 });
 
