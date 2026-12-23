@@ -257,6 +257,7 @@
 .sc-readonly dd { margin: 0; overflow-wrap: anywhere; }
 .sc-threads, .sc-msgs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .sc-thread { border: 1px solid var(--rg-line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; font-size: 0.86rem; }
+.sc-thread:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: 1px; }
 .sc-thread-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 @media (max-width: 640px) { .sc-drawer { width: 100vw; border-left: 0; } }
 @keyframes sc-fade { from { opacity: 0; } }

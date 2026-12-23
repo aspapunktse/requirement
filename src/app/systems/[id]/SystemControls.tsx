@@ -28,7 +28,7 @@ import {
 import type { SensitivityLevelInfo } from "@/lib/sensitivity-level";
 import { Stack } from "./Stack";
 import { currentControlCode, subscribeToHash, writeHash } from "./system-hash";
-import { controlHash, controlIsDone } from "./system-page-logic";
+import { controlHash, controlIsDone, queryIdFromSearch } from "./system-page-logic";
 import { CONTROL_STATUS_ORDER, SOURCE_COLOR, STATUS_COLOR, STATUS_TEXT } from "./system-page-types";
 
 /** The heading of the section that holds the stale Assessments. */
@@ -118,6 +118,9 @@ export function SystemControls({
   // without an event, and the drawer must still close when asked to.
   const [openCode, setOpenCode] = useState<string | null>(() => (typeof window === "undefined" ? null : currentControlCode()));
   const [refreshing, startRefresh] = useTransition();
+  // The Assessment Query the arriving URL named (#695), until the Control's drawer has taken it.
+  const [arrival, setArrival] = useState<{ code: string; queryId: string } | null>(null);
+  const arrivalRead = useRef(false);
   useEffect(() => subscribeToHash(() => setOpenCode(currentControlCode())), []);
   // A refresh can drop the Control from the URL (Next writes its own stored URL back); put it back.
   useEffect(() => {
@@ -135,6 +138,14 @@ export function SystemControls({
         if (cancelled) return;
         setRows((body.assessments ?? []).map(toAssessmentRow));
         setStaleRows((body.staleAssessments ?? []).map((assessment: StaleAssessmentApi) => toStaleRow(assessment)));
+        // Read the URL again: on a client-side navigation Next writes it only after the page's first render, so the
+        // state above may have read the page the user came from.
+        const code = currentControlCode();
+        setOpenCode((current) => current ?? code);
+        if (arrivalRead.current) return;
+        arrivalRead.current = true;
+        const queryId = queryIdFromSearch(window.location.search);
+        if (code && queryId) setArrival({ code, queryId });
       })
       .catch(() => {
         if (!cancelled) setLoadError("Failed to load the Controls");
@@ -232,6 +243,8 @@ export function SystemControls({
       readOnly={readOnly}
       editAccess={editAccess}
       sensitivityLevels={sensitivityLevels}
+      focusQueryId={arrival?.code === openRow.row.control.code ? arrival.queryId : null}
+      onQueryFocused={() => setArrival(null)}
       onClose={closeDrawer}
       onSaved={(assessment) => {
         updateRow(openRow.row.control.id, (row) => (openRow.stale ? { ...row, assessment } : withSavedAssessment(row, assessment)), openRow.stale);
