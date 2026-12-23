@@ -31,6 +31,7 @@ afterEach(() => {
   delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
 });
 
+/** Opens the page at the Query. The drawer takes focus in an effect after it appears, so assert focus with `waitFor`. */
 const arrive = async (queryId: string, props: Parameters<typeof renderControls>[0] = {}) => {
   window.history.replaceState(null, "", queryHref("s1", "A.5.1", queryId));
   renderControls(props);
@@ -44,7 +45,7 @@ describe("Arriving at an Assessment Query from a task (#695)", () => {
     const dialog = await arrive("q2");
     await waitFor(() => expect(scrolledTo()).toEqual(["q2"]));
     expect(scrolls[0].behavior).toBe("smooth");
-    expect(within(thread(dialog, "q2")).getByRole("textbox", { name: "Reply" })).toHaveFocus();
+    await waitFor(() => expect(within(thread(dialog, "q2")).getByRole("textbox", { name: "Reply" })).toHaveFocus());
   });
 
   it("focuses the Query itself for someone who can't reply, and keeps Tab inside the drawer", async () => {
@@ -65,7 +66,7 @@ describe("Arriving at an Assessment Query from a task (#695)", () => {
 
   it.each(["nope", "q3", "q9", '"]'])("ignores a Query that is unknown, resolved, another Control's or malformed (%s)", async (id) => {
     const dialog = await arrive(id);
-    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus());
     expect(scrolls).toEqual([]);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -95,7 +96,7 @@ describe("Arriving at an Assessment Query from a task (#695)", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     act(() => writeHash("#controls/A.5.1"));
     const again = await screen.findByRole("dialog");
-    expect(within(again).getByRole("button", { name: "Close" })).toHaveFocus();
+    await waitFor(() => expect(within(again).getByRole("button", { name: "Close" })).toHaveFocus());
     expect(scrolls).toHaveLength(count);
   });
 
@@ -105,7 +106,7 @@ describe("Arriving at an Assessment Query from a task (#695)", () => {
     const count = scrolls.length;
     act(() => writeHash("#controls/A.5.2"));
     const other = await screen.findByRole("dialog", { name: "Roles and responsibilities" });
-    expect(within(other).getByRole("button", { name: "Close" })).toHaveFocus();
+    await waitFor(() => expect(within(other).getByRole("button", { name: "Close" })).toHaveFocus());
     expect(scrolls).toHaveLength(count);
   });
 
@@ -116,6 +117,6 @@ describe("Arriving at an Assessment Query from a task (#695)", () => {
     window.history.replaceState(null, "", queryHref("s1", "A.5.1", "q2"));
     const dialog = await screen.findByRole("dialog", { name: "Policies for information security" });
     await waitFor(() => expect(scrolledTo()).toEqual(["q2"]));
-    expect(within(thread(dialog, "q2")).getByRole("textbox", { name: "Reply" })).toHaveFocus();
+    await waitFor(() => expect(within(thread(dialog, "q2")).getByRole("textbox", { name: "Reply" })).toHaveFocus());
   });
 });
