@@ -50,9 +50,8 @@ describe("Regulatory Change forms (#630)", () => {
   it("shows why a decision was refused", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Applicability has already been decided" }, { status: 409 })));
     render(<DecisionForm changeId="c1" />);
-    fireEvent.click(screen.getByLabelText("Applies"));
-    fill("Reason", "Because");
-    fireEvent.submit(screen.getByRole("form"));
+    fill("Reason (required)", "Because");
+    fireEvent.click(screen.getByRole("button", { name: "Applies" }));
     expect((await screen.findByRole("alert")).textContent).toContain("already been decided");
     expect(refresh).not.toHaveBeenCalled();
   });

@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@/components/ui/Button";
 
 /** Links, replaces or unlinks the Draft version that answers a Regulatory Change (#631). */
 export function VersionLink({ changeId, options, linkedId }: { changeId: string; options: { id: string; label: string }[]; linkedId: string | null }) {
@@ -41,16 +40,15 @@ export function VersionLink({ changeId, options, linkedId }: { changeId: string;
         send("PUT");
       }}
       aria-label="Link the revised version"
-      className="flex flex-wrap items-end gap-3 text-sm"
+      className="rc-form rc-actions"
     >
       {choices.length === 0 ? (
-        linkedId === null && <p className="text-rg-muted">There is no Draft Framework that supersedes this one to link.</p>
+        linkedId === null && <p className="rc-muted">There is no Draft Framework that supersedes this one to link.</p>
       ) : (
         <>
-          <label className="flex flex-col gap-1 font-semibold text-rg-ink">
+          <label>
             {linkedId ? "Replace with" : "Draft version"}
             <select
-              className="rounded-[var(--rg-radius-md)] border border-rg-line bg-rg-surface p-2 text-sm text-rg-ink"
               value={picked}
               onChange={(event) => setPicked(event.target.value)}
               required
@@ -63,18 +61,18 @@ export function VersionLink({ changeId, options, linkedId }: { changeId: string;
               ))}
             </select>
           </label>
-          <Button type="submit" variant="primary" disabled={saving || picked === ""}>
+          <button type="submit" className="hc-btn primary" disabled={saving || picked === ""}>
             Link
-          </Button>
+          </button>
         </>
       )}
       {linkedId && (
-        <Button type="button" variant="secondary" disabled={saving} onClick={() => send("DELETE")}>
+        <button type="button" className="hc-btn" disabled={saving} onClick={() => send("DELETE")}>
           Unlink
-        </Button>
+        </button>
       )}
       {error && (
-        <p role="alert" className="w-full text-rg-danger">
+        <p role="alert" className="rc-err">
           {error}
         </p>
       )}

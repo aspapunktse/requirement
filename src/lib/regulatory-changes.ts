@@ -71,11 +71,13 @@ export type RegulatoryChangeView = {
 export type RegulatoryChangeListItem = {
   id: string;
   title: string;
+  frameworkId: string;
   frameworkLabel: string;
+  ownerId: string;
   ownerName: string;
   status: RegulatoryChangeStatusValue;
   actionDeadline: string;
-  closed: boolean;
+  closedAt: string | null;
   overdue: boolean;
 };
 
@@ -139,30 +141,38 @@ async function toView(tx: Db, user: Actor, row: ChangeRow, now: Date): Promise<R
   };
 }
 
-/** The changes the viewer may read, open ones first and then by action deadline; and whether they can record one on any Framework. */
+/** The changes the viewer may read, open ones first and then by action deadline. Pass a RepeatableRead transaction. */
+export async function listReadableChanges(tx: Db, user: Actor, now: Date): Promise<RegulatoryChangeListItem[]> {
+  const rows = await tx.regulatoryChange.findMany({
+    where: readableWhere(user),
+    include: CHANGE_INCLUDE,
+    orderBy: [{ closedAt: { sort: "desc", nulls: "first" } }, { actionDeadline: "asc" }, { title: "asc" }, { id: "asc" }],
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    frameworkId: row.frameworkId,
+    frameworkLabel: frameworkLabel(row.framework),
+    ownerId: row.ownerId,
+    ownerName: row.owner.name,
+    status: row.status,
+    actionDeadline: toDay(row.actionDeadline),
+    closedAt: row.closedAt?.toISOString() ?? null,
+    overdue: isOverdue(row, now),
+  }));
+}
+
+/** Whether the viewer can record a change on any Framework. */
+export async function canRecordRegulatoryChange(tx: Db, user: Actor): Promise<boolean> {
+  return user.role === "COMPLIANCE_MANAGER" || (canBeControlOwner(user) && (await tx.framework.count({ where: { isBase: false, ownerId: user.id } })) > 0);
+}
+
+/** The changes the viewer may read; and whether they can record one on any Framework. */
 export async function loadRegulatoryChanges(user: Actor, now = new Date()): Promise<{ items: RegulatoryChangeListItem[]; canCreate: boolean }> {
-  return prisma.$transaction(async (tx) => {
-    const rows = await tx.regulatoryChange.findMany({
-      where: readableWhere(user),
-      include: CHANGE_INCLUDE,
-      orderBy: [{ closedAt: { sort: "desc", nulls: "first" } }, { actionDeadline: "asc" }, { title: "asc" }, { id: "asc" }],
-    });
-    const canCreate =
-      user.role === "COMPLIANCE_MANAGER" || (canBeControlOwner(user) && (await tx.framework.count({ where: { isBase: false, ownerId: user.id } })) > 0);
-    return {
-      canCreate,
-      items: rows.map((row) => ({
-        id: row.id,
-        title: row.title,
-        frameworkLabel: frameworkLabel(row.framework),
-        ownerName: row.owner.name,
-        status: row.status,
-        actionDeadline: toDay(row.actionDeadline),
-        closed: row.closedAt !== null,
-        overdue: isOverdue(row, now),
-      })),
-    };
-  }, READ_SNAPSHOT);
+  return prisma.$transaction(
+    async (tx) => ({ items: await listReadableChanges(tx, user, now), canCreate: await canRecordRegulatoryChange(tx, user) }),
+    READ_SNAPSHOT,
+  );
 }
 
 /** One change the viewer may read, or null when it doesn't exist or they may not (the two look the same). */

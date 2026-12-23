@@ -126,6 +126,24 @@ async function loadReach(tx: Db, user: Actor, current: FrameworkRef, linked: Fra
   };
 }
 
+export type VersionImpact = Omit<Extract<RegulatoryChangeImpactView, { state: "ready" }>, "state">;
+type VersionRef = { id: string; name: string; version: string; isBase: boolean };
+
+/**
+ * The comparison and reach of one version against another, as the User may see them. The caller has checked the User can see both
+ * Frameworks. Pass a RepeatableRead transaction.
+ */
+export async function loadVersionImpact(tx: Db, user: Actor, current: VersionRef, linked: VersionRef): Promise<VersionImpact> {
+  const { comparison, controlIds, controlsHidden } = await loadVersionComparison(tx, user, current.id, linked.id);
+  const controls = await tx.control.findMany({ where: { id: { in: controlIds } }, select: { id: true, code: true, title: true }, orderBy: [{ code: "asc" }, { id: "asc" }] });
+  return {
+    current: { id: current.id, label: frameworkLabel(current) },
+    linked: { id: linked.id, label: frameworkLabel(linked) },
+    comparison,
+    impact: { controls, controlsHidden, ...(await loadReach(tx, user, current, linked)) },
+  };
+}
+
 /** The preview of one change, or null when it doesn't exist or the User may not read it. Writes nothing. */
 export async function loadRegulatoryChangeImpact(user: Actor, changeId: string): Promise<RegulatoryChangeImpactView | null> {
   return prisma.$transaction(async (tx): Promise<RegulatoryChangeImpactView | null> => {
@@ -139,14 +157,6 @@ export async function loadRegulatoryChangeImpact(user: Actor, changeId: string):
     if (!linked) return { state: "none" };
     if (!(await seesFramework(tx, user, linked.id)) || !(await seesFramework(tx, user, current.id))) return { state: "hidden" };
 
-    const { comparison, controlIds, controlsHidden } = await loadVersionComparison(tx, user, current.id, linked.id);
-    const controls = await tx.control.findMany({ where: { id: { in: controlIds } }, select: { id: true, code: true, title: true }, orderBy: [{ code: "asc" }, { id: "asc" }] });
-    return {
-      state: "ready",
-      current: { id: current.id, label: frameworkLabel(current) },
-      linked: { id: linked.id, label: frameworkLabel(linked) },
-      comparison,
-      impact: { controls, controlsHidden, ...(await loadReach(tx, user, current, linked)) },
-    };
+    return { state: "ready", ...(await loadVersionImpact(tx, user, current, linked)) };
   }, READ_SNAPSHOT);
 }

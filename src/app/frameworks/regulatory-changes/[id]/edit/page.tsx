@@ -1,7 +1,10 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
 import { loadRegulatoryChangeChoices, readRegulatoryChangeFor } from "@/lib/regulatory-changes";
 import { RegulatoryChangeForm } from "../../RegulatoryChangeForm";
+import "@/app/home/home.css";
+import "../../regulatory-changes.css";
 
 /** Edits a Regulatory Change (#630). Only who may change it, while it is open, gets the form; anyone else sees "not found". */
 export default async function EditRegulatoryChangePage({ params }: PageProps<"/frameworks/regulatory-changes/[id]/edit">) {
@@ -19,24 +22,31 @@ export default async function EditRegulatoryChangePage({ params }: PageProps<"/f
     : [...framework.owners, { id: change.owner.id, name: `${change.owner.name} (${change.owner.deactivated ? "deactivated" : "no longer eligible"})` }];
 
   return (
-    <div className="mx-auto max-w-4xl p-6">
-      <h1 className="mb-4 text-2xl">Edit {change.title}</h1>
-      <RegulatoryChangeForm
-        key={change.updatedAt}
-        frameworks={[{ ...framework, owners }]}
-        currentUserId={user.id}
-        change={{
-          id: change.id,
-          frameworkId: change.framework.id,
-          sourceUrl: change.sourceUrl,
-          title: change.title,
-          summary: change.summary,
-          publicationDate: change.publicationDate,
-          effectiveDate: change.effectiveDate,
-          ownerId: change.owner.id,
-          actionDeadline: change.actionDeadline,
-        }}
-      />
+    <div className="hc rc rc-single">
+      <p className="rc-muted">
+        <Link href="/frameworks/regulatory-changes">Regulatory changes</Link>
+      </p>
+      <h1>Edit {change.title}</h1>
+      <section className="hc-card">
+        <div className="hc-card-b">
+          <RegulatoryChangeForm
+            key={change.updatedAt}
+            frameworks={[{ ...framework, owners }]}
+            currentUserId={user.id}
+            change={{
+              id: change.id,
+              frameworkId: change.framework.id,
+              sourceUrl: change.sourceUrl,
+              title: change.title,
+              summary: change.summary,
+              publicationDate: change.publicationDate,
+              effectiveDate: change.effectiveDate,
+              ownerId: change.owner.id,
+              actionDeadline: change.actionDeadline,
+            }}
+          />
+        </div>
+      </section>
     </div>
   );
 }
