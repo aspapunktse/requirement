@@ -202,7 +202,8 @@ describe("Answering a Check-up (#155)", () => {
       expect(admin.tiles.map((t) => t.title)).not.toContain("Your Check-ups");
 
       const viewer = await roleView({ id: roleUser.VIEWER, name: "V", role: "VIEWER" });
-      expect(viewer.tasks).toEqual([]);
+      // Other test files' approved Policies for all Users are tasks for every User (#713).
+      expect(viewer.tasks?.filter((t) => t.kind !== "Policy acknowledgement")).toEqual([]);
 
       const auditor = await roleView({ id: iaOwner, name: "I", role: "INTERNAL_AUDITOR" });
       expect(auditor.tasks?.some((t) => t.kind === "Check-up")).toBeFalsy();
