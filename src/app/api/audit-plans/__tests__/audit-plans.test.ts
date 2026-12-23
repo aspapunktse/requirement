@@ -386,7 +386,8 @@ describe("Audit Plans (#638)", () => {
       await add(id, sysEntries(sysHigh));
       await act(submit, "submit", ia, id);
       expect(await getAuditPlanTasks({ id: admin, role: "ADMIN" })).toEqual(expect.arrayContaining([expect.objectContaining({ href: `/audit-plans/${id}`, status: "Awaiting approval" })]));
-      expect(await getAuditPlanTasks({ id: ia, role: "INTERNAL_AUDITOR" })).toEqual([]);
+      // Every Internal Auditor sees every returned plan, so look at this one only (#713).
+      expect((await getAuditPlanTasks({ id: ia, role: "INTERNAL_AUDITOR" })).filter((row) => row.href === `/audit-plans/${id}`)).toEqual([]);
 
       expect((await act(sendBack, "return", admin, id, {})).status).toBe(400);
       expect((await act(sendBack, "return", admin, id, { reason: "  " })).status).toBe(400);

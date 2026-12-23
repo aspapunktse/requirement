@@ -131,6 +131,9 @@ describe("Control Owner tasks (#120)", () => {
   });
 
   describe("on /home (roleView)", () => {
+    // An approved Policy for all Users, from a test file running at the same time, is a task for every User (#713).
+    const withoutPolicies = (view: Awaited<ReturnType<typeof roleView>>) => view.tasks?.filter((t) => t.kind !== "Policy acknowledgement");
+
     const controlRows = (view: { tasks?: { kind: string; id: string }[] }) => (view.tasks ?? []).filter((t) => t.kind === "Control");
 
     it.each(ROLES)("shows a %s who owns Controls the open ones in My tasks, and not the Fulfilled one", async (role) => {
@@ -162,8 +165,8 @@ describe("Control Owner tasks (#120)", () => {
       await makeControl(viewer.id, "IN_PROGRESS");
 
       const view = await roleView(viewer);
-      expect(view.tasks).toHaveLength(1);
-      expect(view.tasks?.[0]).toMatchObject({ kind: "Control", status: "In Progress" });
+      expect(withoutPolicies(view)).toHaveLength(1);
+      expect(withoutPolicies(view)?.[0]).toMatchObject({ kind: "Control", status: "In Progress" });
       expect(view.stats.map((s) => s.label)).toEqual(["Onboarded systems"]);
     });
 
@@ -173,7 +176,7 @@ describe("Control Owner tasks (#120)", () => {
       await makeControl(otherOwner.id, "NOT_STARTED");
 
       const view = await roleView(bystander);
-      expect(view.tasks).toEqual([]); // a Viewer has no tasks
+      expect(withoutPolicies(view)).toEqual([]); // a Viewer has no tasks
       for (const role of ROLES) {
         const user = await makeUser(role);
         expect(controlRows(await roleView(user)), role).toEqual([]);
@@ -185,7 +188,7 @@ describe("Control Owner tasks (#120)", () => {
       await makeControl(owner.id, "FULFILLED");
       await makeControl(owner.id, undefined, "PER_SYSTEM");
 
-      expect((await roleView(owner)).tasks).toEqual([]);
+      expect(withoutPolicies(await roleView(owner))).toEqual([]);
     });
 
     it("puts the Organization Controls tile on the Compliance Manager's and the Admin's home, and on nobody else's", async () => {

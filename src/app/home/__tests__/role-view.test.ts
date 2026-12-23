@@ -38,6 +38,22 @@ describe("roleView: owner tasks for any role (#98)", () => {
   /** The stats without the interaction hints (`filter`, `tone`) the Home page adds. */
   const figures = (view: { stats: { label: string; value: number | string }[] }) => view.stats.map(({ label, value }) => ({ label, value }));
 
+  // Other test files run against the same database, and some task rows come from records that don't name the User: every reader of a
+  // Policy (#713), and the shared queues of a role. These are the kinds that reach the roles whose whole list is checked below.
+  const EVERY_ROLE_SHARED_KINDS = ["Policy acknowledgement"];
+  const ROLE_SHARED_KINDS: Partial<Record<UserRole, string[]>> = {
+    INTERNAL_AUDITOR: ["Corrective Action", "Workpaper", "Audit Plan"],
+    // Things a leaver or a reassigned reviewer left behind, for any Compliance Manager to sort out.
+    COMPLIANCE_MANAGER: ["User", "Policy", "Vendor review", "Vendor follow-up", "Evidence renewal"],
+  };
+
+  /** The User's task rows without other test files' shared ones. A row of a shared kind that names this file's records stays. */
+  function ownTasks(user: { role: UserRole }, view: Awaited<ReturnType<typeof roleView>>) {
+    const shared = [...EVERY_ROLE_SHARED_KINDS, ...(ROLE_SHARED_KINDS[user.role] ?? [])];
+    const namesOurs = (row: object) => [suffix, ...systemIds].some((ours) => JSON.stringify(row).includes(ours));
+    return view.tasks?.filter((task) => !shared.includes(task.kind) || namesOurs(task));
+  }
+
   beforeAll(async () => {
     approverId = (await makeUser("approver", "REVIEWER")).id;
     const control = await prisma.control.create({
@@ -107,7 +123,7 @@ describe("roleView: owner tasks for any role (#98)", () => {
     const { system, query } = await ownedSystemWithQuery(viewer.id, "viewer-owned");
 
     const view = await roleView(viewer);
-    expect(ids(view).sort()).toEqual([`${system.id}:rejected`, query.id].sort());
+    expect(ids({ tasks: ownTasks(viewer, view) }).sort()).toEqual([`${system.id}:rejected`, query.id].sort());
     expect(labels(view)).toEqual(["Onboarded systems", "Your Systems needing attention", "Open questions"]);
     expect(view.stats.find((s) => s.label === "Open questions")?.value).toBe(1);
   });
@@ -135,8 +151,9 @@ describe("roleView: owner tasks for any role (#98)", () => {
       expect(labels(view), role).not.toContain("Your Systems needing attention");
       expect(ids(view).filter((id) => id.endsWith(":rejected")), role).toEqual([]);
     }
-    const viewer = await roleView(await makeUser("none-viewer-2", "VIEWER"));
-    expect(viewer.tasks).toEqual([]);
+    const bystander = await makeUser("none-viewer-2", "VIEWER");
+    const viewer = await roleView(bystander);
+    expect(ownTasks(bystander, viewer)).toEqual([]);
     expect(labels(viewer)).toEqual(["Onboarded systems"]);
   });
 
@@ -144,7 +161,7 @@ describe("roleView: owner tasks for any role (#98)", () => {
     const manager = await makeUser("compliance", "COMPLIANCE_MANAGER");
     await ownedSystemWithQuery(manager.id, "compliance-owned");
     const view = await roleView(manager);
-    expect(view.tasks).toEqual([]);
+    expect(ownTasks(manager, view)).toEqual([]);
     expect(labels(view)).toEqual(["Controls", "Frameworks"]);
   });
 
@@ -181,8 +198,7 @@ describe("roleView: owner tasks for any role (#98)", () => {
     it("has a live Internal Audits tile counting draft audits, the read tiles and an empty My tasks (#152)", async () => {
       const auditor = await makeUser("auditor", "INTERNAL_AUDITOR");
       const view = await roleView(auditor);
-      // The audit team's queue of Corrective Actions (#587) is shared by every Internal Auditor and holds other test files' actions too.
-      expect(view.tasks?.filter((t) => t.kind !== "Corrective Action")).toEqual([]);
+      expect(ownTasks(auditor, view)).toEqual([]);
       expect(labels(view)).toEqual(["Systems", "Frameworks", "Draft Internal Audits", "Check-ups awaiting evaluation"]);
       expect(view.tiles.map((t) => t.title)).toEqual([
         "Internal Audits",
@@ -247,8 +263,7 @@ describe("roleView: owner tasks for any role (#98)", () => {
       });
       try {
         const view = await roleView(auditor);
-        // The audit team's queue of Corrective Actions (#587) is shared by every Internal Auditor and holds other test files' actions too.
-        expect(view.tasks?.filter((t) => t.kind !== "Corrective Action")).toEqual([]);
+        expect(ownTasks(auditor, view)).toEqual([]);
         expect(labels(view)).toEqual(["Systems", "Frameworks", "Draft Internal Audits", "Check-ups awaiting evaluation"]);
       } finally {
         await prisma.control.delete({ where: { id: owned.id } });
@@ -262,7 +277,7 @@ describe("roleView: owner tasks for any role (#98)", () => {
       const { system, query } = await ownedSystemWithQuery(owner.id, "system-owner-owned");
 
       const view = await roleView(owner);
-      expect(ids(view).sort()).toEqual([`${system.id}:rejected`, query.id].sort());
+      expect(ids({ tasks: ownTasks(owner, view) }).sort()).toEqual([`${system.id}:rejected`, query.id].sort());
       expect(view.tasks?.find((t) => t.id === query.id)).toMatchObject({
         kind: "Query",
         status: "Awaiting your reply",
@@ -278,7 +293,7 @@ describe("roleView: owner tasks for any role (#98)", () => {
     it("still shows an empty My tasks and zeroed stats while owning nothing", async () => {
       const owner = await makeUser("system-owner-empty", "SYSTEM_OWNER");
       const view = await roleView(owner);
-      expect(view.tasks).toEqual([]);
+      expect(ownTasks(owner, view)).toEqual([]);
       expect(figures(view)).toEqual([
         { label: "Needing attention", value: 0 },
         { label: "Open questions", value: 0 },
