@@ -389,7 +389,8 @@ describe("recovery dependencies are not Control Inheritance (ADR 0008)", () => {
       gates: await prisma.gateDecision.findMany({ where: { systemId: { in: systemIds } } }),
       changeReviews: await prisma.changeReview.findMany({ where: { systemId: { in: systemIds } } }),
       changeEvents: await prisma.changeEvent.findMany({ where: { systemId: { in: systemIds } } }),
-      organizationImplementations: await prisma.organizationControlImplementation.count(),
+      // Only what this file's users wrote: other test files create these rows at the same time.
+      organizationImplementations: await prisma.organizationControlImplementation.count({ where: { updatedById: { in: Object.values(users) } } }),
     });
   };
 
