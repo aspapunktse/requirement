@@ -4,8 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { visibleSystemsWhere } from "@/lib/system-visibility";
 import {
+  allowedOutcomes,
   DECISION_OUTCOME_LABELS,
   NO_AI_GROUP_TEXT,
+  PROHIBITED_REJECT_ONLY_TEXT,
   RISK_TIER_LABELS,
   type DecisionOutcomeValue,
   type ReviewStatusValue,
@@ -28,7 +30,7 @@ import {
  *   an Admin. The owner they name may be any active User.
  * - **Information Types:** must exist and be declared by the System. One already linked stays even if the System stops declaring it.
  * - **Decide (#655):** only a member of the AI Review Group who can see the System and is neither the use case's owner nor the System's
- *   owner, on a use case pending review. An Admin who isn't a member can't. A decision is append-only, one per use case and review
+ *   owner, on a use case pending review. An Admin who isn't a member can't. A Prohibited use case can only be rejected. A decision is append-only, one per use case and review
  *   cycle (the rows are locked, and a unique constraint backs it), and keeps the group's id and name at the time.
  * - **Reassessment (#655):** a change to the model reference, data categories (as a set, ignoring case and order), Information Types or
  *   risk tier starts the next review cycle and sends an approved or rejected use case back to pending review. Other changes are only logged.
@@ -451,6 +453,7 @@ export async function decideAiUseCase(user: Actor, id: string, input: UseCaseDec
 
       if (input.cycle !== row.reviewCycle) return conflict("This AI use case changed since you opened it. Reload it and decide on what it says now");
       if (row.reviewStatus !== "PENDING_REVIEW") return conflict("This AI use case is already decided. Reload it to see the decision");
+      if (!allowedOutcomes(row.riskTier).includes(input.outcome)) return conflict(PROHIBITED_REJECT_ONLY_TEXT);
 
       await tx.aiUseCase.update({ where: { id }, data: { reviewStatus: input.outcome } });
       await tx.aiUseCaseDecision.create({

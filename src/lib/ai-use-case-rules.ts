@@ -19,6 +19,10 @@ export type DecisionOutcomeValue = (typeof DECISION_OUTCOMES)[number];
 export const DECISION_OUTCOME_LABELS: Record<DecisionOutcomeValue, string> = { APPROVED: "Approved", REJECTED: "Rejected" };
 export const DECISION_REASON_MAX = 2000;
 
+export const PROHIBITED_REJECT_ONLY_TEXT = "A Prohibited AI use case can only be rejected";
+/** The outcomes the group may record on a use case of this risk tier: a Prohibited one can only be rejected (#655). */
+export const allowedOutcomes = (tier: RiskTierValue): readonly DecisionOutcomeValue[] => (tier === "PROHIBITED" ? ["REJECTED"] : DECISION_OUTCOMES);
+
 /** Which changes send a decided use case back to review (#655), in words for the edit form. */
 export const REASSESSMENT_TEXT = "Changing the model reference, data categories, Information Types or risk tier sends an approved or rejected use case back to pending review.";
 

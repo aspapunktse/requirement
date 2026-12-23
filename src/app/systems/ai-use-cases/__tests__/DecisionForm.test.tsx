@@ -22,7 +22,7 @@ describe("AI use case DecisionForm (#655)", () => {
   it("preselects no outcome and sends nothing until one is chosen", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    render(<DecisionForm useCaseId="uc1" cycle={1} />);
+    render(<DecisionForm useCaseId="uc1" cycle={1} riskTier="HIGH" />);
     expect(screen.getByLabelText("Decision")).toHaveValue("");
     await userEvent.type(screen.getByLabelText("Reason"), "Fine");
     await userEvent.click(screen.getByRole("button", { name: "Record decision" }));
@@ -32,7 +32,7 @@ describe("AI use case DecisionForm (#655)", () => {
   it("posts the outcome, reason and the cycle it was shown, then refreshes", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<DecisionForm useCaseId="uc1" cycle={3} />);
+    render(<DecisionForm useCaseId="uc1" cycle={3} riskTier="HIGH" />);
     await fill();
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0];
@@ -42,7 +42,7 @@ describe("AI use case DecisionForm (#655)", () => {
 
   it("shows the saving state", async () => {
     vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => {})));
-    render(<DecisionForm useCaseId="uc1" cycle={1} />);
+    render(<DecisionForm useCaseId="uc1" cycle={1} riskTier="HIGH" />);
     await fill();
     expect(await screen.findByRole("button", { name: "Saving…" })).toBeDisabled();
   });
@@ -52,9 +52,26 @@ describe("AI use case DecisionForm (#655)", () => {
     ["a failed request", () => Promise.reject(new Error("offline")), "The decision could not be saved"],
   ])("shows %s", async (_label, response, message) => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(response));
-    render(<DecisionForm useCaseId="uc1" cycle={1} />);
+    render(<DecisionForm useCaseId="uc1" cycle={1} riskTier="HIGH" />);
     await fill();
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("switches approval off for a Prohibited use case, says why, and still rejects", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<DecisionForm useCaseId="uc1" cycle={1} riskTier="PROHIBITED" />);
+    expect(screen.getByRole("option", { name: "Approved" })).toBeDisabled();
+    expect(screen.getByText("A Prohibited AI use case can only be rejected.")).toBeInTheDocument();
+    await fill();
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ outcome: "REJECTED" });
+  });
+
+  it("offers approval for every other tier without the note", () => {
+    render(<DecisionForm useCaseId="uc1" cycle={1} riskTier="HIGH" />);
+    expect(screen.getByRole("option", { name: "Approved" })).toBeEnabled();
+    expect(screen.queryByText(/can only be rejected/)).not.toBeInTheDocument();
   });
 });

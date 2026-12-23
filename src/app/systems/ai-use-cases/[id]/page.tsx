@@ -64,7 +64,7 @@ export default async function AiUseCasePage({ params }: PageProps<"/systems/ai-u
       <p className="mt-4 text-sm text-rg-muted">An AI use case doesn&apos;t change the System&apos;s Control Assessments, score or ATO.</p>
       {useCase.canDecide && (
         <section className="mt-6 max-w-3xl" aria-label="Review">
-          <DecisionForm useCaseId={useCase.id} cycle={useCase.reviewCycle} />
+          <DecisionForm useCaseId={useCase.id} cycle={useCase.reviewCycle} riskTier={useCase.riskTier} />
         </section>
       )}
       {useCase.isGroupMember && useCase.blockedReason && (

@@ -457,11 +457,26 @@ describe("review by the AI Review Group (#655)", () => {
     expect(list.useCases.find((u: { id: string }) => u.id === id)).toMatchObject({ reviewStatus: "APPROVED", canDecide: false, latestDecision: { outcome: "APPROVED", cycle: 1 } });
   });
 
-  it("records a rejection, whatever the risk tier, and lets a Prohibited use case be approved", async () => {
+  it("records a rejection with its reason", async () => {
     const rejected = await newCase({ riskTier: "MINIMAL" });
     expect((await decide(users.member, rejected, approve({ outcome: "REJECTED" }))).json.useCase.reviewStatus).toBe("REJECTED");
-    const prohibited = await newCase({ riskTier: "PROHIBITED" });
-    expect((await decide(users.member, prohibited, approve())).status).toBe(201);
+  });
+
+  it("refuses to approve a Prohibited use case with 409 and nothing changed, but rejects it", async () => {
+    const id = await newCase({ riskTier: "PROHIBITED" });
+    const before = await full(id);
+    const { status, json } = await decide(users.member, id, approve());
+    expect(status).toBe(409);
+    expect(json.error).toBe("A Prohibited AI use case can only be rejected");
+    expect(await full(id)).toBe(before);
+    expect((await decide(users.member, id, approve({ outcome: "REJECTED" }))).status).toBe(201);
+    expect((await stored(id)).reviewStatus).toBe("REJECTED");
+  });
+
+  it("allows approval again once the tier is no longer Prohibited", async () => {
+    const id = await newCase({ riskTier: "PROHIBITED" });
+    await patch("sysOwner", id, { riskTier: "HIGH" });
+    expect((await decide(users.member, id, approve({ cycle: 2 }))).status).toBe(201);
   });
 
   it("offers the decision to an eligible member only", async () => {
