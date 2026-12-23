@@ -1,22 +1,23 @@
 import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
-import { loadUseCaseRegister } from "@/lib/ai-use-cases";
+import { loadAiRegister } from "@/lib/ai-use-case-register";
 import { NO_AI_GROUP_TEXT } from "@/lib/ai-use-case-rules";
-import { buttonClassName } from "@/components/ui/Button";
-import { prisma } from "@/lib/prisma";
-import { visibleSystemsWhere } from "@/lib/system-visibility";
-import { UseCaseList } from "@/app/systems/ai-use-cases/UseCaseList";
+import { SystemPane } from "@/app/systems/ai-use-cases/SystemView";
+import { selectedDetail } from "@/app/systems/ai-use-cases/UseCaseDetailPanel";
+import "@/app/home/home.css";
+import "@/app/systems/ai-use-cases/ai-use-cases.css";
 
 /**
- * A System's AI use cases (#654): the use cases on it that the acting User can read, and a link to add one. They never affect the
- * System's ATO. A System that doesn't exist or can't be seen reads the same.
+ * A System's AI use cases (#654, in the picked style #656): its ATO beside its use cases, the one in `?selected=` below. They never
+ * affect the ATO. A System that doesn't exist or can't be seen reads the same.
  */
-export default async function SystemAiUseCasesPage({ params }: PageProps<"/systems/[id]/ai-use-cases">) {
+export default async function SystemAiUseCasesPage({ params, searchParams }: PageProps<"/systems/[id]/ai-use-cases">) {
   const { id } = await params;
   const user = await getActingUser();
   if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
 
-  const system = await prisma.system.findFirst({ where: { AND: [{ id }, await visibleSystemsWhere(user)] }, select: { id: true, name: true } });
+  const data = await loadAiRegister(user);
+  const system = data.systems.find((entry) => entry.id === id);
   if (!system) {
     return (
       <div className="mx-auto max-w-4xl p-6" role="status">
@@ -27,26 +28,24 @@ export default async function SystemAiUseCasesPage({ params }: PageProps<"/syste
       </div>
     );
   }
-  const register = await loadUseCaseRegister(user, system.id);
+  const requested = (await searchParams).selected;
+  const selected = data.items.find((item) => item.id === requested && item.systemId === system.id)?.id ?? null;
+  const base = `/systems/${system.id}/ai-use-cases`;
 
   return (
-    <div className="mx-auto max-w-5xl p-6">
-      <p className="mb-2 text-sm">
-        <Link href={`/systems/${system.id}`}>{system.name}</Link>
+    <div className="hc ai ai-narrow" data-page-id="SYSTEM_AI_USE_CASES">
+      <p>
+        <Link href="/systems/ai-use-cases">AI use cases</Link>
       </p>
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <h1 className="text-2xl">AI use cases on {system.name}</h1>
-        <Link className={buttonClassName("primary")} href={`/systems/ai-use-cases/new?system=${encodeURIComponent(system.id)}`}>
-          Add an AI use case
-        </Link>
-      </div>
-      {!register.groupSet && (
-        <p className="mb-4 text-sm text-rg-muted" role="status">
-          {NO_AI_GROUP_TEXT}
-        </p>
-      )}
-      <UseCaseList items={register.items} showSystem={false} />
-      <p className="mt-4 text-sm text-rg-muted">AI use cases never change this System&apos;s ATO.</p>
+      <h1>AI use cases on {system.name}</h1>
+      {!data.groupSet && <p className="ai-note">{NO_AI_GROUP_TEXT}</p>}
+      <SystemPane
+        system={system}
+        items={data.items}
+        selected={selected}
+        hrefFor={(useCaseId) => `${base}?selected=${encodeURIComponent(useCaseId)}`}
+        detail={selectedDetail(user, selected, "Pick a use case above to see its decision, change it or read its history.")}
+      />
     </div>
   );
 }

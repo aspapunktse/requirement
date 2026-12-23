@@ -63,6 +63,9 @@ export async function loadAiAccess(tx: Db, user: Actor): Promise<AiAccess> {
 export const canEditUseCase = (access: AiAccess, user: Actor, ownerId: string, systemOwnerId: string) =>
   access.isAdmin || access.isGroupMember || ownerId === user.id || systemOwnerId === user.id;
 
+/** Who may add a use case on a System they can see. */
+export const canCreateOnSystem = (access: AiAccess, user: Actor, systemOwnerId: string) => access.isAdmin || access.isGroupMember || systemOwnerId === user.id;
+
 /**
  * Why the viewer may not decide a use case on a System they can see, or null when they may. Whether it is pending is checked apart.
  */
@@ -123,6 +126,8 @@ export type UseCaseView = {
   canEdit: boolean;
   /** An AI Review Group is chosen; false means no one can decide yet. */
   groupSet: boolean;
+  /** The AI Review Group's name now; null while none is chosen. */
+  groupName: string | null;
   isGroupMember: boolean;
   /** The review cycle a decision must name. */
   reviewCycle: number;
@@ -142,6 +147,8 @@ export type UseCaseListItem = {
   systemId: string;
   systemName: string;
   ownerName: string;
+  intendedUse: string;
+  modelReference: string;
   riskTier: RiskTierValue;
   reviewStatus: ReviewStatusValue;
   canEdit: boolean;
@@ -187,6 +194,7 @@ async function toView(tx: Db, user: Actor, access: AiAccess, row: UseCaseRow): P
     updatedAt: row.updatedAt.toISOString(),
     canEdit,
     groupSet: access.groupSet,
+    groupName: access.groupName,
     isGroupMember: access.isGroupMember,
     reviewCycle: row.reviewCycle,
     canDecide: row.reviewStatus === "PENDING_REVIEW" && refusal === null,
@@ -202,35 +210,39 @@ async function toView(tx: Db, user: Actor, access: AiAccess, row: UseCaseRow): P
  * The use cases the viewer may read (those on a System they can see), by System then name; with `systemId`, only that System's, and an
  * unseen System reads as having none. Also whether an AI Review Group is chosen and whether the viewer is in it.
  */
+export async function readUseCaseRegister(tx: Db, user: Actor, systemId?: string): Promise<UseCaseRegister> {
+  const access = await loadAiAccess(tx, user);
+  const rows = await tx.aiUseCase.findMany({
+    where: { AND: [{ system: await visibleSystemsWhere(user, tx) }, systemId ? { systemId } : {}] },
+    include: USE_CASE_INCLUDE,
+    orderBy: [{ system: { name: "asc" } }, { name: "asc" }, { id: "asc" }],
+  });
+  const names = await userNames(tx, rows.flatMap((row) => (row.decisions[0] ? [row.decisions[0].deciderId] : [])));
+  return {
+    groupSet: access.groupSet,
+    groupName: access.groupName,
+    isGroupMember: access.isGroupMember,
+    items: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      systemId: row.system.id,
+      systemName: row.system.name,
+      ownerName: row.owner.name,
+      intendedUse: row.intendedUse,
+      modelReference: row.modelReference,
+      riskTier: row.riskTier,
+      reviewStatus: row.reviewStatus,
+      canEdit: canEditUseCase(access, user, row.ownerId, row.system.ownerId),
+      reviewCycle: row.reviewCycle,
+      canDecide: row.reviewStatus === "PENDING_REVIEW" && decideRefusal(access, user, row.ownerId, row.system.ownerId) === null,
+      latestDecision: row.decisions[0] ? decisionView(row.decisions[0], names) : null,
+      updatedAt: row.updatedAt.toISOString(),
+    })),
+  };
+}
+
 export async function loadUseCaseRegister(user: Actor, systemId?: string): Promise<UseCaseRegister> {
-  return prisma.$transaction(async (tx) => {
-    const access = await loadAiAccess(tx, user);
-    const rows = await tx.aiUseCase.findMany({
-      where: { AND: [{ system: await visibleSystemsWhere(user, tx) }, systemId ? { systemId } : {}] },
-      include: USE_CASE_INCLUDE,
-      orderBy: [{ system: { name: "asc" } }, { name: "asc" }, { id: "asc" }],
-    });
-    const names = await userNames(tx, rows.flatMap((row) => (row.decisions[0] ? [row.decisions[0].deciderId] : [])));
-    return {
-      groupSet: access.groupSet,
-      groupName: access.groupName,
-      isGroupMember: access.isGroupMember,
-      items: rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        systemId: row.system.id,
-        systemName: row.system.name,
-        ownerName: row.owner.name,
-        riskTier: row.riskTier,
-        reviewStatus: row.reviewStatus,
-        canEdit: canEditUseCase(access, user, row.ownerId, row.system.ownerId),
-        reviewCycle: row.reviewCycle,
-        canDecide: row.reviewStatus === "PENDING_REVIEW" && decideRefusal(access, user, row.ownerId, row.system.ownerId) === null,
-        latestDecision: row.decisions[0] ? decisionView(row.decisions[0], names) : null,
-        updatedAt: row.updatedAt.toISOString(),
-      })),
-    };
-  }, READ_SNAPSHOT);
+  return prisma.$transaction((tx) => readUseCaseRegister(tx, user, systemId), READ_SNAPSHOT);
 }
 
 /** One use case the viewer may read, or null when it doesn't exist or its System can't be seen (the two look the same). */
@@ -297,7 +309,7 @@ export async function createAiUseCase(user: Actor, input: UseCaseCreateInput): P
     const system = await tx.system.findFirst({ where: { AND: [{ id: input.systemId }, await visibleSystemsWhere(user, tx)] }, select: { id: true, ownerId: true } });
     if (!system) return refuse(400, "The System does not exist");
     const access = await loadAiAccess(tx, user);
-    if (!access.isAdmin && !access.isGroupMember && system.ownerId !== user.id) return refuse(403, "Only the System's owner, an AI Review Group member or an Admin can add an AI Use Case");
+    if (!canCreateOnSystem(access, user, system.ownerId)) return refuse(403, "Only the System's owner, an AI Review Group member or an Admin can add an AI Use Case");
     const ownerProblem = await checkOwner(tx, input.ownerId);
     if (ownerProblem) return refuse(400, ownerProblem);
     const typeProblem = await checkInformationTypes(tx, system.id, input.informationTypeIds, new Set());

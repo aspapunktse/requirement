@@ -12,39 +12,41 @@ afterEach(() => {
   refresh.mockClear();
 });
 
-const fill = async () => {
-  await userEvent.selectOptions(screen.getByLabelText("Decision"), "Rejected");
+const fill = async (button = "Reject") => {
   await userEvent.type(screen.getByLabelText("Reason"), "No human oversight");
-  await userEvent.click(screen.getByRole("button", { name: "Record decision" }));
+  await userEvent.click(screen.getByRole("button", { name: button }));
 };
 
-describe("AI use case DecisionForm (#655)", () => {
-  it("preselects no outcome and sends nothing until one is chosen", async () => {
+describe("AI use case DecisionForm (#655, #656)", () => {
+  it("sends nothing without a reason", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     render(<DecisionForm useCaseId="uc1" cycle={1} riskTier="HIGH" />);
-    expect(screen.getByLabelText("Decision")).toHaveValue("");
-    await userEvent.type(screen.getByLabelText("Reason"), "Fine");
-    await userEvent.click(screen.getByRole("button", { name: "Record decision" }));
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("posts the outcome, reason and the cycle it was shown, then refreshes", async () => {
+  it.each([
+    ["Approve", "APPROVED"],
+    ["Reject", "REJECTED"],
+  ])("%s posts the outcome, reason and the cycle it was shown, then refreshes", async (button, outcome) => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<DecisionForm useCaseId="uc1" cycle={3} riskTier="HIGH" />);
-    await fill();
+    await fill(button);
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/ai-use-cases/uc1/decisions");
-    expect(JSON.parse(init.body)).toEqual({ outcome: "REJECTED", reason: "No human oversight", cycle: 3 });
+    expect(JSON.parse(init.body)).toEqual({ outcome, reason: "No human oversight", cycle: 3 });
   });
 
-  it("shows the saving state", async () => {
+  it("shows the saving state and switches both buttons off", async () => {
     vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => {})));
     render(<DecisionForm useCaseId="uc1" cycle={1} riskTier="HIGH" />);
     await fill();
-    expect(await screen.findByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(await screen.findByRole("status")).toHaveTextContent("Saving…");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
   });
 
   it.each([
@@ -62,7 +64,7 @@ describe("AI use case DecisionForm (#655)", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<DecisionForm useCaseId="uc1" cycle={1} riskTier="PROHIBITED" />);
-    expect(screen.getByRole("option", { name: "Approved" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
     expect(screen.getByText("A Prohibited AI use case can only be rejected.")).toBeInTheDocument();
     await fill();
     await waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -71,7 +73,7 @@ describe("AI use case DecisionForm (#655)", () => {
 
   it("offers approval for every other tier without the note", () => {
     render(<DecisionForm useCaseId="uc1" cycle={1} riskTier="HIGH" />);
-    expect(screen.getByRole("option", { name: "Approved" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
     expect(screen.queryByText(/can only be rejected/)).not.toBeInTheDocument();
   });
 });
