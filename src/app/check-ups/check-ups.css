@@ -1,4 +1,6 @@
 /* The Check-up pages (#506, design A "list and detail"), on the Home look (`src/app/home/home.css`). Register tokens (--rg-*) only. The root carries `hc cu`. */
+/* Full width up to the page maximum: the body is a flex column, so the page would otherwise shrink to its content. */
+.hc.cu { width: 100%; }
 .cu .cu-cols { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 18px; align-items: start; }
 .cu .cu-cols > * { min-width: 0; }
 @media (max-width: 900px) { .cu .cu-cols { grid-template-columns: minmax(0, 1fr); } }

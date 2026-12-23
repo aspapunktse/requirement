@@ -1,5 +1,7 @@
 /* The OSCAL Package review page (#445, #506 proposal C): Home's hero and cards (home.css), then a checklist, notes and the Controls by
    who does the work. Identifiers (.op-ids) stay hidden until "Show identifiers" is checked, on screen and in print. */
+/* Full width up to the page maximum: the body is a flex column, so the page would otherwise shrink to its content. */
+.hc.op { width: 100%; }
 
 .op-hero { grid-template-columns: minmax(0, 1fr); }
 .op-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }

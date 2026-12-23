@@ -1,4 +1,6 @@
 /* The Risk register (#322), on the Home look (`src/app/home/home.css`): header, stat cards that filter, one card with a table. */
+/* Full width up to the page maximum: the body is a flex column, so the page would otherwise shrink to its content. */
+.hc.rr { width: 100%; }
 .rr .hc-toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
 .rr .rr-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--rg-muted); font-weight: 650; }
 .rr .rr-field select { border: 1px solid var(--rg-line); background: var(--rg-surface); color: var(--rg-ink); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 0.86rem; }

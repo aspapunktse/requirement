@@ -1,4 +1,6 @@
 /* The Business Risk Owner dashboard (#506, design A), on the Home look (`src/app/home/home.css`). Register tokens (--rg-*) only. The root carries `hc bro`. */
+/* Full width up to the page maximum: the body is a flex column, so the page would otherwise shrink to its content. */
+.hc.bro { width: 100%; }
 .bro .bro-scope { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding: 14px 18px; }
 .bro .bro-scope label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.78rem; font-weight: 650; color: var(--rg-muted); }
 .bro .bro-scope select { max-width: 100%; }

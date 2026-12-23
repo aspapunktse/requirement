@@ -1,6 +1,8 @@
 /* The Admin registers picked from design proposal A (#506): Review Groups, Settings, Business Units and Business Risk
    Owners. Builds on the Home look (`src/app/home/home.css`: hero, ring, stat filters, buttons, search) and the Systems
    register's toolbar, scroll container and footer (`src/app/systems/systems.css`). Theme tokens only. */
+/* Full width up to the page maximum: the body is a flex column, so the page would otherwise shrink to its content. */
+.hc.adm { width: 100%; }
 
 .adm .muted { color: var(--rg-muted); }
 .adm [hidden] { display: none !important; }
