@@ -6,6 +6,7 @@ import { readBoundaryStatement } from "@/lib/boundary-statement";
 import "@/app/home/home.css";
 import "../../compliance-boundaries.css";
 import { ExportLinks, StatementPanel } from "../StatementPanel";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Statement of Applicability of one Compliance Boundary on its own page (#420): the same statement the Boundary page shows as
@@ -15,20 +16,11 @@ import { ExportLinks, StatementPanel } from "../StatementPanel";
 export default async function BoundaryStatementPage({ params }: PageProps<"/compliance-boundaries/[id]/statement">) {
   const { id } = await params;
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "compliance-boundaries", state: "no-user" });
 
   const statement = await prisma.$transaction((tx) => readBoundaryStatement(id, user, tx), READ_SNAPSHOT);
   if (!statement) {
-    return (
-      <div className="hc">
-        <div className="hc-card hc-done" role="status">
-          <h1 className="text-xl font-semibold">Compliance Boundary not found</h1>
-          <p>
-            It doesn&apos;t exist. <Link href="/compliance-boundaries">Back to the Compliance Boundaries</Link>
-          </p>
-        </div>
-      </div>
-    );
+    return accessState({ page: "compliance-boundaries", state: "missing", user, path: `/compliance-boundaries/${id}/statement`, thing: "Compliance Boundary", back: { href: "/compliance-boundaries", label: "Compliance Boundaries" } });
   }
   return (
     <div className="hc cb">

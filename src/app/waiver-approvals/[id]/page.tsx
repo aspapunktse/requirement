@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
 import { getWaiverApproval } from "@/lib/waiver-approvals";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One Waiver Approval, by its own address (#603; links from My tasks, the Control drawer and older bookmarks). Since #606 the record is
@@ -10,8 +11,8 @@ import { getWaiverApproval } from "@/lib/waiver-approvals";
 export default async function WaiverApprovalPage({ params }: PageProps<"/waiver-approvals/[id]">) {
   const { id } = await params;
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "waiver-approvals", state: "no-user" });
   const approval = await getWaiverApproval(user, id);
-  if (!approval) return <p className="p-6 text-rg-muted">This Waiver Approval is not available to you.</p>;
+  if (!approval) return accessState({ page: "waiver-approvals", state: "unavailable", user, thing: "Waiver Approval", back: { href: "/waiver-approvals", label: "Waiver Approvals" } });
   redirect(`/waiver-approvals?selected=${encodeURIComponent(approval.id)}`);
 }

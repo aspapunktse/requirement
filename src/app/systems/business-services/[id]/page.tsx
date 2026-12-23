@@ -7,6 +7,7 @@ import { loadServiceRegister } from "@/lib/business-service-register";
 import { ServicePanel } from "../ServicePanel";
 import "@/app/home/home.css";
 import "../continuity.css";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One Business Service (#650, #652): the record, its plan and its exercises stacked on one page (the register shows them one at a time
@@ -14,7 +15,7 @@ import "../continuity.css";
  */
 export default async function BusinessServicePage({ params }: PageProps<"/systems/business-services/[id]">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "business-services", state: "no-user" });
   const { id } = await params;
   const service = await readBusinessServiceFor(user, id);
   if (!service) notFound();

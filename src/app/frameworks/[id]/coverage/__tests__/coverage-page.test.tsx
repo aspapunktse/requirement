@@ -1,9 +1,10 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 const acting = vi.hoisted(() => ({ user: null as { id: string; role: UserRole } | null }));
-vi.mock("@/lib/acting-user", () => ({ getActingUser: async () => acting.user }));
+vi.mock("@/lib/acting-user", () => ({ getActingUser: async () => acting.user, isDevAuthStubEnabled: () => true }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/" }));
 
 import FrameworkCoveragePage from "../page";
@@ -21,8 +22,6 @@ let draftId: string;
 const render = (id: string, section?: string) =>
   FrameworkCoveragePage({ params: Promise.resolve({ id }), searchParams: Promise.resolve(section ? { section } : {}) } as never);
 /** The element's text, for the plain-message cases. */
-const textOf = (element: Awaited<ReturnType<typeof render>>) => (element as { props: { children: string } }).props.children;
-
 beforeAll(async () => {
   for (const [key, role] of [["cm", "COMPLIANCE_MANAGER"], ["admin", "ADMIN"], ["viewer", "VIEWER"], ["owner", "SYSTEM_OWNER"]] as const) {
     const row = await prisma.user.create({ data: { email: `test-269-page-${key}-${suffix}@example.com`, name: `Test 269 ${key}`, role } });
@@ -47,7 +46,7 @@ beforeEach(() => {
 
 describe("the Framework coverage page", () => {
   it("asks for an acting user first", async () => {
-    expect(textOf(await render(publishedId))).toBe("Pick a user to act as first.");
+    expect(renderToStaticMarkup((await render(publishedId)) as React.ReactElement)).toContain("Pick a user to act as first.");
   });
 
   it("gives every role the ledger for a Published Framework", async () => {
@@ -70,10 +69,10 @@ describe("the Framework coverage page", () => {
   it("answers 'not found' for a Draft to every other role, and for an unknown Framework to everyone", async () => {
     for (const key of ["viewer", "owner"]) {
       acting.user = users[key];
-      expect(textOf(await render(draftId))).toBe("Framework not found.");
+      expect(renderToStaticMarkup((await render(draftId)) as React.ReactElement)).toContain("Framework not found");
     }
     acting.user = users.cm;
-    expect(textOf(await render("no-such-framework"))).toBe("Framework not found.");
+    expect(renderToStaticMarkup((await render("no-such-framework")) as React.ReactElement)).toContain("Framework not found");
   });
 
   it("hands ?section= to the ledger", async () => {

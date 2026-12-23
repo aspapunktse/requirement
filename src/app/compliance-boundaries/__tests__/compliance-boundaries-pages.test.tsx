@@ -135,14 +135,14 @@ describe("the new and edit pages", () => {
     }
     for (const key of ["viewer", "owner"]) {
       as(key);
-      expect(renderToStaticMarkup(await NewPage()), key).toContain("Only Compliance Managers and Admins can add a Compliance Boundary.");
+      expect(renderToStaticMarkup(await NewPage()), key).toContain("Only Admins and Compliance Managers can add a Compliance Boundary.");
       expect(renderToStaticMarkup(await EditPage({ params: Promise.resolve({ id: boundaryId }), searchParams: Promise.resolve({}) })), key).not.toContain("Save changes");
     }
   });
 
   it("the edit page says so for a Boundary that doesn't exist", async () => {
     as("cm");
-    expect(renderToStaticMarkup(await EditPage({ params: Promise.resolve({ id: "missing" }), searchParams: Promise.resolve({}) }))).toContain("Compliance Boundary not found.");
+    expect(renderToStaticMarkup(await EditPage({ params: Promise.resolve({ id: "missing" }), searchParams: Promise.resolve({}) }))).toContain("Compliance Boundary not found");
   });
 });
 

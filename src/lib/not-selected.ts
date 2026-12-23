@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { logChangeEvent } from "@/lib/change-events";
 import { finishRecompute } from "@/lib/applicability-recompute";
+import { ROLES_ALLOWED_TO_REOPEN_SYSTEM } from "@/lib/system-closed";
 
 /**
  * Reopening a System closed as Not selected (#376, ADR 0015; closing is in `comparison.ts`, with the Comparison's outcome). An Admin only,
@@ -26,7 +27,7 @@ class Abort extends Error {
 }
 
 export async function reopenNotSelected(actor: { id: string; role: string }, systemId: string, comment: string): Promise<Reopened> {
-  if (actor.role !== "ADMIN") return { ok: false, status: 403, error: "Only an Admin can reopen a Not selected System" };
+  if (!(ROLES_ALLOWED_TO_REOPEN_SYSTEM as string[]).includes(actor.role)) return { ok: false, status: 403, error: "Only an Admin can reopen a Not selected System" };
   let name: string;
   try {
     name = await prisma.$transaction(async (tx) => {

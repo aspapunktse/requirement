@@ -5,6 +5,7 @@ import { getFollowUpPageView } from "@/lib/vendor-review-decisions";
 import "@/app/home/home.css";
 import "../../../vendors.css";
 import { FollowUpAction } from "./FollowUpAction";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One follow-up action of a Vendor review (#570), as its owner's My tasks item opens it: the action, the Vendor and the due date.
@@ -13,11 +14,11 @@ import { FollowUpAction } from "./FollowUpAction";
 export default async function FollowUpPage({ params }: PageProps<"/vendors/[id]/follow-ups/[followUpId]">) {
   const { id, followUpId } = await params;
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "vendor-review", state: "no-user" });
 
   const result = await getFollowUpPageView(user, id, followUpId);
   if (result.status === 404) notFound();
-  if (result.status !== 200) return <p className="p-6 text-rg-muted">You can&apos;t see this follow-up.</p>;
+  if (result.status !== 200) return accessState({ page: "vendor-review", state: "role", user, path: `/vendors/${id}/follow-ups/${followUpId}`, text: "Only Admins, Compliance Managers and the Vendor review’s owner and reviewer can see it.", back: { href: `/vendors/${id}`, label: "The Vendor" } });
   return (
     <div className="hc vd">
       {result.view.reviewHref && (

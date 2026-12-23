@@ -4,6 +4,7 @@ import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 const acting = vi.hoisted(() => ({ userId: null as string | null }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/lib/acting-user", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/acting-user")>();
   return { ...original, getActingUser: async () => (acting.userId ? prisma.user.findUnique({ where: { id: acting.userId } }) : null) };
@@ -51,7 +52,7 @@ describe("Business Risk Owner page", () => {
 
   it("refuses every other role and nobody", async () => {
     for (const role of ["RISK_OWNER", "VIEWER", "INTERNAL_AUDITOR"] as const) {
-      expect(renderToStaticMarkup(await page(users[role])), role).toContain("Only Business Risk Owners and Admins can view this dashboard.");
+      expect(renderToStaticMarkup(await page(users[role])), role).toContain("Only Admins and Business Risk Owners can view this dashboard.");
     }
     expect(renderToStaticMarkup(await page(null))).toContain("Pick a user to act as first.");
   });

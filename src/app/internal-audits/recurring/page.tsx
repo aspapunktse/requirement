@@ -4,6 +4,7 @@ import { canReadInternalAudits, canWriteInternalAudits } from "@/lib/internal-au
 import { listSystemFilterOptions } from "@/lib/internal-audits";
 import { listRecurringTemplates } from "@/lib/recurring-audits";
 import { RecurringAuditsManager, type TemplateControl } from "./RecurringAuditsManager";
+import { accessState } from "@/components/access/access-state";
 
 const codeCollator = new Intl.Collator("en", { numeric: true });
 
@@ -15,11 +16,11 @@ export default async function RecurringInternalAuditsPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "recurring-audits", state: "no-user" });
   }
 
   if (!canReadInternalAudits(user)) {
-    return <p className="p-6 text-rg-muted">Recurring Internal Audits are not available to your role.</p>;
+    return accessState({ page: "recurring-audits", state: "role", user, path: "/internal-audits/recurring" });
   }
 
   const [templates, options, controls] = await Promise.all([

@@ -6,6 +6,7 @@ import { getBoundary, loadBoundaryChoices } from "@/lib/compliance-boundary-data
 import "@/app/home/home.css";
 import "../../compliance-boundaries.css";
 import { BoundaryForm } from "../../BoundaryForm";
+import { accessState } from "@/components/access/access-state";
 
 /** Edit a Compliance Boundary's name, description, Business Unit, Frameworks and Boundary Owner (#418): a Compliance Manager or an Admin. */
 export default async function EditComplianceBoundaryPage({ params }: PageProps<"/compliance-boundaries/[id]/edit">) {
@@ -13,15 +14,15 @@ export default async function EditComplianceBoundaryPage({ params }: PageProps<"
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "boundary-edit", state: "no-user" });
   }
   if (!canCurateBoundaries(user)) {
-    return <p className="p-6 text-rg-muted">Only Compliance Managers and Admins can edit a Compliance Boundary.</p>;
+    return accessState({ page: "boundary-edit", state: "role", user, path: `/compliance-boundaries/${id}/edit` });
   }
 
   const { boundary, choices } = await prisma.$transaction(async (tx) => ({ boundary: await getBoundary(id, tx), choices: await loadBoundaryChoices(tx) }), READ_SNAPSHOT);
-  if (!boundary) return <p className="p-6 text-rg-muted">Compliance Boundary not found.</p>;
-  if (boundary.retirement) return <p className="p-6 text-rg-muted">This Compliance Boundary is retired and can no longer be edited.</p>;
+  if (!boundary) return accessState({ page: "boundary-edit", state: "missing", user, path: `/compliance-boundaries/${id}/edit`, thing: "Compliance Boundary", back: { href: "/compliance-boundaries", label: "Compliance Boundaries" } });
+  if (boundary.retirement) return accessState({ page: "boundary-edit", state: "closed", user, path: `/compliance-boundaries/${id}/edit`, title: "This Compliance Boundary is retired", text: "This Compliance Boundary is retired and can no longer be edited.", askRoles: "nobody", back: { href: `/compliance-boundaries/${id}`, label: "The Compliance Boundary" } });
 
   return <BoundaryForm key={boundary.id} choices={choices} boundary={boundary} />;
 }

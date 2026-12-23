@@ -3,28 +3,29 @@ import { loadPlannerData, plannerInitialFrom } from "@/lib/audit-planner";
 import { canWriteInternalAudits, internalAuditEditRefusal } from "@/lib/internal-audit-rules";
 import { getInternalAudit, listSystemFilterOptions } from "@/lib/internal-audits";
 import { AuditPlanner } from "../../planner/AuditPlanner";
+import { accessState } from "@/components/access/access-state";
 
 export default async function EditInternalAuditPage({ params }: PageProps<"/internal-audits/[id]/edit">) {
   const { id } = await params;
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "internal-audit-edit", state: "no-user" });
   }
 
   if (!canWriteInternalAudits(user)) {
-    return <p className="p-6 text-rg-muted">Only an Internal Auditor can edit an Internal Audit.</p>;
+    return accessState({ page: "internal-audit-edit", state: "role", user, path: `/internal-audits/${id}/edit` });
   }
 
   const audit = await getInternalAudit(id);
 
   if (!audit) {
-    return <p className="p-6 text-rg-muted">Internal Audit not found.</p>;
+    return accessState({ page: "internal-audit-edit", state: "missing", user, path: `/internal-audits/${id}/edit`, thing: "Internal Audit", back: { href: "/internal-audits", label: "Internal Audits" } });
   }
 
   const refusal = internalAuditEditRefusal(audit.status);
   if (refusal) {
-    return <p className="p-6 text-rg-muted">{refusal}.</p>;
+    return accessState({ page: "internal-audit-edit", state: "closed", user, path: `/internal-audits/${id}/edit`, title: "This Internal Audit can no longer be edited", text: `${refusal}.`, askRoles: "nobody", back: { href: `/internal-audits/${id}`, label: "The Internal Audit" } });
   }
 
   const [data, filterOptions] = await Promise.all([loadPlannerData(), listSystemFilterOptions()]);

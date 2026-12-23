@@ -1,20 +1,18 @@
 import { getActingUser } from "@/lib/acting-user";
 import { loadRiskOwnerMatrix } from "./risk-owner-data";
 import { RiskOwnerMatrix } from "./RiskOwnerMatrix";
+import { ROLES_ALLOWED_TO_MANAGE_CATALOG } from "@/lib/catalog";
+import { accessState } from "@/components/access/access-state";
 
 export default async function BusinessRiskOwnersPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "business-risk-owner-assignments", state: "no-user" });
   }
 
-  if (user.role !== "ADMIN") {
-    return (
-      <p className="p-6 text-rg-muted">
-        Only Admins can manage Business Risk Owner assignments.
-      </p>
-    );
+  if (!ROLES_ALLOWED_TO_MANAGE_CATALOG.includes(user.role)) {
+    return accessState({ page: "business-risk-owner-assignments", state: "role", user, path: "/admin/business-risk-owners" });
   }
 
   return <RiskOwnerMatrix key={user.id} data={await loadRiskOwnerMatrix()} />;

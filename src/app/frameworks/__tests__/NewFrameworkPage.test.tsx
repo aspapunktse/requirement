@@ -65,7 +65,7 @@ describe("the New Framework page", () => {
   it("refuses every other role with a message, and shows no form and no Framework name", async () => {
     for (const key of ["viewer", "owner"]) {
       const markup = await html(key);
-      expect(markup).toContain("Only Compliance Managers and Admins can add a Framework.");
+      expect(markup).toContain("Only Admins and Compliance Managers can add a Framework.");
       expect(markup).not.toContain("Create Framework");
       expect(markup).not.toContain(`Test 266 earlier ${suffix}`);
     }

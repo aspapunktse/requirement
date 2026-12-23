@@ -4,16 +4,7 @@ import { canCreateSystem } from "@/lib/system-permissions";
 import { readInterviewContext } from "@/lib/comparison";
 import "@/app/home/home.css";
 import "./onboarding.css";
-
-function Refusal({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="hc ob-wrap">
-      <section className="hc-card">
-        <p className="hc-card-b hc-empty">{children}</p>
-      </section>
-    </div>
-  );
-}
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The onboarding interview. `?comparison=<id>` (from a Comparison's Add Candidate, #374) carries the Comparison along: the new
@@ -24,11 +15,11 @@ export default async function NewSystemPage({ searchParams }: { searchParams: Pr
   const user = await getActingUser();
 
   if (!user) {
-    return <Refusal>Pick a user to act as first.</Refusal>;
+    return accessState({ page: "system-new", state: "no-user" });
   }
 
   if (!canCreateSystem(user)) {
-    return <Refusal>Only a System Owner, Risk Owner or Admin can create a System.</Refusal>;
+    return accessState({ page: "system-new", state: "role", user, path: "/systems/new" });
   }
 
   const { comparison: requested } = await searchParams;
@@ -36,7 +27,9 @@ export default async function NewSystemPage({ searchParams }: { searchParams: Pr
   if (comparisonId) {
     const context = await readInterviewContext(user, comparisonId);
     if (!context.ok) {
-      return <Refusal>{context.status === 404 ? "That Comparison doesn't exist, or you can't see it." : context.error}</Refusal>;
+      return context.status === 404
+        ? accessState({ page: "comparisons", state: "unavailable", user, thing: "Comparison", title: "Comparison not found", back: { href: "/comparisons", label: "Comparisons" } })
+        : accessState({ page: "comparisons", state: "closed", user, path: `/systems/new?comparison=${comparisonId}`, title: "This Comparison can't take a new Candidate", text: context.error, back: { href: `/comparisons/${comparisonId}`, label: "The Comparison" } });
     }
     return <OnboardingInterview userId={user.id} comparison={{ ...context.comparison, candidates: context.candidates }} />;
   }

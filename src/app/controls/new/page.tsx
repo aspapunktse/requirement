@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
 import { ROLES_ALLOWED_TO_MANAGE_REQUIREMENT_DATABASE } from "@/lib/catalog";
 import { NewControlForm } from "./NewControlForm";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * "New Control" (issue #412): the create form that used to sit at `/admin/controls`, on its own page in the
@@ -14,19 +14,11 @@ export default async function NewControlPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "control-new", state: "no-user" });
   }
 
   if (!ROLES_ALLOWED_TO_MANAGE_REQUIREMENT_DATABASE.includes(user.role)) {
-    return (
-      <p className="p-6 text-rg-muted">
-        Only Compliance Managers and Admins can create Controls.{" "}
-        <Link href="/controls" className="text-ems-blue hover:underline">
-          Back to the Control Library
-        </Link>
-        .
-      </p>
-    );
+    return accessState({ page: "control-new", state: "role", user, path: "/controls/new", back: { href: "/controls", label: "Back to the Control Library" } });
   }
 
   // Keyed on the acting user, so switching user starts from a clean form.

@@ -8,6 +8,7 @@ import { TRIGGER_LABEL } from "@/lib/oscal/release-labels";
 import { formatDay } from "../../system-page-logic";
 import "@/app/home/home.css";
 import "../../system-cockpit.css";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One stored OSCAL Release (#453), at `/systems/<id>/oscal-releases/<number>`: when and how it was made and by whom, the hash of
@@ -18,7 +19,7 @@ import "../../system-cockpit.css";
 export default async function OscalReleasePage({ params }: PageProps<"/systems/[id]/oscal-releases/[number]">) {
   const { id, number: raw } = await params;
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "oscal-release", state: "no-user" });
 
   const system = await getVisibleSystem(user, id);
   if (!system) notFound();

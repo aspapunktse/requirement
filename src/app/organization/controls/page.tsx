@@ -1,6 +1,7 @@
 import { getActingUser } from "@/lib/acting-user";
 import { ControlsRegister } from "./ControlsRegister";
 import { loadOrganizationControlsView } from "./controls-data";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Organization's Controls (Organizational and Both) with their Organization Control Implementation: status,
@@ -18,7 +19,7 @@ export default async function OrganizationControlsPage({
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "organization-controls", state: "no-user" });
   }
 
   const { mine } = await searchParams;

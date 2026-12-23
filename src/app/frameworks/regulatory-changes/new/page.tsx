@@ -5,11 +5,12 @@ import { loadRegulatoryChangeChoices } from "@/lib/regulatory-changes";
 import { RegulatoryChangeForm } from "../RegulatoryChangeForm";
 import "@/app/home/home.css";
 import "../regulatory-changes.css";
+import { accessState } from "@/components/access/access-state";
 
 /** A new Regulatory Change (#630). Only who may record one on some Framework gets the form. */
 export default async function NewRegulatoryChangePage() {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "regulatory-changes", state: "no-user" });
   const { frameworks } = await loadRegulatoryChangeChoices(user);
   if (frameworks.length === 0) notFound();
   return (

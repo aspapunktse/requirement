@@ -5,11 +5,12 @@ import { loadUseCaseDetail } from "@/lib/ai-use-case-register";
 import { UseCaseDetail } from "../UseCaseDetail";
 import "@/app/home/home.css";
 import "../ai-use-cases.css";
+import { accessState } from "@/components/access/access-state";
 
 /** One AI Use Case on its own page (where My tasks links). One whose System the acting User can't see is a 404. */
 export default async function AiUseCasePage({ params }: PageProps<"/systems/ai-use-cases/[id]">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "ai-use-cases", state: "no-user" });
   const data = await loadUseCaseDetail(user, (await params).id);
   if (!data) notFound();
 

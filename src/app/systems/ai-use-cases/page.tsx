@@ -6,6 +6,7 @@ import { RegisterShell } from "./RegisterShell";
 import { RegisterView } from "./RegisterView";
 import { SystemView } from "./SystemView";
 import { selectedDetail } from "./UseCaseDetailPanel";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The AI use cases (#656): the register (design proposal A), the System view (proposal C) and the AI Review Group. The view,
@@ -14,7 +15,7 @@ import { selectedDetail } from "./UseCaseDetailPanel";
  */
 export default async function AiUseCasesPage({ searchParams }: PageProps<"/systems/ai-use-cases">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "ai-use-cases", state: "no-user" });
 
   const query = parseRegisterQuery(await searchParams);
   const data = await loadAiRegister(user);

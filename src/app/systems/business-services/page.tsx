@@ -4,6 +4,7 @@ import { readRecoveryFor } from "@/lib/business-service-recovery";
 import { loadServiceRegister } from "@/lib/business-service-register";
 import { ServiceRegister } from "./ServiceRegister";
 import type { PanelSection } from "./ServicePanel";
+import { accessState } from "@/components/access/access-state";
 
 const SECTIONS: PanelSection[] = ["service", "plan", "exercises"];
 
@@ -14,7 +15,7 @@ const SECTIONS: PanelSection[] = ["service", "plan", "exercises"];
  */
 export default async function BusinessServicesPage({ searchParams }: PageProps<"/systems/business-services">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "business-services", state: "no-user" });
 
   const params = await searchParams;
   const requested = typeof params.selected === "string" ? params.selected : null;

@@ -6,6 +6,7 @@ import { createCheckUpScenario } from "@/test/check-up-fixtures";
 import type { OrganizationRisk } from "@/components/OrganizationRiskList";
 
 const acting = vi.hoisted(() => ({ userId: null as string | null }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/lib/acting-user", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/acting-user")>();
   return { ...original, getActingUser: async () => (acting.userId ? prisma.user.findUnique({ where: { id: acting.userId } }) : null) };
@@ -71,7 +72,7 @@ describe("Organization Risks page (#157)", () => {
   it("shows nothing to everyone else", async () => {
     for (const role of ["COMPLIANCE_MANAGER", "SYSTEM_OWNER", "REVIEWER", "BUSINESS_RISK_OWNER", "VIEWER", "RISK_FACILITATOR"] as const) {
       const html = renderToStaticMarkup(await page(s.roleUser[role]));
-      expect(html, role).toContain("not available to your role");
+      expect(html, role).toContain("can see Organization Risks");
       expect(html, role).not.toContain(s.organizationControls[0].code);
     }
     expect(renderToStaticMarkup(await page(null))).toContain("Pick a user to act as first");

@@ -1,0 +1,33 @@
+/* Role-aware help for refused, no acting user, not found and closed (#506, design C), on the Home look. Register tokens (--rg-*) only. The root carries `hc ax`. */
+.hc.ax { max-width: 1040px; width: 100%; }
+.ax-help { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.ax-help > * { min-width: 0; }
+.ax-help.single { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 760px) { .ax-help { grid-template-columns: minmax(0, 1fr); } }
+/* Inside a detail pane (the Check-up list and detail): no page padding, and the two cards stack. */
+.hc.ax.ax-embedded { padding: 0; max-width: none; }
+.ax-embedded .ax-help { grid-template-columns: minmax(0, 1fr); }
+.ax-body { display: grid; gap: 14px; overflow-wrap: anywhere; }
+.ax-body h1, .ax-body h2.ax-title { font-size: 1.5rem; line-height: 1.3; font-weight: 750; }
+.ax-body h2 { font-size: 1rem; font-weight: 720; }
+.ax-muted { color: var(--rg-muted); }
+.ax-person { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--rg-line); border-radius: 12px; background: var(--hc-raised); }
+.ax-person .hc-av { width: 36px; height: 36px; flex: none; }
+.ax-person b, .ax-person small { display: block; }
+.ax-person small { color: var(--rg-muted); }
+.ax-msg { border: 1px dashed var(--rg-line); border-radius: 12px; padding: 12px; font-size: 0.88rem; white-space: pre-wrap; user-select: text; }
+.ax-copy { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ax-copied { font-size: 0.82rem; color: var(--rg-muted); }
+.ax-links { margin: 0; padding-left: 20px; list-style: disc; display: grid; gap: 6px; }
+.ax-links a, .ax-body p a { color: var(--rg-accent); font-weight: 650; text-decoration: underline; }
+.ax-guide { display: block; padding: 10px 12px; border: 1px solid var(--rg-line); border-radius: 12px; text-decoration: none; color: var(--rg-ink); }
+.ax-guide:hover { border-color: var(--rg-accent); }
+.ax-guide small { display: block; color: var(--rg-muted); }
+.ax-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ax a:focus-visible, .ax button:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: 2px; }
+
+@media print {
+  .hc.ax { display: block; padding: 0; max-width: none; background: #fff; color: #000; }
+  .ax .hc-card { border: 0; box-shadow: none; background: #fff; color: #000; }
+  .ax aside, .ax-copy, .ax-msg, .ax-person, .ax-who, .ax-chooser { display: none !important; }
+}

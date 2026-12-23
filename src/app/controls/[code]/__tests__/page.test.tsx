@@ -90,7 +90,7 @@ describe("the Control page and its editor (#314)", { timeout: 30_000 }, () => {
   it.each(ROLES.filter((role) => !CURATORS.includes(role)))("refuses the editor to the %s and reads nothing of the Control", async (role) => {
     acting.userId = users[role];
     const markup = renderToStaticMarkup(await edit(CODE));
-    expect(markup).toContain("Only Compliance Managers and Admins can edit Controls.");
+    expect(markup).toContain("Only Admins and Compliance Managers can edit a Control.");
     expect(markup).not.toContain(`Test 314 page Control ${SUFFIX}`);
     expect(markup).not.toContain(draftName);
   });

@@ -1,6 +1,8 @@
 import { getActingUser } from "@/lib/acting-user";
 import { listUsersWithHoldings } from "@/lib/user-admin";
 import { UsersManager } from "./UsersManager";
+import { ROLES_ALLOWED_TO_MANAGE_CATALOG } from "@/lib/catalog";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * Admin -> Users (#364): create Users, rename them and assign roles. Admin only. A Business Risk Owner's row links to
@@ -10,11 +12,11 @@ export default async function UsersPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "users", state: "no-user" });
   }
 
-  if (user.role !== "ADMIN") {
-    return <p className="p-6 text-rg-muted">Only Admins can manage Users.</p>;
+  if (!ROLES_ALLOWED_TO_MANAGE_CATALOG.includes(user.role)) {
+    return accessState({ page: "users", state: "role", user, path: "/admin/users" });
   }
 
   // Keyed on the acting user, so a switch of user starts from a clean state.

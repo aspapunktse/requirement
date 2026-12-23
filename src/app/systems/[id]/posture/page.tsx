@@ -11,6 +11,7 @@ import { PrintButton } from "./PrintButton";
 import "@/app/home/home.css";
 import "../system-cockpit.css";
 import "./posture-brief.css";
+import { accessState } from "@/components/access/access-state";
 
 const OUTCOME_LABEL = { CONFORMING: "Conforming", OBSERVATION: "Observation", NONCONFORMITY: "Nonconformity" } as const;
 const day = (date: Date) => formatDay(date.toISOString());
@@ -133,7 +134,7 @@ function VerifiedCell({ control }: { control: PostureControl }) {
 export default async function PostureBriefPage({ params, searchParams }: PageProps<"/systems/[id]/posture">) {
   const { id } = await params;
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "system-posture", state: "no-user" });
   const system = await getVisibleSystem(user, id);
   if (!system) notFound();
 

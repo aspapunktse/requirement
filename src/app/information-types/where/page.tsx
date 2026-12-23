@@ -1,6 +1,7 @@
 import { getActingUser } from "@/lib/acting-user";
 import { loadWhereView, pickType } from "./where-data";
 import { WhereCanIPut } from "./WhereCanIPut";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * "Where can I put this information?" (#305, ADR 0012, design proposal A): pick an Information Type and see which Systems
@@ -12,7 +13,7 @@ export default async function WherePage({ searchParams }: { searchParams: Promis
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "information-types", state: "no-user" });
   }
 
   const requested = (await searchParams).type;

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
@@ -14,16 +13,7 @@ import "../../frameworks.css";
 import { loadFrameworksView } from "../../frameworks-data";
 import { FrameworkEditor } from "./FrameworkEditor";
 import { FrameworkSections } from "./FrameworkSections";
-
-function Refusal({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="hc fc">
-      <section className="hc-card">
-        <p className="hc-card-b hc-empty">{children}</p>
-      </section>
-    </div>
-  );
-}
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The editor for one Framework (issue #413), where `/admin/frameworks` used to be: its descriptive fields, delete,
@@ -38,21 +28,21 @@ export default async function EditFrameworkPage({ params }: PageProps<"/framewor
   const user = await getActingUser();
 
   if (!user) {
-    return <Refusal>Pick a user to act as first.</Refusal>;
+    return accessState({ page: "framework-edit", state: "no-user" });
   }
 
   const framework = await prisma.framework.findFirst({ where: { id, ...visibleOrOwnedFrameworksWhere(user) } });
   if (!framework) notFound();
 
   if (!canCurateFramework(user, framework)) {
-    return (
-      <Refusal>
-        {framework.isBase
-          ? "Only Compliance Managers and Admins can edit the base Framework. "
-          : "Only this Framework’s owner, Compliance Managers and Admins can edit it. "}
-        <Link href="/frameworks">Back to Frameworks</Link>.
-      </Refusal>
-    );
+    return accessState({
+      page: "framework-edit",
+      state: "role",
+      user,
+      path: `/frameworks/${id}/edit`,
+      text: framework.isBase ? "Only Compliance Managers and Admins can edit the base Framework." : "Only this Framework’s owner, Compliance Managers and Admins can edit it.",
+      back: { href: "/frameworks", label: "Back to Frameworks" },
+    });
   }
 
   const catalogManager = canSeeDraftFrameworks(user);

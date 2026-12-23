@@ -5,6 +5,7 @@ import { listInformationTypes } from "@/lib/information-type-data";
 import { listSensitivityLevels } from "@/lib/sensitivity-level-data";
 import { InformationTypesRegister } from "./InformationTypesRegister";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Information Type catalogue (#303, ADR 0012), design proposal A "Register and drawer" (#302): a register
@@ -15,7 +16,7 @@ export default async function InformationTypesPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "information-types", state: "no-user" });
   }
 
   const canCurate = canCurateInformationTypes(user);

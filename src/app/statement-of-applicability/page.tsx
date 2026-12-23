@@ -7,6 +7,7 @@ import { frameworkLabel } from "@/lib/framework-label";
 import { listBoundaries } from "@/lib/compliance-boundary-data";
 import "@/app/home/home.css";
 import "../compliance-boundaries/compliance-boundaries.css";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Statement of Applicability is per Compliance Boundary now (#420, ADR 0016). This old address picks one: with exactly one active
@@ -15,7 +16,7 @@ import "../compliance-boundaries/compliance-boundaries.css";
  */
 export default async function StatementOfApplicabilityPage() {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "statement-of-applicability", state: "no-user" });
 
   const boundaries = await prisma.$transaction((tx) => listBoundaries(tx), READ_SNAPSHOT);
   if (boundaries.length === 1) redirect(`/compliance-boundaries/${boundaries[0].id}/statement`);

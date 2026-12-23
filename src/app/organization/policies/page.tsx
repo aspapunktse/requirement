@@ -7,6 +7,7 @@ import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import "@/app/home/home.css";
 import "./policies.css";
 import { PolicyRegister } from "./PolicyRegister";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Organization Policies register (#610, #613; design proposal A). The list, the selected policy (`?selected=`) and its
@@ -16,7 +17,7 @@ import { PolicyRegister } from "./PolicyRegister";
  */
 export default async function PoliciesPage({ searchParams }: PageProps<"/organization/policies">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "policies", state: "no-user" });
 
   const requested = (await searchParams).selected;
   const now = new Date();

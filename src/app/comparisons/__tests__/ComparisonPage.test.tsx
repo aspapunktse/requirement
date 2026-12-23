@@ -39,7 +39,7 @@ function stubFetch(handler: Handler) {
   return mock;
 }
 const serve = (comparison: ComparisonDetail) => stubFetch((url) => (url === "/api/comparisons/cmp-1" ? { body: { comparison } } : { status: 404, body: {} }));
-const open = (role = "SYSTEM_OWNER", userId = "u-owner") => render(<ComparisonPage id="cmp-1" userId={userId} role={role} />);
+const open = (role = "SYSTEM_OWNER", userId = "u-owner") => render(<ComparisonPage id="cmp-1" userId={userId} role={role} unavailable={<h1>Stub unavailable state</h1>} />);
 
 /**
  * Three Candidates over six first-round Controls in two Frameworks.
@@ -89,10 +89,10 @@ describe("ComparisonPage: loading and failing", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "New HR system 2027" })).toBeInTheDocument();
   });
 
-  it("says the Comparison is not found for a 404", async () => {
+  it("shows the unavailable state it is given for a 404", async () => {
     stubFetch(() => ({ status: 404, body: { error: "Comparison not found" } }));
     open();
-    expect(await screen.findByRole("heading", { name: "Comparison not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Stub unavailable state" })).toBeInTheDocument();
   });
 });
 

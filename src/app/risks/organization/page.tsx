@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { canManageOrganizationRisks, canReadOrganizationRisks, getOrganizationRisks } from "@/lib/risks";
 import { canReadInternalAudits } from "@/lib/internal-audit-rules";
 import { OrganizationRiskList, type OrganizationRisk } from "@/components/OrganizationRiskList";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Organization Risks (PRD 0001 F-IA.7, #157): Risks that belong to no System, opened by an
@@ -16,11 +17,11 @@ export default async function OrganizationRisksPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "organization-risks", state: "no-user" });
   }
 
   if (!canReadOrganizationRisks(user)) {
-    return <p className="p-6 text-rg-muted">Organization Risks are not available to your role.</p>;
+    return accessState({ page: "organization-risks", state: "role", user, path: "/risks/organization" });
   }
 
   const canManage = canManageOrganizationRisks(user);

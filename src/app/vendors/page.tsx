@@ -6,6 +6,7 @@ import { listVendors } from "@/lib/vendors";
 import "@/app/home/home.css";
 import "./vendors.css";
 import { VendorRegister } from "./VendorRegister";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Vendor register (#561): the shared Vendor records Systems link to, with how many of the Systems the viewer can see are
@@ -13,7 +14,7 @@ import { VendorRegister } from "./VendorRegister";
  */
 export default async function VendorsPage() {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "vendors", state: "no-user" });
 
   const vendors = await listVendors(user, { status: "all" });
   // Curators see every System, so the count is the whole estate's.

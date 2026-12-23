@@ -9,6 +9,7 @@ import { listPackLog } from "@/lib/audit-pack";
 import { loadWorkpapersForAudits } from "@/lib/workpapers";
 import { AuditPlanning, type PlanTask } from "./AuditPlanning";
 import type { AuditPlanChoices } from "./plan-actions";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Audit Plan page (#640): the plan `planId` or, without one, the newest plan (the open revision of the latest year, else its approved
@@ -16,14 +17,14 @@ import type { AuditPlanChoices } from "./plan-actions";
  */
 export async function AuditPlanPageBody({ planId }: { planId: string | null }) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
-  if (!ROLES_ALLOWED_TO_READ_AUDIT_PLANS.includes(user.role)) return <p className="p-6 text-rg-muted">The Audit Plan is for Internal Auditors and Admins.</p>;
+  if (!user) return accessState({ page: "audit-plan", state: "no-user" });
+  if (!ROLES_ALLOWED_TO_READ_AUDIT_PLANS.includes(user.role)) return accessState({ page: "audit-plan", state: "role", user, path: planId ? `/audit-plans/${planId}` : "/audit-plans" });
   const role = user.role as "INTERNAL_AUDITOR" | "ADMIN";
 
   const plans = await listAuditPlans();
   const chosen = planId ?? plans[0]?.id ?? null;
   const plan = chosen ? await loadAuditPlan(chosen) : null;
-  if (planId && !plan) return <p className="p-6 text-rg-muted">Audit Plan not found.</p>;
+  if (planId && !plan) return accessState({ page: "audit-plan", state: "missing", user, path: `/audit-plans/${planId}`, thing: "Audit Plan", back: { href: "/audit-plans", label: "Audit Plans" } });
 
   const auditor = role === "INTERNAL_AUDITOR";
   const editing = auditor && plan !== null && (plan.status === "DRAFT" || plan.status === "RETURNED");

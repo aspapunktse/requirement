@@ -2,6 +2,7 @@ import { getActingUser } from "@/lib/acting-user";
 import { canAssignCorrectiveActions, canReadCorrectiveActionAs } from "@/lib/corrective-action-rules";
 import { getCorrectiveActionDetail, listEligibleAssignees } from "@/lib/corrective-actions";
 import { CorrectiveActionView } from "./CorrectiveActionView";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One Corrective Action (#586, slice 1 of #547), read-only, for Internal Auditors, the action's eligible assignee (#587) and its current target
@@ -18,11 +19,11 @@ import { CorrectiveActionView } from "./CorrectiveActionView";
 export default async function CorrectiveActionPage({ params }: PageProps<"/corrective-actions/[id]">) {
   const { id } = await params;
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "corrective-actions", state: "no-user" });
 
   const found = await getCorrectiveActionDetail(id);
   const action = found && canReadCorrectiveActionAs(user, found) ? found : null;
-  if (!action) return <p className="p-6 text-rg-muted">This Corrective Action is not available to you.</p>;
+  if (!action) return accessState({ page: "corrective-actions", state: "unavailable", user, thing: "Corrective Action" });
 
   const assignees = canAssignCorrectiveActions(user) ? await listEligibleAssignees(action.checkUp.target.kind === "system" ? action.checkUp.target.id : null) : [];
   return <CorrectiveActionView user={user} action={action} assignees={assignees} variant="page" />;

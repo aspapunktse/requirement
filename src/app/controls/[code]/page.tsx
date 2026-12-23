@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
 import { ControlPage } from "./ControlPage";
 import { decodeControlCode, loadControlPageView } from "./control-page-data";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One Control's page, for every signed-in role (issue #314, design proposal B "Side rail and tabs"): what the
@@ -16,7 +17,7 @@ export default async function ControlDetailPage({ params, searchParams }: PagePr
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "controls", state: "no-user" });
   }
 
   const view = await loadControlPageView(user, decodeControlCode(code));

@@ -4,6 +4,7 @@ import { loadCorrectiveActionQueue } from "@/lib/corrective-action-queue";
 import { getCorrectiveActionDetail, listEligibleAssignees } from "@/lib/corrective-actions";
 import { CorrectiveActionView } from "./[id]/CorrectiveActionView";
 import { CorrectiveActionQueue } from "./CorrectiveActionQueue";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Corrective Action queue (#595, the follow-up of #547; the Queue tab of design proposal A). Open to anyone signed in, narrowed
@@ -15,7 +16,7 @@ import { CorrectiveActionQueue } from "./CorrectiveActionQueue";
  */
 export default async function CorrectiveActionQueuePage({ searchParams }: PageProps<"/corrective-actions">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "corrective-actions", state: "no-user" });
 
   const queue = await loadCorrectiveActionQueue(user);
   const requested = (await searchParams).action;

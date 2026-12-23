@@ -5,11 +5,12 @@ import { loadRegulatoryChangeChoices, readRegulatoryChangeFor } from "@/lib/regu
 import { RegulatoryChangeForm } from "../../RegulatoryChangeForm";
 import "@/app/home/home.css";
 import "../../regulatory-changes.css";
+import { accessState } from "@/components/access/access-state";
 
 /** Edits a Regulatory Change (#630). Only who may change it, while it is open, gets the form; anyone else sees "not found". */
 export default async function EditRegulatoryChangePage({ params }: PageProps<"/frameworks/regulatory-changes/[id]/edit">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "regulatory-changes", state: "no-user" });
   const change = await readRegulatoryChangeFor(user, (await params).id);
   if (!change || !change.canEdit) notFound();
 

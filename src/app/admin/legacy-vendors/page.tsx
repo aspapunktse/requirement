@@ -6,6 +6,7 @@ import { listVendors } from "@/lib/vendors";
 import "@/app/home/home.css";
 import "@/app/vendors/vendors.css";
 import { LegacyVendors } from "./LegacyVendors";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * Linking the legacy vendor details (#562): Systems that still carry only a free-text vendor name, grouped for review, linked to a
@@ -13,8 +14,8 @@ import { LegacyVendors } from "./LegacyVendors";
  */
 export default async function LegacyVendorsPage() {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
-  if (!canCurateVendors(user)) return <p className="p-6 text-rg-muted">Only Admins and Compliance Managers can link legacy vendor details.</p>;
+  if (!user) return accessState({ page: "legacy-vendors", state: "no-user" });
+  if (!canCurateVendors(user)) return accessState({ page: "legacy-vendors", state: "role", user, path: "/admin/legacy-vendors" });
 
   const [report, vendors] = await Promise.all([loadLegacyReport(), listVendors(user, { status: "active" })]);
   return (

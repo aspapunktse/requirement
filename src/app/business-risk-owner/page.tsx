@@ -2,20 +2,18 @@ import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
 import { getAssignedScope } from "@/lib/business-risk-owner";
 import { BusinessRiskOwnerDashboard } from "@/components/BusinessRiskOwnerDashboard";
+import { canViewBusinessRiskOwnerDashboard } from "@/lib/business-risk-owner-rules";
+import { accessState } from "@/components/access/access-state";
 
 export default async function BusinessRiskOwnerPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "business-risk-owner", state: "no-user" });
   }
 
-  if (user.role !== "BUSINESS_RISK_OWNER" && user.role !== "ADMIN") {
-    return (
-      <p className="p-6 text-rg-muted">
-        Only Business Risk Owners and Admins can view this dashboard.
-      </p>
-    );
+  if (!canViewBusinessRiskOwnerDashboard(user)) {
+    return accessState({ page: "business-risk-owner", state: "role", user, path: "/business-risk-owner" });
   }
 
   const scoped = await prisma.user.findUnique({

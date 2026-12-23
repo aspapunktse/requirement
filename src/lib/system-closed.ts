@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, UserRole } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -7,6 +7,9 @@ export const SYSTEM_CLOSED_REFUSAL = "This System was rejected and is closed: it
 
 /** The 409 text for a write on a System closed as Not selected after a Comparison (#376, ADR 0015); an Admin can reopen it. */
 export const SYSTEM_NOT_SELECTED_REFUSAL = "This System was not selected and is closed: it can no longer be changed unless an Admin reopens it";
+
+/** Who may reopen a Not selected System (ADR 0015). Nobody can reopen a Rejected one. */
+export const ROLES_ALLOWED_TO_REOPEN_SYSTEM: UserRole[] = ["ADMIN"];
 
 /** The refusal text for a closed System: Rejected (final) or Not selected (an Admin can reopen it). */
 export function closedRefusalText(status: string): string {

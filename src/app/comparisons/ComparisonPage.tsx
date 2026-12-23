@@ -54,7 +54,7 @@ async function readOne(id: string): Promise<Loaded> {
  * `GET /api/comparisons/[id]`, which builds only the limited summary of a Candidate. The write controls follow the response's
  * `canManage` and the Candidate's owner; the routes enforce the rules.
  */
-export function ComparisonPage({ id, userId, role }: { id: string; userId: string; role: string }) {
+export function ComparisonPage({ id, userId, role, unavailable }: { id: string; userId: string; role: string; unavailable: React.ReactNode }) {
   const read = useCallback(() => readOne(id), [id]);
   const { data, failed, reload } = useRemote(read);
 
@@ -92,17 +92,7 @@ export function ComparisonPage({ id, userId, role }: { id: string; userId: strin
     );
   }
   if (!detail) {
-    return (
-      <div className="hc cmp">
-        <div className="hc-card hc-done" role="status">
-          <h1>Comparison not found</h1>
-          <p>It does not exist, or you can&apos;t see it.</p>
-          <Link href="/comparisons" className="hc-btn">
-            ← Comparisons
-          </Link>
-        </div>
-      </div>
-    );
+    return <>{unavailable}</>;
   }
   return <ComparisonBody detail={detail} candidates={candidates} userId={userId} isAdmin={role === "ADMIN"} reload={reload} />;
 }

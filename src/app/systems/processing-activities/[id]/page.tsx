@@ -5,11 +5,12 @@ import { readProcessingActivityFor } from "@/lib/processing-activities";
 import "@/app/home/home.css";
 import "../processing.css";
 import { ActivityPanel } from "../ActivityPanel";
+import { accessState } from "@/components/access/access-state";
 
 /** One Processing Activity (#646, #648): the full record. One the acting User may not read is a 404, as if it didn't exist. */
 export default async function ProcessingActivityPage({ params }: PageProps<"/systems/processing-activities/[id]">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "processing-activities", state: "no-user" });
   const activity = await readProcessingActivityFor(user, (await params).id);
   if (!activity) notFound();
 

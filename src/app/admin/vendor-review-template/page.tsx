@@ -4,6 +4,7 @@ import { getTemplateView } from "@/lib/vendor-review-submission";
 import "@/app/home/home.css";
 import "@/app/vendors/vendors.css";
 import { ReviewTemplateEditor } from "./ReviewTemplateEditor";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Vendor review questionnaire (#569): a Compliance Manager edits a draft and publishes it as the next version; an Admin reads
@@ -11,9 +12,9 @@ import { ReviewTemplateEditor } from "./ReviewTemplateEditor";
  */
 export default async function VendorReviewTemplatePage() {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "vendor-review-template", state: "no-user" });
   const result = await getTemplateView(user);
-  if (result.status !== 200) return <p className="p-6 text-rg-muted">Only a Compliance Manager or an Admin can open the Vendor review questionnaire.</p>;
+  if (result.status !== 200) return accessState({ page: "vendor-review-template", state: "role", user, path: "/admin/vendor-review-template" });
   return (
     <div className="hc vd">
       <p className="vd-body">

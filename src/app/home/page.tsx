@@ -1,6 +1,7 @@
 import { getActingUser } from "@/lib/acting-user";
 import { homeView } from "./home-view";
 import { HomeCommandCenter } from "./HomeCommandCenter";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * Role-differentiated landing page, the "command center" (design proposal A, issue #226): a greeting with
@@ -13,7 +14,7 @@ export default async function HomePage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "home", state: "no-user" });
   }
 
   // Keyed on the acting user, so switching user starts from a clean state: no tab, filter or sort carried over.

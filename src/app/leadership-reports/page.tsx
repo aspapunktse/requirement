@@ -4,6 +4,7 @@ import { getAssignedScope } from "@/lib/business-risk-owner";
 import { listLeadershipReports } from "@/lib/leadership-reports";
 import { listAreasFor } from "@/lib/leadership-report-area";
 import { LeadershipReportsHome } from "@/components/LeadershipReportsHome";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Leadership Reports the acting user may open, the form that starts one, the reports shared with them and, for an Admin and a
@@ -11,7 +12,7 @@ import { LeadershipReportsHome } from "@/components/LeadershipReportsHome";
  */
 export default async function LeadershipReportsPage() {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "leadership-reports", state: "no-user" });
 
   const reports = await listLeadershipReports(user);
   const unitIds = user.role === "ADMIN" ? undefined : user.role === "BUSINESS_RISK_OWNER" ? (await getAssignedScope(user.id)).businessUnitIds : [];

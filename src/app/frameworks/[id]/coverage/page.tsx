@@ -1,6 +1,7 @@
 import { getActingUser } from "@/lib/acting-user";
 import { FrameworkCoverage } from "./FrameworkCoverage";
 import { loadCoverageView } from "./coverage-data";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Framework coverage page, design proposal A "Gap ledger" in the Home look (issue #269): a hero with the
@@ -14,12 +15,12 @@ export default async function FrameworkCoveragePage({ params, searchParams }: Pa
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "frameworks", state: "no-user" });
   }
 
   const view = await loadCoverageView(user, id, typeof section === "string" ? section : null);
   if (!view) {
-    return <p className="p-6 text-rg-muted">Framework not found.</p>;
+    return accessState({ page: "frameworks", state: "unavailable", user, thing: "Framework", title: "Framework not found", back: { href: "/frameworks", label: "Frameworks" } });
   }
 
   // Keyed on the acting user and the Framework, so switching either starts from a clean state: no filter, search or selection carried over.

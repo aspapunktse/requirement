@@ -14,6 +14,7 @@ import { CreateCorrectiveActionControl } from "@/components/CreateCorrectiveActi
 import { checkUpChip } from "../check-up-list-logic";
 import { DetailHeading } from "../DetailHeading";
 import { canCreateCorrectiveActions, canReadCorrectiveAction } from "@/lib/corrective-action-rules";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One Check-up (PRD 0001 F-IA.4, F-IA.5, #155): the Control, the target, the audit's title and due
@@ -35,13 +36,13 @@ export default async function CheckUpPage({ params }: PageProps<"/check-ups/[id]
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "check-ups", state: "no-user" });
   }
 
   const checkUp = await getCheckUpDetail(id);
   const access = checkUp ? checkUpAccess(user, checkUp) : null;
   if (!checkUp || !access?.canRead) {
-    return <p className="p-6 text-rg-muted">This Check-up is not available to you.</p>;
+    return accessState({ page: "check-ups", state: "unavailable", user, thing: "Check-up", embedded: true, back: { href: "/check-ups", label: "Check-ups" } });
   }
 
   const isRecipient = checkUp.recipient?.id === user.id;
