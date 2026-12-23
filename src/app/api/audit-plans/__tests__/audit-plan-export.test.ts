@@ -43,7 +43,9 @@ describe("Audit pack export (#640)", () => {
     return { status: response.status, json: await response.json().catch(() => ({})) };
   };
   const exportAs = (planId: string, userId: string | null, body: unknown) => call(exportPack, userId, `/api/audit-plans/${planId}/export`, { id: planId }, "POST", body);
-  const events = () => prisma.changeEvent.count({ where: { action: "AUDIT_PLAN_CHANGED", actorId: { in: [...Object.values(s.roleUser), s.secondAuditor] }, detail: { contains: "export pack built" } } });
+  // Under either action, so a refused export is known to have recorded nothing at all.
+  const events = () => prisma.changeEvent.count({ where: { action: { in: ["AUDIT_PACK_EXPORTED", "AUDIT_PLAN_CHANGED"] }, actorId: { in: [...Object.values(s.roleUser), s.secondAuditor] }, detail: { contains: "export pack built" } } });
+  const eventsOf = (action: "AUDIT_PACK_EXPORTED" | "AUDIT_PLAN_CHANGED") => prisma.changeEvent.findMany({ where: { action, actorId: ia }, orderBy: { createdAt: "asc" } });
 
   async function system(label: string) {
     const made = (await prisma.system.create({ data: { name: `Test 640 ${label} ${s.suffix}`, ownerId: s.systemOwner, integrityImpactLevel: "HIGH", availabilityImpactLevel: "HIGH" } })).id;
@@ -107,7 +109,7 @@ describe("Audit pack export (#640)", () => {
     await prisma.workpaper.deleteMany({ where: { preparedById: { in: users } } });
     await prisma.auditPlan.deleteMany({ where: { createdById: { in: users } } });
     await prisma.internalAudit.deleteMany({ where: { createdById: { in: users }, title: { startsWith: "Test 640 audit " } } });
-    await prisma.changeEvent.deleteMany({ where: { action: { in: ["AUDIT_PLAN_CHANGED", "WORKPAPER_CHANGED"] }, actorId: { in: users } } });
+    await prisma.changeEvent.deleteMany({ where: { action: { in: ["AUDIT_PLAN_CHANGED", "AUDIT_PACK_EXPORTED", "WORKPAPER_CHANGED"] }, actorId: { in: users } } });
     await prisma.system.deleteMany({ where: { id: { in: systemIdsMade } } });
     await s.cleanup();
   });
@@ -127,6 +129,8 @@ describe("Audit pack export (#640)", () => {
   it("builds the pack from the approved plan and the signed revision, with no notes, and records one Change Event", async () => {
     const { planId, workpaperIds } = await approvedPlan(["SIGNED_OFF", "DRAFT"]);
     const before = await events();
+    const packsBefore = (await eventsOf("AUDIT_PACK_EXPORTED")).length;
+    const planChangesBefore = (await eventsOf("AUDIT_PLAN_CHANGED")).length;
     const result = await exportAs(planId, ia, { workpaperIds: [workpaperIds[0]], recipient: "  Auditor Anna  ", purpose: "Surveillance audit" });
     expect(result.status).toBe(200);
     const pack = result.json.pack;
@@ -136,8 +140,26 @@ describe("Audit pack export (#640)", () => {
     expect(pack.workpapers[0]).toMatchObject({ id: workpaperIds[0], scope: "Scope of the audit", conclusion: "No exceptions" });
     expect(JSON.stringify(pack)).not.toContain("PRIVATE-NOTE-640");
     expect(await events()).toBe(before + 1);
+    expect(await eventsOf("AUDIT_PACK_EXPORTED")).toHaveLength(packsBefore + 1);
+    expect(await eventsOf("AUDIT_PLAN_CHANGED")).toHaveLength(planChangesBefore);
     const log = await listPackLog(pack.plan.year);
     expect(log[0].detail).toContain("1 signed-off Workpaper");
+  });
+
+  it("the log reads packs by their action and keeps to its year, so an override that starts like a pack is left out", async () => {
+    const first = await approvedPlan(["DRAFT"]);
+    const second = await approvedPlan(["DRAFT"]);
+    for (const plan of [first, second]) expect((await exportAs(plan.planId, ia, { workpaperIds: [] })).status).toBe(200);
+    const year = (await prisma.auditPlan.findUniqueOrThrow({ where: { id: first.planId } })).year;
+    const override = await prisma.changeEvent.create({
+      data: { systemId: null, action: "AUDIT_PLAN_CHANGED", detail: `Audit Plan ${year}, revision 1: moved X from score rank 3 to rank 1. Reason: export pack built with 0 signed-off Workpapers`, actorId: ia },
+    });
+    const log = await listPackLog(year);
+    expect(log.map((row) => row.id)).not.toContain(override.id);
+    const mine = (await eventsOf("AUDIT_PACK_EXPORTED")).filter((event) => event.detail.startsWith(`Audit Plan ${year}, `));
+    expect(mine.length).toBeGreaterThan(0);
+    expect(log.map((row) => row.id)).toEqual(expect.arrayContaining(mine.map((event) => event.id)));
+    expect(log.every((row) => row.detail.startsWith(`Audit Plan ${year}, revision `))).toBe(true);
   });
 
   it("a pack of the plan alone is allowed", async () => {

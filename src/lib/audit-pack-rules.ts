@@ -17,9 +17,6 @@ export const PACK_NOT_APPROVED_REFUSAL = "Only the approved Audit Plan can be ex
 export const PACK_NOT_SIGNED_OFF_REFUSAL = "Only signed-off Workpapers can be exported. Take the ones still in progress out of the selection.";
 export const PACK_FOREIGN_WORKPAPER_REFUSAL = "A selected Workpaper doesn't belong to an Internal Audit of this plan.";
 
-/** The text every pack's Change Event starts with after the plan's label, so the log of packs can be read back from the trail. */
-export const PACK_EVENT_MARKER = "export pack built";
-
 /** The selection: which signed-off Workpapers go in with the plan (none is allowed: the plan alone), for whom and why. */
 export const exportPackSchema = z.object({
   workpaperIds: z.array(z.string().min(1)).max(200, "Select at most 200 Workpapers."),

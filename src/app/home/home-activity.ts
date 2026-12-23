@@ -1,4 +1,4 @@
-import type { Prisma, UserRole } from "@prisma/client";
+import type { ChangeEventAction, Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { loadAttribution } from "@/lib/change-event-attribution";
 import { CHANGE_EVENT_ACTION_LABEL, CHANGE_EVENT_ACTION_TONE } from "@/lib/change-event-labels";
@@ -17,6 +17,9 @@ export const CATALOG_ACTIVITY_ROLES: UserRole[] = ["ADMIN", "COMPLIANCE_MANAGER"
 
 const DAY_MS = 86_400_000;
 
+/** Workpapers are private to Internal Auditors (#639), and so are the export packs built from them (#684). */
+const INTERNAL_AUDITOR_ONLY_ACTIONS: ChangeEventAction[] = ["WORKPAPER_CHANGED", "AUDIT_PACK_EXPORTED"];
+
 /**
  * The last `ACTIVITY_DAYS` days of Change Events the user may see, newest first, at most
  * `ACTIVITY_MAX`: those of the Systems `visibleSystemsWhere` lets them read, plus the System-less ones
@@ -26,8 +29,8 @@ export async function loadRecentActivity(user: { id: string; role: UserRole }, n
   if (!SHOW_ACTIVITY) return [];
   const visible = await visibleSystemsWhere(user);
   const scope: Prisma.ChangeEventWhereInput[] = [{ system: { is: visible } }];
-  // Workpapers are private to Internal Auditors (#639): their Change Events are not shown to the other catalog roles.
-  if (CATALOG_ACTIVITY_ROLES.includes(user.role)) scope.push({ systemId: null, ...(user.role !== "INTERNAL_AUDITOR" && { action: { not: "WORKPAPER_CHANGED" as const } }) });
+  // The other catalog roles are not shown the Internal Auditors' own events.
+  if (CATALOG_ACTIVITY_ROLES.includes(user.role)) scope.push({ systemId: null, ...(user.role !== "INTERNAL_AUDITOR" && { action: { notIn: INTERNAL_AUDITOR_ONLY_ACTIONS } }) });
   const since = new Date(now.getTime() - ACTIVITY_DAYS * DAY_MS);
 
   return prisma.$transaction(

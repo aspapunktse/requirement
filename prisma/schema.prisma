@@ -1965,6 +1965,8 @@ enum ChangeEventAction {
   AUDIT_PLAN_CHANGED
   // A Workpaper was prepared, submitted for sign-off, signed off or returned (#639). System-less; the detail never holds the Workpaper's content.
   WORKPAPER_CHANGED
+  // An export pack was built from an approved Audit Plan (#640, #684). System-less; the detail names the plan, the pack's size and who it was for, never what the Workpapers say.
+  AUDIT_PACK_EXPORTED
   ASSESSMENT_STATUS_CHANGED
   QUERY_OPENED
   QUERY_REPLIED
