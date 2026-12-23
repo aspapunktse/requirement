@@ -2,6 +2,7 @@ import { getActingUser } from "@/lib/acting-user";
 import { loadRiskRegister } from "@/lib/risk-register";
 import { canReadOrganizationRisks } from "@/lib/risk-roles";
 import { RiskRegister } from "./RiskRegister";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Risk register (#322) and the Risk appetite page (#636): every Risk the acting user may see across Systems, with its Risk Source, and
@@ -11,7 +12,7 @@ import { RiskRegister } from "./RiskRegister";
 export default async function RiskRegisterPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getActingUser();
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "risks", state: "no-user" });
   }
   const params = await searchParams;
   const first = (key: string) => {

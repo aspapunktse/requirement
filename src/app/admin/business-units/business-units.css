@@ -1,0 +1,9 @@
+/* Admin -> Business Units (#506, design proposal A): the usage bar, the owners column and the row states. */
+.adm .bu-use { display: grid; gap: 4px; min-width: 110px; font-variant-numeric: tabular-nums; }
+.adm .bu-use .bar { display: block; height: 6px; border-radius: 99px; background: var(--hc-line-soft); overflow: hidden; }
+.adm .bu-use .bar i { display: block; height: 100%; background: var(--rg-accent); border-radius: 99px; }
+.adm .bu-owners { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.adm .bu-owners li { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+.adm tr.bu-edit td { background: var(--rg-accent-soft); }
+.adm tbody tr.bu-refused td { background: var(--rg-danger-soft); font-size: 0.84rem; padding-block: 8px; }
+.adm tbody tr.bu-confirm td { background: var(--rg-gold-soft); font-size: 0.84rem; padding-block: 8px; }

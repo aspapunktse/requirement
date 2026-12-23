@@ -7,6 +7,7 @@ import { ReportPicker } from "@/components/LeadershipReportPicker";
 import { ReportSheet, scopeKindLabel } from "@/components/LeadershipReportSheet";
 import { ReportSide } from "@/components/LeadershipReportSide";
 import { monthLabel } from "@/lib/leadership-report-rules";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One Leadership Report as one page (#642, #643, #644; design A of #641): live figures and commentary forms for a draft, the stored copy for
@@ -15,11 +16,11 @@ import { monthLabel } from "@/lib/leadership-report-rules";
 export default async function LeadershipReportPage({ params }: PageProps<"/leadership-reports/[id]">) {
   const { id } = await params;
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "leadership-report", state: "no-user" });
 
   const result = await loadLeadershipReport(user, id);
-  if (result.kind === "not-found") return <p className="p-6 text-rg-muted">Leadership Report not found.</p>;
-  if (result.kind === "forbidden") return <p className="p-6 text-rg-muted">Only an Admin, the scope&apos;s Business Risk Owner or the Boundary Owner can open this Leadership Report.</p>;
+  if (result.kind === "not-found") return accessState({ page: "leadership-report", state: "missing", user, path: `/leadership-reports/${id}`, thing: "Leadership Report", back: { href: "/leadership-reports", label: "Leadership Reports" } });
+  if (result.kind === "forbidden") return accessState({ page: "leadership-report", state: "role", user, path: `/leadership-reports/${id}`, text: "Only an Admin, the scope's Business Risk Owner or the Boundary Owner can open this Leadership Report.", back: { href: "/leadership-reports", label: "Leadership Reports" } });
   const { report } = result;
   const manages = report.access === "manage";
   const [reports, candidates] = await Promise.all([

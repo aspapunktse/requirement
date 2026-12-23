@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
 import { canEditControlLibrary } from "@/lib/control-library";
@@ -6,6 +5,7 @@ import { decodeControlCode } from "../control-page-data";
 import { controlHref } from "../control-page-logic";
 import { ControlEditor } from "./ControlEditor";
 import { loadControlEditView } from "./control-edit-data";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The editor for one Control (issue #314, decision 3), for a Compliance Manager or an Admin: the same two roles
@@ -20,19 +20,11 @@ export default async function EditControlPage({ params, searchParams }: PageProp
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "control-edit", state: "no-user" });
   }
 
   if (!canEditControlLibrary(user)) {
-    return (
-      <p className="p-6 text-rg-muted">
-        Only Compliance Managers and Admins can edit Controls.{" "}
-        <Link href={controlHref(code)} className="text-ems-blue hover:underline">
-          Back to the Control
-        </Link>
-        .
-      </p>
-    );
+    return accessState({ page: "control-edit", state: "role", user, path: `${controlHref(code)}/edit`, back: { href: controlHref(code), label: "Back to the Control" } });
   }
 
   const view = await loadControlEditView(code);

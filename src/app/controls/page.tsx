@@ -1,6 +1,7 @@
 import { getActingUser } from "@/lib/acting-user";
 import { ControlLibraryWorkbench } from "./ControlLibraryWorkbench";
 import { loadControlLibraryView } from "./library-data";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Control Library for every signed-in role (PRD 0001 F-CL, #169), as design proposal A "Workbench" in the
@@ -13,7 +14,7 @@ export default async function ControlLibraryReadPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "controls", state: "no-user" });
   }
 
   const view = await loadControlLibraryView(user);

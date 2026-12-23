@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorize } from "@/lib/api-authz";
 import { reopenCommentSchema, reopenNotSelected } from "@/lib/not-selected";
+import { ROLES_ALLOWED_TO_REOPEN_SYSTEM } from "@/lib/system-closed";
 
 const bodySchema = z.object({ comment: reopenCommentSchema }).strict();
 
@@ -13,7 +14,7 @@ const bodySchema = z.object({ comment: reopenCommentSchema }).strict();
  * does not call `refuseIfSystemClosed`. Returns `{ reopened: true, status: "DRAFT" }`.
  */
 export async function POST(request: NextRequest, ctx: RouteContext<"/api/systems/[id]/reopen">) {
-  const auth = await authorize(request, ["ADMIN"]);
+  const auth = await authorize(request, ROLES_ALLOWED_TO_REOPEN_SYSTEM);
   if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));

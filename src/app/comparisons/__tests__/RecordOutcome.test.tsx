@@ -139,7 +139,7 @@ describe("ComparisonPage: record outcome, closed and reopen (#375)", () => {
     );
     return calls;
   };
-  const open = () => render(<ComparisonPage id="cmp-1" userId="u-owner" role="SYSTEM_OWNER" />);
+  const open = () => render(<ComparisonPage id="cmp-1" userId="u-owner" role="SYSTEM_OWNER" unavailable={null} />);
   const closedDetail = (over: Partial<NonNullable<ComparisonDetail["outcome"]>> = {}, chosenName = "Beta") =>
     detail(
       [alpha(), { ...beta(), chosen: chosenName === "Beta" }, gamma()],

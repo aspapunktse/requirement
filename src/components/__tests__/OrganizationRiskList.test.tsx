@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { OrganizationRiskList } from "../OrganizationRiskList";
-import type { Risk } from "../RiskList";
+import { OrganizationRiskList, type OrganizationRisk } from "../OrganizationRiskList";
 
-const risk: Risk = {
+const risk: OrganizationRisk = {
   id: "r1",
   title: "A.5.1: Policies (Internal Audit Nonconformity)",
   description: "Found wanting",
@@ -17,7 +16,11 @@ const risk: Risk = {
   owner: null,
   controlAssessment: null,
   checkUp: { id: "c1" },
+  controlCode: "A.5.1",
+  createdAt: "2026-01-02T00:00:00.000Z",
 };
+const TODAY = "2026-06-01";
+const open = (user: ReturnType<typeof userEvent.setup>, title = risk.title) => user.click(screen.getByRole("button", { name: title }));
 const owners = [{ id: "u1", name: "Rita Risk" }];
 
 afterEach(() => {
@@ -36,7 +39,9 @@ describe("OrganizationRiskList (#157)", () => {
       });
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
-    render(<OrganizationRiskList initialRisks={[risk]} canManage canOpenCheckUp owners={owners} />);
+    render(<OrganizationRiskList initialRisks={[risk]} canManage canOpenCheckUp owners={owners} today={TODAY} />);
+    await open(user);
+    expect(screen.getByRole("heading", { name: "Manage the Risk" })).toHaveFocus();
 
     expect(screen.getByRole("link", { name: "see the finding" })).toHaveAttribute("href", "/check-ups/c1");
     await user.selectOptions(screen.getByLabelText(`Status for ${risk.title}`), "MITIGATED");
@@ -60,20 +65,55 @@ describe("OrganizationRiskList (#157)", () => {
     expect(screen.getByRole("button", { name: "Save owner" })).toBeDisabled();
   });
 
-  it("shows the Risk Source (#322)", () => {
-    render(<OrganizationRiskList initialRisks={[{ ...risk, source: "AUDIT_FINDING" }]} canManage={false} canOpenCheckUp={false} owners={owners} />);
+  it("shows the Risk Source (#322)", async () => {
+    const user = userEvent.setup();
+    render(<OrganizationRiskList initialRisks={[{ ...risk, source: "AUDIT_FINDING" }]} canManage={false} canOpenCheckUp={false} owners={owners} today={TODAY} />);
+    await open(user);
     expect(screen.getByText("Source: Audit finding")).toBeInTheDocument();
   });
 
-  it("is read-only without canManage, and links the finding only to those who may open it", () => {
-    render(<OrganizationRiskList initialRisks={[risk]} canManage={false} canOpenCheckUp={false} owners={owners} />);
+  it("is read-only without canManage, and links the finding only to those who may open it", async () => {
+    const user = userEvent.setup();
+    render(<OrganizationRiskList initialRisks={[risk]} canManage={false} canOpenCheckUp={false} owners={owners} today={TODAY} />);
+    await open(user);
+    expect(screen.queryByLabelText(`Owner for ${risk.title}`)).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.queryByRole("link", { name: "see the finding" })).toBeNull();
     expect(screen.getByText(/Opened by an Internal Audit Nonconformity/)).toBeInTheDocument();
   });
 
   it("says so when there are none", () => {
-    render(<OrganizationRiskList initialRisks={[]} canManage canOpenCheckUp owners={owners} />);
+    render(<OrganizationRiskList initialRisks={[]} canManage canOpenCheckUp owners={owners} today={TODAY} />);
     expect(screen.getByText(/No Organization Risks/)).toBeInTheDocument();
+  });
+
+  it("filters by stat card and selects, links the System register and closes the panel back to its row", async () => {
+    const user = userEvent.setup();
+    const late = { ...risk, id: "r2", title: "Late one", severity: "HIGH" as const, deadline: "2026-05-01", ownerId: "u1", owner: owners[0] };
+    const done = { ...risk, id: "r3", title: "Done one", status: "MITIGATED" as const, deadline: "2026-05-01" };
+    render(<OrganizationRiskList initialRisks={[risk, late, done]} canManage canOpenCheckUp owners={owners} today={TODAY} />);
+    const titles = () => [risk.title, late.title, done.title].filter((t) => screen.queryByRole("button", { name: t }));
+    const stat = (name: RegExp) => within(screen.getByRole("region", { name: "Filter Risks" })).getByRole("button", { name });
+
+    expect(screen.getByRole("link", { name: "System Risks" })).toHaveAttribute("href", "/risks");
+    await user.click(stat(/^Past deadline/));
+    expect(stat(/^Past deadline/)).toHaveAttribute("aria-pressed", "true");
+    expect(titles()).toEqual([late.title]);
+    await user.click(stat(/^Unassigned/));
+    expect(titles()).toEqual([risk.title]);
+    await user.click(stat(/^Unassigned/));
+    await user.selectOptions(screen.getByLabelText("Filter by owner"), "u1");
+    expect(titles()).toEqual([late.title]);
+    await user.selectOptions(screen.getByLabelText("Filter by severity"), "MEDIUM");
+    expect(screen.getByText("No Organization Risks match these filters.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await user.selectOptions(screen.getByLabelText("Filter by status"), "MITIGATED");
+    expect(titles()).toEqual([done.title]);
+
+    await open(user, done.title);
+    expect(screen.getByRole("button", { name: done.title }).closest("tr")).toHaveAttribute("aria-current", "true");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("button", { name: done.title })).toHaveFocus();
+    expect(screen.queryByRole("heading", { name: "Manage the Risk" })).toBeNull();
   });
 });

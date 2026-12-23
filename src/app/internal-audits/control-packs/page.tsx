@@ -4,6 +4,7 @@ import { listControlPacks } from "@/lib/control-pack-data";
 import { canReadControlPacks, canWriteControlPacks } from "@/lib/internal-audit-rules";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { ControlPacksManager, type PackControl } from "./ControlPacksManager";
+import { accessState } from "@/components/access/access-state";
 
 const codeCollator = new Intl.Collator("en", { numeric: true });
 
@@ -15,11 +16,11 @@ export default async function ControlPacksPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "control-packs", state: "no-user" });
   }
 
   if (!canReadControlPacks(user)) {
-    return <p className="p-6 text-rg-muted">Your role can&apos;t see Control Packs.</p>;
+    return accessState({ page: "control-packs", state: "role", user, path: "/internal-audits/control-packs" });
   }
 
   const { packs, controls } = await prisma.$transaction(

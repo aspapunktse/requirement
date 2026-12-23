@@ -194,7 +194,7 @@ export function RiskRow({
 
       {owners && (
         <div role="group" aria-label={`Owner of ${risk.title}`} className="mt-2 flex flex-col gap-2 border-t border-rg-line pt-2">
-          {ownerError && <p className="text-sm text-rg-danger">{ownerError}</p>}
+          {ownerError && <p role="alert" className="text-sm text-rg-danger">{ownerError}</p>}
           <label className="flex flex-col gap-1 text-sm">
             Owner
             <select
@@ -219,7 +219,7 @@ export function RiskRow({
 
       {canManageStatus && (
         <div className="mt-2 flex flex-col gap-2 border-t border-rg-line pt-2">
-          {error && <p className="text-sm text-rg-danger">{error}</p>}
+          {error && <p role="alert" className="text-sm text-rg-danger">{error}</p>}
 
           <label className="flex flex-col gap-1 text-sm">
             Status
@@ -326,7 +326,7 @@ function RemediationMilestones({
   return (
     <div role="group" aria-label={`Remediation milestones of ${risk.title}`} className="mt-2 flex flex-col gap-1 border-t border-rg-line pt-2">
       <p className="text-xs font-medium text-rg-muted">Remediation milestones</p>
-      {error && <p className="text-sm text-rg-danger">{error}</p>}
+      {error && <p role="alert" className="text-sm text-rg-danger">{error}</p>}
       {milestones.length === 0 && <p className="text-xs text-rg-muted">None planned.</p>}
       {canManage && milestones.some((m) => !m.completedDate) && (
         <label className="flex items-center gap-2 text-xs text-rg-muted">

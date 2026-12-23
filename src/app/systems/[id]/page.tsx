@@ -1,6 +1,5 @@
 import { canReadCorrectiveAction } from "@/lib/corrective-action-rules";
 import { ACTIVE_USER } from "@/lib/active-user";
-import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
 import { canWriteSystems } from "@/lib/system-visibility";
 import { canAssignRiskOwner, canLogRisk, ROLES_ALLOWED_TO_MANAGE_RISK_STATUS } from "@/lib/risks";
@@ -33,18 +32,7 @@ import { SystemProviders } from "./SystemProviders";
 import { SystemRequirements } from "./SystemRequirements";
 import { SystemRisks } from "./SystemRisks";
 import { loadSystemPage } from "./system-page-data";
-
-/** A message in the Register look, for a page with nothing else to show. */
-function EmptyState({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="hc">
-      <div className="hc-card hc-done" role="status">
-        <h1 className="text-xl font-semibold">{title}</h1>
-        <p>{children}</p>
-      </div>
-    </div>
-  );
-}
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One System's page, design proposal A "Cockpit" (issue #243): a header with the System's identity,
@@ -59,17 +47,13 @@ export default async function SystemDetailPage({ params }: PageProps<"/systems/[
   const user = await getActingUser();
 
   if (!user) {
-    return <EmptyState title="Pick a user to act as first">Choose who you are acting as in the header to see this System.</EmptyState>;
+    return accessState({ page: "system", state: "no-user" });
   }
 
   const page = await loadSystemPage(user, id);
 
   if (!page) {
-    return (
-      <EmptyState title="System not found">
-        It doesn&apos;t exist, or you can&apos;t see it. <Link href="/systems">Back to the Systems list</Link>
-      </EmptyState>
-    );
+    return accessState({ page: "system", state: "unavailable", user, thing: "System", title: "System not found", back: { href: "/systems", label: "Back to the Systems list" } });
   }
 
   const { view, system, frameworkRequirements } = page;

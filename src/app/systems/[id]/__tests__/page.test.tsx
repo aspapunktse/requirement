@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const getActingUser = vi.fn();
 const loadSystemPage = vi.fn();
-vi.mock("@/lib/acting-user", () => ({ getActingUser: () => getActingUser() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("@/lib/acting-user", () => ({ getActingUser: () => getActingUser(), isDevAuthStubEnabled: () => true }));
 vi.mock("../system-page-data", () => ({ loadSystemPage: (...args: unknown[]) => loadSystemPage(...args) }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,

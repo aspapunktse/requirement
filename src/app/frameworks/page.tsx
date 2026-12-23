@@ -1,6 +1,7 @@
 import { getActingUser } from "@/lib/acting-user";
 import { FrameworksCatalog } from "./FrameworksCatalog";
 import { loadFrameworksView } from "./frameworks-data";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Framework list, design proposal A "Catalog table" in the Home look (issue #266): a hero with the
@@ -12,7 +13,7 @@ export default async function FrameworksOverviewPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "frameworks", state: "no-user" });
   }
 
   // Keyed on the acting user, so switching user starts from a clean state: no view or search carried over.

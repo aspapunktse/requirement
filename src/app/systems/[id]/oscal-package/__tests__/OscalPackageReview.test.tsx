@@ -5,6 +5,7 @@ import type { OscalPackage } from "@/lib/oscal/package-builder";
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
 import { OscalPackageReview } from "../OscalPackageReview";
+import { buildReviewModel, buildReviewNotes, type PoamReview, type ReviewRow } from "../review-model";
 
 afterEach(cleanup);
 
@@ -32,8 +33,8 @@ const pkg = {
       "system-implementation": {
         components: [
           { uuid: "c-system", title: "Test Payroll" },
-          { uuid: "c-provider", title: "Test Hosting Provider" },
-          { uuid: "c-shared", title: "Test Shared Provider" },
+          { uuid: "c-provider", title: "Test Hosting Provider", type: "service" },
+          { uuid: "c-shared", title: "Test Shared Provider", type: "service" },
         ],
       },
       "control-implementation": {
@@ -69,52 +70,97 @@ const pkg = {
 } as unknown as OscalPackage;
 
 describe("the OSCAL Package review page (#445)", () => {
-  it("shows the System, its state, the generation time and the download and Requirements links", () => {
+  const control = (code: string) => screen.getByRole("article", { name: code });
+
+  it("shows the System, its state and version, the generation time, the document id and the download and Requirements links", () => {
     render(<OscalPackageReview pkg={pkg} systemId="s1" appNs={NS} />);
-    expect(screen.getByText("operational")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "OSCAL Package review" })).toBeInTheDocument();
+    expect(screen.getByText("Test Payroll · operational · version unreleased")).toBeInTheDocument();
     expect(screen.getByText("2026-11-24T10:00:00.000Z")).toBeInTheDocument();
-    expect(screen.getByText("unreleased")).toBeInTheDocument();
-    expect(screen.getByText("11111111-1111-5111-8111-111111111111")).toBeInTheDocument();
-    expect(screen.getAllByText("Test Payroll").length).toBeGreaterThan(0);
+    expect(screen.getByText("11111111-1111-5111-8111-111111111111").closest(".op-ids")).not.toBeNull();
     expect(screen.getByRole("link", { name: "Download this OSCAL Package" })).toHaveAttribute("href", "/api/systems/s1/oscal-package");
     expect(screen.getByRole("link", { name: "System's Requirements" })).toHaveAttribute("href", "/systems/s1#requirements");
+    expect(screen.getByRole("button", { name: "Print / Save as PDF" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Show identifiers" })).not.toBeChecked();
+    expect(screen.getByText(/See what an auditor will receive/)).toBeInTheDocument();
   });
 
-  it("lists code, control id, UUID, both statuses and every component for a Control", () => {
+  it("speaks to the Internal Auditor in its own lede", () => {
+    render(<OscalPackageReview pkg={pkg} systemId="s1" appNs={NS} auditor />);
+    expect(screen.getByText(/Read it the way you would test it/)).toBeInTheDocument();
+  });
+
+  it("lists what is in the package, and says what is not", () => {
     render(<OscalPackageReview pkg={pkg} systemId="s1" appNs={NS} />);
-    const row = screen.getByText("A.5.15").closest("tr") as HTMLElement;
-    expect(within(row).getByText("Access control")).toBeInTheDocument();
-    expect(within(row).getByText("a-5-15")).toBeInTheDocument();
-    expect(within(row).getByText("req-1")).toBeInTheDocument();
-    expect(within(row).getByText("Test Payroll")).toBeInTheDocument();
-    expect(within(row).getByText("Test Hosting Provider")).toBeInTheDocument();
-    expect(within(row).getByText("OSCAL status: implemented; app status: FULFILLED")).toBeInTheDocument();
-    expect(within(row).getByText("OSCAL status: partial; app status: IN_PROGRESS")).toBeInTheDocument();
+    const card = screen.getByRole("region", { name: "What is in the package" });
+    expect(card).toHaveTextContent("Covers 4 Controls");
+    expect(card).toHaveTextContent("The Organization's; none from a Provider");
+    expect(within(card).getAllByText("Included")).toHaveLength(2);
+    expect(within(card).getAllByText("Not included")).toHaveLength(2);
+    cleanup();
+    render(<OscalPackageReview pkg={{ ...pkg, providerComponentDefinitions: [{ file: "a.json", document: {} }] } as unknown as OscalPackage} systemId="s1" appNs={NS} />);
+    expect(screen.getByRole("region", { name: "What is in the package" })).toHaveTextContent("The Organization's and 1 Provider's");
+  });
+
+  it("computes the notes from the package and leaves out the ones with nothing to say", () => {
+    render(<OscalPackageReview pkg={pkg} systemId="s1" appNs={NS} />);
+    const notes = within(screen.getByRole("region", { name: "Worth a look before you hand it over" })).getAllByRole("listitem");
+    expect(notes.map((n) => n.textContent)).toEqual(["NoteNot Started or In Progress: A.8.9, A.8.2", "NoteOwn status overrides an inherited one: A.5.1"]);
+    expect(buildReviewModel(pkg, NS).notes.map((n) => n.key)).toEqual(["unfulfilled", "override"]);
+  });
+
+  it("says plainly when there is nothing to flag", () => {
+    const clean = structuredClone(pkg) as unknown as { ssp: { "system-security-plan": { "control-implementation": { "implemented-requirements": unknown[] } } } };
+    const requirements = clean.ssp["system-security-plan"]["control-implementation"]["implemented-requirements"];
+    clean.ssp["system-security-plan"]["control-implementation"]["implemented-requirements"] = requirements.slice(0, 1);
+    render(<OscalPackageReview pkg={clean as unknown as OscalPackage} systemId="s1" appNs={NS} />);
+    expect(screen.getByText("There is nothing to flag.")).toBeInTheDocument();
+  });
+
+  it("groups the Controls by who does the work, naming the Providers", () => {
+    const grouped = structuredClone(pkg) as unknown as { ssp: { "system-security-plan": { "control-implementation": { "implemented-requirements": { props?: unknown[] }[] } } } };
+    const requirements = grouped.ssp["system-security-plan"]["control-implementation"]["implemented-requirements"];
+    requirements[1].props = [app("effective-status", "FULFILLED"), app("effective-source", "PROVIDER")];
+    requirements[2].props = [app("effective-status", "FULFILLED"), app("effective-source", "ORGANIZATION")];
+    render(<OscalPackageReview pkg={grouped as unknown as OscalPackage} systemId="s1" appNs={NS} />);
+    expect(within(screen.getByRole("region", { name: "Done by the System itself" })).getAllByRole("article")).toHaveLength(2);
+    expect(within(screen.getByRole("region", { name: "Provided by the Organization" })).getByRole("article", { name: "A.5.1" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Provided by a Provider (Test Shared Provider)" })).getByRole("article", { name: "A.8.9" })).toBeInTheDocument();
+  });
+
+  it("shows code, title, status and every component for a Control, with the identifiers behind the toggle", () => {
+    render(<OscalPackageReview pkg={pkg} systemId="s1" appNs={NS} />);
+    const row = control("A.5.15");
+    expect(within(row).getByRole("heading", { name: "A.5.15 Access control" })).toBeInTheDocument();
+    expect(row).toHaveTextContent("Test Payroll: Fulfilled");
+    expect(row).toHaveTextContent("Test Hosting Provider: In Progress");
     expect(within(row).getByText("Roles are reviewed quarterly.")).toBeInTheDocument();
     expect(within(row).getByText("Hosting access is managed by the Provider.")).toBeInTheDocument();
+    expect(within(row).getByText("a-5-15").closest(".op-ids")).not.toBeNull();
+    expect(within(row).getByText("req-1").closest(".op-ids")).not.toBeNull();
+    expect(row).toHaveTextContent("OSCAL status: implemented; app status: FULFILLED");
+    expect(row).toHaveTextContent("OSCAL status: partial; app status: IN_PROGRESS");
   });
 
   it("shows the gap text as the package holds it, and no OSCAL status when the package makes no claim", () => {
     render(<OscalPackageReview pkg={pkg} systemId="s1" appNs={NS} />);
-    const row = screen.getByText("A.8.2").closest("tr") as HTMLElement;
+    const row = control("A.8.2");
     expect(within(row).getByText(GAP)).toBeInTheDocument();
-    expect(within(row).getByText("OSCAL status: None; app status: NOT_STARTED")).toBeInTheDocument();
+    expect(row).toHaveTextContent("OSCAL status: None; app status: NOT_STARTED");
     expect(within(row).getByText("req-2")).toBeInTheDocument();
   });
 
-  it("shows the effective status and source, each part's own status, the inheritance linkage and the Risk", () => {
+  it("shows the effective status and source, the inheritance linkage and the Risk", () => {
     render(<OscalPackageReview pkg={pkg} systemId="s1" appNs={NS} />);
-    const shared = screen.getByText("A.8.9").closest("tr") as HTMLElement;
-    expect(within(shared).getByText("Effective status: IN_PROGRESS; source: SYSTEM")).toBeInTheDocument();
-    expect(within(shared).getByText("OSCAL status: implemented; app status: FULFILLED")).toBeInTheDocument();
-    expect(within(shared).getByText("OSCAL status: partial; app status: IN_PROGRESS")).toBeInTheDocument();
-    expect(within(shared).getByText("Test Shared Provider")).toBeInTheDocument();
+    const shared = control("A.8.9");
+    expect(shared).toHaveTextContent("Effective status: IN_PROGRESS; source: SYSTEM");
     expect(within(shared).getByText("Inherits what the Component Definition provides")).toBeInTheDocument();
     expect(within(shared).getByText("Satisfies the Provider's responsibility")).toBeInTheDocument();
 
-    const waived = screen.getByText("A.5.1").closest("tr") as HTMLElement;
-    expect(within(waived).getByText("Effective status: WAIVED; source: SYSTEM; overrides an inherited status")).toBeInTheDocument();
-    expect(within(waived).getByText("risk-uuid-1")).toBeInTheDocument();
+    const waived = control("A.5.1");
+    expect(waived).toHaveTextContent("Effective status: WAIVED; source: SYSTEM; overrides an inherited status");
+    expect(within(waived).getByText("Waived against a Risk")).toBeInTheDocument();
+    expect(within(waived).getByText("risk-uuid-1").closest(".op-ids")).not.toBeNull();
   });
 
   it("has no Assessment Plan or Assessment Results sections when the package has neither (#454)", () => {
@@ -174,7 +220,11 @@ describe("the OSCAL Package review page (#445)", () => {
     render(<OscalPackageReview pkg={withAudit} systemId="s1" appNs={NS} />);
     expect(screen.getByRole("heading", { name: "Assessment Plan" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Assessment Results" })).toBeInTheDocument();
-    expect(screen.getByText("Assessment Plan and Assessment Results included")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "What is in the package" })).toHaveTextContent("From Internal Audit 2026");
+    const audited = control("A.5.15");
+    expect(within(audited).getByText("Auditor:").closest("p")).toHaveTextContent("Conforming. (Internal Audit 2026)");
+    expect(screen.getByRole("region", { name: "Worth a look before you hand it over" })).toHaveTextContent("Not satisfied in the Assessment Results: A.5.15");
+    expect(screen.queryByText(/in the POA&M/)).not.toBeInTheDocument();
     expect(screen.getAllByText("System Owner self-assessment").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Not satisfied").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Roles reviewed\./).length).toBeGreaterThan(0);
@@ -228,5 +278,13 @@ describe("the OSCAL Package review page (#445)", () => {
     const log = screen.getByRole("list", { name: "Status history of Unpatched server" });
     expect(within(log).getAllByRole("listitem")).toHaveLength(2);
     expect(within(log).getByText(/Risk created as Open \(by Rita Risk\)/)).toBeInTheDocument();
+  });
+
+  it("says each nonconforming Control has a Risk in the POA&M only when the POA&M lists it", () => {
+    const row = (code: string, risks: string[]) => ({ code, status: "FULFILLED", entries: [{}], overridesInherited: false, findings: [{ state: "not-satisfied", risks }] }) as unknown as ReviewRow;
+    const poam = { items: [{ riskUuid: "k1" }] } as unknown as PoamReview;
+    expect(buildReviewNotes([row("A", ["k1"])], poam)).toEqual([{ key: "nonconformity", codes: ["A"], inPoam: true }]);
+    expect(buildReviewNotes([row("A", ["k1"]), row("B", ["k2"])], poam)).toEqual([{ key: "nonconformity", codes: ["A", "B"], inPoam: false }]);
+    expect(buildReviewNotes([row("A", [])], null)).toEqual([{ key: "nonconformity", codes: ["A"], inPoam: false }]);
   });
 });

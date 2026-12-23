@@ -2,6 +2,7 @@ import { getActingUser } from "@/lib/acting-user";
 import { canCurateDocumentRequirements } from "@/lib/document-requirement";
 import { listDocumentRequirements } from "@/lib/document-requirement-data";
 import { DocumentRequirementsRegister } from "./DocumentRequirementsRegister";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Document Requirement catalogue (#323, PRD 0002 F-DOC.1): a register with a drawer, in the look of the
@@ -11,7 +12,7 @@ export default async function DocumentRequirementsPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "document-requirements", state: "no-user" });
   }
 
   // Keyed on the acting user, so switching user starts from a clean state (no open drawer carried over).

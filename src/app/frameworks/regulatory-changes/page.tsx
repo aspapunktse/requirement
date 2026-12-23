@@ -9,6 +9,7 @@ import { FrameworkView } from "./FrameworkView";
 import { OpenView } from "./OpenView";
 import { RegisterShell } from "./RegisterShell";
 import { RegisterView } from "./RegisterView";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Regulatory Changes (#632): the register (design proposal A), the open counts per Framework and owner, and the Framework Owner
@@ -17,7 +18,7 @@ import { RegisterView } from "./RegisterView";
  */
 export default async function RegulatoryChangesPage({ searchParams }: PageProps<"/frameworks/regulatory-changes">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "regulatory-changes", state: "no-user" });
 
   const query = parseRegisterQuery(await searchParams);
   const register = await loadRegister(user);

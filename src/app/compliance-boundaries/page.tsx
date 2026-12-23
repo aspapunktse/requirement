@@ -7,6 +7,7 @@ import { listBoundaries } from "@/lib/compliance-boundary-data";
 import "@/app/home/home.css";
 import "./compliance-boundaries.css";
 import { BoundaryList } from "./BoundaryList";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * Compliance Boundaries (#418, ADR 0016): the named perimeters, each a set of Systems held to one or more Published
@@ -20,7 +21,7 @@ export default async function ComplianceBoundariesPage({ searchParams }: PagePro
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "compliance-boundaries", state: "no-user" });
   }
 
   const { boundaries, hiddenRetired } = await prisma.$transaction(async (tx) => {

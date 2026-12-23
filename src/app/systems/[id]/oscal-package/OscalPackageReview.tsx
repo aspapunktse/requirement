@@ -1,72 +1,203 @@
 import Link from "next/link";
 import type { OscalPackage } from "@/lib/oscal/package-builder";
+import { StatusChip } from "@/components/ui/StatusChip";
+import { CHECK_UP_OUTCOME_LABEL } from "@/lib/check-up-evaluation-rules";
+import { CONTROL_ASSESSMENT_STATUS_LABEL } from "@/lib/requirement-status-rules";
+import { controlAssessmentStatusTone, type ChipTone } from "@/lib/status-tones";
 import { PrintButton } from "./PrintButton";
-import { buildReviewModel, type ReviewFinding, type ReviewObservation, type ReviewResult } from "./review-model";
+import {
+  buildReviewModel,
+  type ReviewGroup,
+  type ReviewModel,
+  type ReviewNote,
+  type ReviewObservation,
+  type ReviewResult,
+  type ReviewRow,
+  type ReviewRowFinding,
+} from "./review-model";
+import "@/app/home/home.css";
 import "./oscal-review.css";
 
 const dash = "None";
-
 const STATE_LABEL: Record<string, string> = { satisfied: "Satisfied", "not-satisfied": "Not satisfied" };
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const statusLabel = (status: string) => CONTROL_ASSESSMENT_STATUS_LABEL[status as keyof typeof CONTROL_ASSESSMENT_STATUS_LABEL] ?? status;
+
+/** The finding's word: the Check-up outcome when the package carries it, otherwise the OSCAL state. */
+const findingLabel = (f: { state: string; outcome: string | null }) =>
+  (f.outcome && CHECK_UP_OUTCOME_LABEL[f.outcome as keyof typeof CHECK_UP_OUTCOME_LABEL]) || (STATE_LABEL[f.state] ?? f.state);
+const findingTone = (f: ReviewRowFinding): ChipTone => (f.state === "not-satisfied" ? "danger" : f.outcome === "OBSERVATION" ? "warn" : "success");
+
+const NOTE: Record<ReviewNote["key"], { tone: ChipTone; text: (codes: string) => string }> = {
+  unfulfilled: { tone: "warn", text: (codes) => `Not Started or In Progress: ${codes}` },
+  "no-entry": { tone: "warn", text: (codes) => `No component entry, so nobody is named as doing the work: ${codes}` },
+  nonconformity: { tone: "danger", text: (codes) => `Not satisfied in the Assessment Results: ${codes}` },
+  override: { tone: "neutral", text: (codes) => `Own status overrides an inherited one: ${codes}` },
+};
+
+function Card({ id, title, aside, children }: { id: string; title: string; aside?: string; children: React.ReactNode }) {
+  return (
+    <section className="hc-card" aria-labelledby={id}>
+      <div className="hc-card-h">
+        <h2 id={id}>{title}</h2>
+        {aside && <p>{aside}</p>}
+      </div>
+      <div className="op-card-b">{children}</div>
+    </section>
+  );
+}
+
+function Checks({ model }: { model: ReviewModel }) {
+  const results = model.assessment?.results?.results ?? [];
+  const audits = results.filter((r) => r.kind !== "self-assessment").map((r) => r.title);
+  const poam = model.poam?.items.length ?? 0;
+  const checks = [
+    { title: "System Security Plan", included: true, text: `Covers ${plural(model.rows.length, "Control")}, with the Catalog and Profile it uses` },
+    {
+      title: "Component Definitions",
+      included: true,
+      text: model.providerDefinitions > 0 ? `The Organization's and ${plural(model.providerDefinitions, "Provider's", "Providers'")}` : "The Organization's; none from a Provider",
+    },
+    {
+      title: "Assessment Plan and Results",
+      included: model.assessment !== null,
+      text: model.assessment ? (audits.length > 0 ? `From ${audits.join(", ")}` : "Assessment Plan and Assessment Results included") : "No closed Internal Audit: no Assessment Plan or Assessment Results",
+    },
+    {
+      title: "Plan of Action and Milestones",
+      included: model.poam !== null,
+      text: model.poam ? `${plural(poam, "item")} (open and accepted Risks)` : "No open or accepted Risk: no Plan of Action and Milestones",
+    },
+  ];
+  return (
+    <ul className="op-checks">
+      {checks.map((c) => (
+        <li key={c.title}>
+          <StatusChip tone={c.included ? "success" : "neutral"}>{c.included ? "Included" : "Not included"}</StatusChip>
+          <b>{c.title}</b>
+          <p>{c.text}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Control({ row }: { row: ReviewRow }) {
+  return (
+    <article className="op-ctl" aria-label={row.code}>
+      <div className="op-ctl-h">
+        <h3>
+          {row.code} {row.title}
+        </h3>
+        {row.findings.map((f) => (
+          <StatusChip key={f.uuid} tone={findingTone(f)}>
+            {findingLabel(f)}
+          </StatusChip>
+        ))}
+        {row.status && <StatusChip tone={controlAssessmentStatusTone(row.status)}>{statusLabel(row.status)}</StatusChip>}
+      </div>
+      {row.overridesInherited && <p className="op-faint">The System&apos;s own status overrides an inherited one.</p>}
+      {row.entries.length === 0 && <p className="op-faint">No component entry.</p>}
+      {row.entries.map((entry) => (
+        <div key={entry.componentUuid} className="op-entry">
+          <p className="op-pre">{entry.description}</p>
+          <p className="op-faint">
+            {entry.componentTitle}
+            {entry.appStatus && `: ${statusLabel(entry.appStatus)}`}
+          </p>
+          {entry.inherited > 0 && <p className="op-faint">Inherits what the Component Definition provides</p>}
+          {entry.satisfied > 0 && <p className="op-faint">Satisfies the Provider&apos;s responsibility</p>}
+          {entry.risk && <p className="op-faint">Waived against a Risk</p>}
+          {entry.remarks && <p className="op-faint op-pre">{entry.remarks}</p>}
+        </div>
+      ))}
+      {row.findings.map((f) => (
+        <p key={f.uuid} className="op-auditor">
+          <b>Auditor:</b> {f.description} <span className="op-faint">({f.audit})</span>
+        </p>
+      ))}
+      <dl className="op-ids">
+        <dt>Control id</dt>
+        <dd>
+          <code>{row.controlId}</code>
+        </dd>
+        <dt>Requirement UUID</dt>
+        <dd>
+          <code>{row.requirementUuid}</code>
+        </dd>
+        {(row.implementationStatus || row.appStatus) && (
+          <>
+            <dt>Control</dt>
+            <dd>
+              OSCAL status: {row.implementationStatus ?? dash}; app status: {row.appStatus ?? dash}
+            </dd>
+          </>
+        )}
+        {row.effectiveStatus && (
+          <>
+            <dt>Effective</dt>
+            <dd>
+              Effective status: {row.effectiveStatus}; source: {row.effectiveSource ?? dash}
+              {row.overridesInherited && "; overrides an inherited status"}
+            </dd>
+          </>
+        )}
+        {row.entries.map((entry) => (
+          <div key={entry.componentUuid} className="op-id-entry">
+            <dt>{entry.componentTitle}</dt>
+            <dd>
+              OSCAL status: {entry.implementationStatus ?? dash}; app status: {entry.appStatus ?? dash}
+              {entry.risk && (
+                <>
+                  <br />
+                  Risk <code>{entry.risk}</code>
+                </>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </article>
+  );
+}
+
+const GROUP_TITLE: Record<ReviewGroup["kind"], string> = {
+  SYSTEM: "Done by the System itself",
+  ORGANIZATION: "Provided by the Organization",
+  PROVIDER: "Provided by a Provider",
+};
 
 function Observation({ o }: { o: ReviewObservation }) {
   return (
-    <div className="oscal-entry">
-      <div>
-        <strong>{o.title}</strong> <span className="oscal-faint">({o.methods.join(", ")}; collected <time dateTime={o.collected}>{o.collected}</time>{o.origins.length > 0 && `; by ${o.origins.join(", ")}`})</span>
-      </div>
-      <p>{o.description}</p>
+    <div className="op-entry">
+      <p>
+        <b>{o.title}</b>{" "}
+        <span className="op-faint">
+          ({o.methods.join(", ")}; collected <time dateTime={o.collected}>{o.collected}</time>
+          {o.origins.length > 0 && `; by ${o.origins.join(", ")}`})
+        </span>
+      </p>
+      <p className="op-pre">{o.description}</p>
       {o.evidence.length > 0 && (
-        <div className="oscal-ids">
-          Evidence links: {o.evidence.map((href, i) => (
+        <p className="op-faint">
+          Evidence links:{" "}
+          {o.evidence.map((href, i) => (
             <span key={href}>
               {i > 0 && ", "}
               <code>{href}</code>
             </span>
           ))}
-        </div>
+        </p>
       )}
     </div>
   );
 }
 
-function Finding({ f }: { f: ReviewFinding }) {
-  return (
-    <tr>
-      <td>
-        <strong>{f.control?.code ?? f.statementId}</strong>
-        {f.control?.title && <div>{f.control.title}</div>}
-      </td>
-      <td>
-        <div>
-          <strong>{STATE_LABEL[f.state] ?? f.state}</strong>
-          {f.outcome && <> (Check-up outcome: {f.outcome})</>}
-        </div>
-        <div className="oscal-ids">
-          Statement: <code>{f.statementId}</code>
-        </div>
-        {f.origins.length > 0 && <div className="oscal-faint">Evaluated by {f.origins.join(", ")}</div>}
-        <p>{f.description}</p>
-        {f.risks.length > 0 && (
-          <div className="oscal-ids">
-            Related risks: {f.risks.map((u) => <code key={u}>{u}</code>)}
-          </div>
-        )}
-      </td>
-      <td>
-        {f.observations.length === 0 && <p className="oscal-faint">No observation.</p>}
-        {f.observations.map((o) => (
-          <Observation key={o.uuid} o={o} />
-        ))}
-      </td>
-    </tr>
-  );
-}
-
 function ResultSection({ r }: { r: ReviewResult }) {
   return (
-    <section className="oscal-assessment-result">
+    <div className="op-result">
       <h3>{r.title}</h3>
-      <p className="oscal-faint">
+      <p className="op-faint">
         <time dateTime={r.start}>{r.start}</time>
         {r.end && (
           <>
@@ -74,25 +205,35 @@ function ResultSection({ r }: { r: ReviewResult }) {
             <time dateTime={r.end}>{r.end}</time>
           </>
         )}
-        ; {r.controls.length} Controls reviewed.
+        ; {plural(r.controls.length, "Control")} reviewed.
       </p>
-      <p>{r.description}</p>
-      {r.findings.length > 0 && (
-        <table className="oscal-table oscal-findings">
-          <thead>
-            <tr>
-              <th scope="col">Control</th>
-              <th scope="col">Finding</th>
-              <th scope="col">Observations</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.findings.map((f) => (
-              <Finding key={f.uuid} f={f} />
+      <p className="op-pre">{r.description}</p>
+      {r.findings.map((f) => (
+        <div key={f.uuid} className="op-finding">
+          <h4>
+            {f.control?.code ?? f.statementId} {f.control?.title}
+          </h4>
+          <p>
+            <b>{STATE_LABEL[f.state] ?? f.state}</b>
+            {f.outcome && <> (Check-up outcome: {f.outcome})</>}
+          </p>
+          {f.origins.length > 0 && <p className="op-faint">Evaluated by {f.origins.join(", ")}</p>}
+          <p className="op-pre">{f.description}</p>
+          {f.observations.length === 0 && <p className="op-faint">No observation.</p>}
+          {f.observations.map((o) => (
+            <Observation key={o.uuid} o={o} />
+          ))}
+          <p className="op-ids">
+            Statement <code>{f.statementId}</code>
+            {f.risks.map((u) => (
+              <span key={u}>
+                <br />
+                Related risk <code>{u}</code>
+              </span>
             ))}
-          </tbody>
-        </table>
-      )}
+          </p>
+        </div>
+      ))}
       {r.otherObservations.length > 0 && (
         <>
           <h4>{r.findings.length > 0 ? "Other observations" : "Observations"}</h4>
@@ -107,138 +248,108 @@ function ResultSection({ r }: { r: ReviewResult }) {
           <ul>
             {r.risks.map((k) => (
               <li key={k.uuid}>
-                <strong>{k.title}</strong>: {k.state}
-                {k.appStatus && ` (app status ${k.appStatus}${k.source ? `, source ${k.source}` : ""})`}. <code className="oscal-ids">{k.uuid}</code>
+                <b>{k.title}</b>: {k.state}
+                {k.appStatus && ` (app status ${k.appStatus}${k.source ? `, source ${k.source}` : ""})`}. <code className="op-ids">{k.uuid}</code>
               </li>
             ))}
           </ul>
         </>
       )}
-    </section>
+    </div>
   );
 }
 
 /**
- * A System's OSCAL Package as a document to read and print (#445, PRD #440): one block per implemented requirement with the Control's
- * code, OSCAL id and UUID, the OSCAL implementation status, the app's status, who does the work and the description. Presentational:
- * it renders the package object it is given (from `loadOscalPackage`), nothing else.
+ * A System's OSCAL Package as a checklist to read and print (#445, PRD #440; design #506, proposal C): what the package holds, what is
+ * worth a look before handing it over, then the Controls by who does the work, with the identifiers behind "Show identifiers" (a plain
+ * checkbox that the stylesheet reads, so print follows it). Presentational: it renders the package object it is given, nothing else.
  */
-export function OscalPackageReview({ pkg, systemId, appNs }: { pkg: OscalPackage; systemId: string; appNs: string }) {
+export function OscalPackageReview({ pkg, systemId, appNs, auditor = false }: { pkg: OscalPackage; systemId: string; appNs: string; auditor?: boolean }) {
   const model = buildReviewModel(pkg, appNs);
   return (
-    <main className="oscal-print">
-      <header className="oscal-cover">
-        <h1>OSCAL Package review</h1>
-        <p className="oscal-faint">{model.systemName}</p>
-        <dl>
-          <dt>System</dt>
-          <dd>{model.systemName}</dd>
-          <dt>System state</dt>
-          <dd>{model.state}</dd>
-          <dt>Generated</dt>
-          <dd>
-            <time dateTime={model.generatedAt}>{model.generatedAt}</time>
-          </dd>
-          <dt>Document version</dt>
-          <dd>{model.documentVersion}</dd>
+    <main className="hc op">
+      <header className="hc-hero op-hero">
+        <div>
+          <p className="hc-eyebrow">
+            {model.systemName} · {model.state} · version {model.documentVersion}
+          </p>
+          <h1>OSCAL Package review</h1>
+          <p className="hc-lede">
+            {auditor
+              ? "Read it the way you would test it: each Control, who claims to do the work, what was found, and what is still open."
+              : "See what an auditor will receive: each Control, who does the work, and what is still open. Then download or print it."}
+          </p>
+          <div className="op-actions">
+            <a className="hc-btn primary" href={`/api/systems/${systemId}/oscal-package`} download>
+              Download this OSCAL Package
+            </a>
+            <PrintButton />
+            <label className="op-toggle">
+              <input type="checkbox" id="op-show-ids" /> Show identifiers
+            </label>
+          </div>
+          <p className="op-faint op-meta">
+            Generated <time dateTime={model.generatedAt}>{model.generatedAt}</time>
+          </p>
           {model.documentId && (
-            <>
-              <dt>Document id</dt>
-              <dd>{model.documentId}</dd>
-            </>
+            <p className="op-ids">
+              Document id <code>{model.documentId}</code>
+            </p>
           )}
-          <dt>Implemented requirements</dt>
-          <dd>{model.rows.length}</dd>
-          <dt>Internal Audit</dt>
-          <dd>{model.assessment ? "Assessment Plan and Assessment Results included" : "No closed Internal Audit: no Assessment Plan or Assessment Results"}</dd>
-          <dt>Plan of Action and Milestones</dt>
-          <dd>{model.poam ? `${model.poam.items.length} item${model.poam.items.length === 1 ? "" : "s"} (open and accepted Risks)` : "No open or accepted Risk: no Plan of Action and Milestones"}</dd>
-        </dl>
-        <p className="oscal-screen-only">
-          <a className="oscal-link" href={`/api/systems/${systemId}/oscal-package`} download>
-            Download this OSCAL Package
-          </a>{" "}
-          <PrintButton />
-        </p>
-        <p className="oscal-note">
-          Generated from live data, the same package as the download. Framework Requirements that no Control covers are not in it: see the{" "}
-          <Link className="oscal-link" href={`/systems/${systemId}#requirements`}>
+        </div>
+      </header>
+
+      <Card id="op-in" title="What is in the package" aside="The same package as the download">
+        <Checks model={model} />
+        <p className="op-faint">
+          Generated from live data. Framework Requirements that no Control covers are not in it: see the{" "}
+          <Link className="op-link" href={`/systems/${systemId}#requirements`}>
             System&apos;s Requirements
           </Link>
           .
         </p>
-      </header>
+      </Card>
 
-      <table className="oscal-table">
-        <thead>
-          <tr>
-            <th scope="col">Control</th>
-            <th scope="col">OSCAL identifiers</th>
-            <th scope="col">Who does the work, and status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {model.rows.map((row) => (
-            <tr key={row.requirementUuid}>
-              <td>
-                <strong>{row.code}</strong>
-                {row.title && <div>{row.title}</div>}
-              </td>
-              <td className="oscal-ids">
-                <div>
-                  Control id: <code>{row.controlId}</code>
-                </div>
-                <div>
-                  UUID: <code>{row.requirementUuid}</code>
-                </div>
-                {(row.implementationStatus || row.appStatus) && (
-                  <div>
-                    OSCAL status: {row.implementationStatus ?? dash}; app status: {row.appStatus ?? dash}
-                  </div>
-                )}
-                {row.effectiveStatus && (
-                  <div>
-                    Effective status: {row.effectiveStatus}; source: {row.effectiveSource ?? dash}
-                    {row.overridesInherited && "; overrides an inherited status"}
-                  </div>
-                )}
-              </td>
-              <td>
-                {row.entries.length === 0 && <p className="oscal-faint">No component entry.</p>}
-                {row.entries.map((entry) => (
-                  <div key={entry.componentUuid} className="oscal-entry">
-                    <div>
-                      <strong>{entry.componentTitle}</strong>
-                    </div>
-                    <div>
-                      OSCAL status: {entry.implementationStatus ?? dash}; app status: {entry.appStatus ?? dash}
-                    </div>
-                    {entry.inherited > 0 && <div>Inherits what the Component Definition provides</div>}
-                    {entry.satisfied > 0 && <div>Satisfies the Provider&apos;s responsibility</div>}
-                    {entry.risk && (
-                      <div>
-                        Risk: <code>{entry.risk}</code>
-                      </div>
-                    )}
-                    <p>{entry.description}</p>
-                    {entry.remarks && <p className="oscal-faint">{entry.remarks}</p>}
-                  </div>
-                ))}
-              </td>
-            </tr>
+      <Card id="op-notes" title="Worth a look before you hand it over" aside="Computed from the package, never stored">
+        {model.notes.length === 0 ? (
+          <p className="op-faint">There is nothing to flag.</p>
+        ) : (
+          <ul className="op-notes">
+            {model.notes.map((n) => (
+              <li key={n.key}>
+                <StatusChip tone={NOTE[n.key].tone}>Note</StatusChip>
+                <span>
+                  {NOTE[n.key].text(n.codes.join(", "))}
+                  {n.inPoam && ". Each has a Risk in the POA&M"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {model.groups.map((g) => (
+        <Card
+          key={g.kind}
+          id={`op-${g.kind.toLowerCase()}`}
+          title={g.providers.length > 0 ? `${GROUP_TITLE[g.kind]} (${g.providers.join(", ")})` : GROUP_TITLE[g.kind]}
+          aside={plural(g.rows.length, "Control")}
+        >
+          {g.rows.map((row) => (
+            <Control key={row.requirementUuid} row={row} />
           ))}
-        </tbody>
-      </table>
+        </Card>
+      ))}
 
       {model.assessment?.plan && (
-        <section className="oscal-assessment" aria-labelledby="oscal-plan-heading">
-          <h2 id="oscal-plan-heading">Assessment Plan</h2>
-          <p className="oscal-faint">
-            {model.assessment.plan.title}. Imports the System Security Plan <code>{model.assessment.plan.importSsp}</code> of this package; version {model.assessment.plan.version}.
+        <Card id="oscal-plan-heading" title="Assessment Plan" aside={`version ${model.assessment.plan.version}`}>
+          <p className="op-faint">{model.assessment.plan.title}. Imports the System Security Plan of this package.</p>
+          <p className="op-ids">
+            Imports <code>{model.assessment.plan.importSsp}</code>
           </p>
           {model.assessment.plan.tasks.map((t) => (
-            <p key={t.title}>
-              <strong>{t.title}</strong>
+            <p key={t.title} className="op-pre">
+              <b>{t.title}</b>
               {t.start && t.end && (
                 <>
                   : <time dateTime={t.start}>{t.start}</time> to <time dateTime={t.end}>{t.end}</time>
@@ -251,8 +362,8 @@ export function OscalPackageReview({ pkg, systemId, appNs }: { pkg: OscalPackage
             Subjects: {model.assessment.plan.subjects.join(", ") || dash}. Controls reviewed: {model.assessment.plan.controls.map((c) => c.code).join(", ") || dash}.
           </p>
           {model.assessment.plan.activities.map((a) => (
-            <div key={a.title} className="oscal-entry">
-              <strong>{a.title}</strong>
+            <div key={a.title} className="op-entry">
+              <b>{a.title}</b>
               <ol>
                 {a.steps.map((step, i) => (
                   <li key={i}>{step}</li>
@@ -260,38 +371,36 @@ export function OscalPackageReview({ pkg, systemId, appNs }: { pkg: OscalPackage
               </ol>
             </div>
           ))}
-        </section>
+        </Card>
       )}
 
       {model.assessment?.results && (
-        <section className="oscal-assessment" aria-labelledby="oscal-results-heading">
-          <h2 id="oscal-results-heading">Assessment Results</h2>
-          <p className="oscal-faint">
-            {model.assessment.results.title}. Imports the Assessment Plan <code>{model.assessment.results.importAp}</code>; version {model.assessment.results.version}.
+        <Card id="oscal-results-heading" title="Assessment Results" aside={`version ${model.assessment.results.version}`}>
+          <p className="op-faint">{model.assessment.results.title}. Imports the Assessment Plan of this package.</p>
+          <p className="op-ids">
+            Imports <code>{model.assessment.results.importAp}</code>
           </p>
           {model.assessment.results.results.map((r) => (
             <ResultSection key={r.uuid} r={r} />
           ))}
-        </section>
+        </Card>
       )}
 
       {model.poam && (
-        <section className="oscal-assessment" aria-labelledby="oscal-poam-heading">
-          <h2 id="oscal-poam-heading">Plan of Action and Milestones</h2>
-          <p className="oscal-faint">
-            {model.poam.title}. Imports the System Security Plan <code>{model.poam.importSsp}</code> of this package; version {model.poam.version}. Items are the System&apos;s open and accepted Risks.
+        <Card id="oscal-poam-heading" title="Plan of Action and Milestones" aside={`version ${model.poam.version}`}>
+          <p className="op-faint">{model.poam.title}. Items are the System&apos;s open and accepted Risks.</p>
+          <p className="op-ids">
+            Imports <code>{model.poam.importSsp}</code>
           </p>
           {model.poam.items.map((item) => (
-            <div key={item.uuid} className="oscal-entry">
-              <div>
-                <strong>{item.title}</strong>{" "}
-                <span className="oscal-faint">
-                  ({item.appStatus ?? item.state}; deadline {item.deadline ?? "not set"}
-                  {item.lifecycle ? `; remediation ${item.lifecycle}` : ""})
-                </span>
-              </div>
-              <p>{item.description}</p>
-              {item.findings.length > 0 && <div className="oscal-ids">Check-up findings: {item.findings.join(", ")}</div>}
+            <div key={item.uuid} className="op-finding">
+              <h3>{item.title}</h3>
+              <p className="op-faint">
+                ({item.appStatus ?? item.state}; deadline {item.deadline ?? "not set"}
+                {item.lifecycle ? `; remediation ${item.lifecycle}` : ""})
+              </p>
+              <p className="op-pre">{item.description}</p>
+              {item.findings.length > 0 && <p className="op-faint">Check-up findings: {item.findings.join(", ")}</p>}
               {item.milestones.length > 0 && (
                 <ul>
                   {item.milestones.map((m, i) => (
@@ -312,9 +421,14 @@ export function OscalPackageReview({ pkg, systemId, appNs }: { pkg: OscalPackage
                   ))}
                 </ol>
               )}
+              {item.riskUuid && (
+                <p className="op-ids">
+                  Risk <code>{item.riskUuid}</code>
+                </p>
+              )}
             </div>
           ))}
-        </section>
+        </Card>
       )}
     </main>
   );

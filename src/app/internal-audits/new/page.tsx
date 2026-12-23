@@ -3,16 +3,17 @@ import { loadPlannerData } from "@/lib/audit-planner";
 import { canWriteInternalAudits } from "@/lib/internal-audit-rules";
 import { listSystemFilterOptions } from "@/lib/internal-audits";
 import { AuditPlanner } from "../planner/AuditPlanner";
+import { accessState } from "@/components/access/access-state";
 
 export default async function NewInternalAuditPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "internal-audit-new", state: "no-user" });
   }
 
   if (!canWriteInternalAudits(user)) {
-    return <p className="p-6 text-rg-muted">Only an Internal Auditor can create an Internal Audit.</p>;
+    return accessState({ page: "internal-audit-new", state: "role", user, path: "/internal-audits/new" });
   }
 
   const [data, filterOptions] = await Promise.all([loadPlannerData(), listSystemFilterOptions()]);

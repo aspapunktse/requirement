@@ -3,11 +3,12 @@ import { getActingUser } from "@/lib/acting-user";
 import { loadActivityChoices, readProcessingActivityFor } from "@/lib/processing-activities";
 import { prisma } from "@/lib/prisma";
 import { ProcessingActivityForm } from "../../ProcessingActivityForm";
+import { accessState } from "@/components/access/access-state";
 
 /** Edits a Processing Activity (#646). Only who may change it opens the form; a reader who may not edit sees "not found". */
 export default async function EditProcessingActivityPage({ params }: PageProps<"/systems/processing-activities/[id]/edit">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "processing-activities", state: "no-user" });
   const activity = await readProcessingActivityFor(user, (await params).id);
   if (!activity || !activity.canEdit) notFound();
 

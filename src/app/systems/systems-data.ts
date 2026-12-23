@@ -16,7 +16,7 @@ import { hasSuggestedFrameworksToReview } from "@/lib/framework-suggestions";
 import { SUGGESTING_TYPE_SELECT } from "@/lib/framework-suggestions-data";
 import { listSensitivityLevels } from "@/lib/sensitivity-level-data";
 import { readSystemsThresholds, type SystemsThresholds } from "@/lib/app-settings";
-import { fulfilment, roleViewNeedsFulfilment, roleViewOf } from "./systems-logic";
+import { isStaleDraft, isUnderMet, roleViewNeedsFulfilment, roleViewOf } from "./systems-logic";
 import { loadSystemsTrends } from "./systems-trends";
 import type { SystemRow, SystemsView } from "./systems-types";
 import { VENDOR_NAME_SELECT, effectiveVendorName } from "@/lib/vendor-rules";
@@ -27,8 +27,6 @@ import { VENDOR_NAME_SELECT, effectiveVendorName } from "@/lib/vendor-rules";
  * are read in one RepeatableRead transaction, every query on `tx`, so the counts, the rows and the trend
  * lines agree even while Systems change.
  */
-
-const DAY_MS = 86_400_000;
 
 type User = { id: string; role: UserRole };
 
@@ -137,7 +135,7 @@ export async function readSystemRows(
 export function needsAttention(row: Pick<SystemRow, "openQuestions" | "status" | "updatedAt">, now: Date, staleDraftDays: number): boolean {
   if (row.status === "NOT_SELECTED") return false;
   if (row.openQuestions > 0 || row.status === "REJECTED") return true;
-  return row.status === "DRAFT" && now.getTime() - Date.parse(row.updatedAt) > staleDraftDays * DAY_MS;
+  return isStaleDraft(row, now, staleDraftDays);
 }
 
 /**
@@ -161,10 +159,8 @@ export function inRoleView(
       return facts.openRisks > 0;
     case "BUSINESS_RISK_OWNER":
       return facts.inScope;
-    default: {
-      const share = fulfilment(row);
-      return row.status !== "DRAFT" && row.status !== "NOT_SELECTED" && share !== null && share < underFulfilledPercent / 100;
-    }
+    default:
+      return isUnderMet(row, underFulfilledPercent);
   }
 }
 

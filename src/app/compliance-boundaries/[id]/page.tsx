@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
@@ -12,6 +11,7 @@ import { getBoundary, getBoundaryCompliance, loadMemberCandidates, loadPreparedC
 import "@/app/home/home.css";
 import "../compliance-boundaries.css";
 import { BoundaryView } from "./BoundaryView";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One Compliance Boundary (#418): its Frameworks, Business Unit, Boundary Owner and members. Every signed-in role reads it and
@@ -24,7 +24,7 @@ export default async function ComplianceBoundaryPage({ params }: PageProps<"/com
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "compliance-boundaries", state: "no-user" });
   }
 
   const data = await prisma.$transaction(async (tx) => {
@@ -44,16 +44,7 @@ export default async function ComplianceBoundaryPage({ params }: PageProps<"/com
   }, READ_SNAPSHOT);
 
   if (!data) {
-    return (
-      <div className="hc">
-        <div className="hc-card hc-done" role="status">
-          <h1 className="text-xl font-semibold">Compliance Boundary not found</h1>
-          <p>
-            It doesn&apos;t exist. <Link href="/compliance-boundaries">Back to the Compliance Boundaries</Link>
-          </p>
-        </div>
-      </div>
-    );
+    return accessState({ page: "compliance-boundaries", state: "missing", user, path: `/compliance-boundaries/${id}`, thing: "Compliance Boundary", back: { href: "/compliance-boundaries", label: "Compliance Boundaries" } });
   }
 
   const { boundary, compliance, trends, statement, perimeter, releases, linkableSystemIds, candidates, prepared } = data;

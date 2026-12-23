@@ -4,16 +4,7 @@ import { canSeeDraftFrameworks } from "@/lib/frameworks";
 import "@/app/home/home.css";
 import "../frameworks.css";
 import { NewFrameworkForm } from "./NewFrameworkForm";
-
-function Refusal({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="hc fc">
-      <section className="hc-card">
-        <p className="hc-card-b hc-empty">{children}</p>
-      </section>
-    </div>
-  );
-}
+import { accessState } from "@/components/access/access-state";
 
 /**
  * "New Framework" (issue #266, product-owner decision 4b): the create form that used to sit at the foot of
@@ -24,11 +15,11 @@ export default async function NewFrameworkPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <Refusal>Pick a user to act as first.</Refusal>;
+    return accessState({ page: "framework-new", state: "no-user" });
   }
 
   if (!canSeeDraftFrameworks(user)) {
-    return <Refusal>Only Compliance Managers and Admins can add a Framework.</Refusal>;
+    return accessState({ page: "framework-new", state: "role", user, path: "/frameworks/new", back: { href: "/frameworks", label: "Back to Frameworks" } });
   }
 
   const frameworks = await prisma.framework.findMany({

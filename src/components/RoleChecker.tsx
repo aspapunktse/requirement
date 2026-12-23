@@ -10,12 +10,14 @@ import { Button } from "@/components/ui/Button";
  * yet — a stand-in for a future real login page. Pick a user tile, then
  * press "Sign in →" to set the acting user cookie and land on /home, same
  * destination the header RoleSwitcher redirects to on a mid-session
- * switch. See #59 and #64.
+ * switch. See #59 and #64. `stayOnPage` (the role-aware help of a refused page, #506) reloads the page being read instead,
+ * header included.
  */
-export function RoleChecker() {
+export function RoleChecker({ stayOnPage = false }: { stayOnPage?: boolean }) {
   const router = useRouter();
   const [users, setUsers] = useState<PublicUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [selectedId, setSelectedId] = useState("");
   const [signingIn, setSigningIn] = useState(false);
 
@@ -23,10 +25,15 @@ export function RoleChecker() {
     let cancelled = false;
 
     async function load() {
-      const response = await fetch("/api/users");
-      const body = await response.json();
-      if (cancelled) return;
-      setUsers(body.users ?? []);
+      try {
+        const response = await fetch("/api/users");
+        const body = await response.json();
+        if (cancelled) return;
+        setUsers(body.users ?? []);
+      } catch {
+        if (cancelled) return;
+        setFailed(true);
+      }
       setLoading(false);
     }
 
@@ -44,6 +51,10 @@ export function RoleChecker() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId: selectedId }),
     });
+    if (stayOnPage) {
+      window.location.reload();
+      return;
+    }
     router.push("/home");
     router.refresh();
   }
@@ -61,6 +72,8 @@ export function RoleChecker() {
 
       {loading ? (
         <p className="text-sm text-ems-ink-3">Loading users…</p>
+      ) : failed ? (
+        <p role="alert" className="text-sm text-ems-ink-3">The users could not be loaded. Reload the page to try again.</p>
       ) : (
         <div
           role="radiogroup"

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/Button";
 import { SensitivityChip } from "@/components/SensitivityChip";
 import { contrastRatio, deriveDark, formatRatio, isHexColour, MIN_CONTRAST, normaliseHex } from "@/lib/sensitivity-colours";
 import {
@@ -12,8 +11,17 @@ import {
   type SensitivityLevelInfo,
 } from "@/lib/sensitivity-level";
 
-const INPUT_CLASS = "w-full rounded-[var(--rg-radius-md)] border border-rg-line bg-rg-surface px-2 py-1.5 text-sm text-rg-ink";
-const CAPTION_CLASS = "text-xs font-semibold uppercase tracking-wide text-rg-muted";
+/** Where a level is in use now. */
+export type LevelUsage = { systems: number; controls: number; informationTypes: number };
+
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** Has the level been changed from its default wording or colours? */
+export const isCustomised = (level: SensitivityLevelInfo, fallback: SensitivityLevelInfo) =>
+  level.label !== fallback.label ||
+  level.description !== fallback.description ||
+  level.textColor.toUpperCase() !== fallback.textColor.toUpperCase() ||
+  level.backgroundColor.toUpperCase() !== fallback.backgroundColor.toUpperCase();
 
 type Draft = { label: string; description: string; textColor: string; backgroundColor: string };
 const toDraft = (level: SensitivityLevelInfo): Draft => ({
@@ -40,11 +48,11 @@ function ColourField({
   onChange: (value: string) => void;
 }) {
   return (
-    <span className="flex items-center gap-1.5">
+    <span className="colour">
       <input
         type="color"
         aria-label={`${name} picker`}
-        className="h-9 w-10 flex-none cursor-pointer rounded-[var(--rg-radius-md)] border border-rg-line bg-rg-surface p-0.5"
+        className="inp pick"
         value={isHexColour(value.trim()) ? value.trim().toLowerCase() : fallback.toLowerCase()}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value.toUpperCase())}
@@ -52,7 +60,7 @@ function ColourField({
       <input
         id={id}
         aria-label={`${name} hex`}
-        className={`${INPUT_CLASS} max-w-[7.5rem] font-mono uppercase`}
+        className="inp hex"
         value={value}
         maxLength={7}
         spellCheck={false}
@@ -71,8 +79,12 @@ function LevelRow({
   saved,
   siblings,
   defaults,
+  usage,
+  hidden,
   onSaved,
 }: {
+  usage?: LevelUsage;
+  hidden: boolean;
   saved: SensitivityLevelInfo;
   siblings: SensitivityLevelInfo[];
   defaults: SensitivityLevelInfo;
@@ -144,23 +156,24 @@ function LevelRow({
   const messages = dirty ? shownProblems : serverErrors;
   const messageId = `sensitivity-${n}-messages`;
   return (
-    <li
-      data-level-row={n}
-      className="grid gap-3 border-t border-rg-line py-4 first:border-t-0 first:pt-0 lg:grid-cols-[11rem_minmax(0,1.6fr)_9rem_9rem_minmax(0,1fr)_auto] lg:items-start"
-    >
-      <div className="flex flex-col gap-1.5">
-        <span className={`${CAPTION_CLASS} lg:sr-only`}>Level</span>
-        <div className="flex items-center gap-2">
-          <span className="inline-grid h-[22px] w-[22px] place-items-center rounded-md border border-rg-line bg-rg-paper text-xs font-bold text-rg-muted">{n}</span>
+    <li data-level-row={n} className="lv" hidden={hidden}>
+      <div className="stack">
+        <span className="cap">Level {n}</span>
+        <span>
           <SensitivityChip level={n} label={previewLabel} colors={colours ?? undefined} />
-        </div>
+        </span>
+        {usage && (
+          <span className="hint">
+            {plural(usage.systems, "System")}, {plural(usage.informationTypes, "Information Type")}, {plural(usage.controls, "Control")} with this minimum
+          </span>
+        )}
+        {isCustomised(saved, defaults) && <span className="hint">Customised</span>}
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <span className={`${CAPTION_CLASS} lg:sr-only`}>Label and description</span>
+      <div className="stack">
         <input
           aria-label={`Label for level ${n}`}
-          className={INPUT_CLASS}
+          className="inp"
           value={draft.label}
           maxLength={MAX_SENSITIVITY_LABEL_LENGTH + 10}
           autoComplete="off"
@@ -169,7 +182,7 @@ function LevelRow({
         />
         <textarea
           aria-label={`Description for level ${n}`}
-          className={`${INPUT_CLASS} min-h-[3.5rem] resize-y`}
+          className="inp"
           rows={2}
           value={draft.description}
           maxLength={MAX_SENSITIVITY_DESCRIPTION_LENGTH + 50}
@@ -178,58 +191,59 @@ function LevelRow({
         />
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <span className={`${CAPTION_CLASS} lg:sr-only`}>Text colour</span>
+      <div className="stack">
+        <span className="cap">Text colour</span>
         <ColourField id={`sensitivity-${n}-text`} name={`Text colour, level ${n}`} value={draft.textColor} fallback={saved.textColor} disabled={saving} onChange={(value) => edit({ textColor: value })} />
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <span className={`${CAPTION_CLASS} lg:sr-only`}>Background colour</span>
+      <div className="stack">
+        <span className="cap">Background colour</span>
         <ColourField id={`sensitivity-${n}-background`} name={`Background colour, level ${n}`} value={draft.backgroundColor} fallback={saved.backgroundColor} disabled={saving} onChange={(value) => edit({ backgroundColor: value })} />
       </div>
 
-      <div className="flex flex-col gap-1.5 text-sm">
-        <span className={`${CAPTION_CLASS} lg:sr-only`}>Contrast (WCAG AA)</span>
+      <div className="stack">
+        <span className="cap">Contrast (WCAG AA)</span>
         {ratio === null || dark === null ? (
-          <span className="text-rg-muted">Enter two hex colours</span>
+          <span className="hint">Enter two hex colours</span>
         ) : (
           <>
-            <span data-testid={`light-ratio-${n}`} className={ratio >= MIN_CONTRAST ? "text-rg-success" : "font-semibold text-rg-danger"}>
+            <span data-testid={`light-ratio-${n}`} className={ratio >= MIN_CONTRAST ? "fok" : "ferr"}>
               <b>{formatRatio(ratio)}</b> {ratio >= MIN_CONTRAST ? "Passes AA" : `Fails AA (needs ${MIN_CONTRAST}:1)`}
             </span>
-            <span className="flex flex-wrap items-center gap-2">
+            <span className="dark">
               <SensitivityChip level={n} label={previewLabel} size="sm" colors={{ textColor: dark.textColor, backgroundColor: dark.backgroundColor }} />
-              <span data-testid={`dark-ratio-${n}`} className={dark.ratio >= MIN_CONTRAST ? "text-rg-success" : "font-semibold text-rg-danger"}>
+              <span data-testid={`dark-ratio-${n}`} className={dark.ratio >= MIN_CONTRAST ? "fok" : "ferr"}>
                 <b>{formatRatio(dark.ratio)}</b> {dark.ratio >= MIN_CONTRAST ? "Passes AA" : "Fails AA"}
               </span>
             </span>
-            <small className="text-xs text-rg-muted">Dark is derived from the light pair.</small>
+            <span className="hint">Dark is derived from the light pair.</span>
           </>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">
-        <Button variant="primary" disabled={saving || !parsed.success || problems.length > 0 || unchanged} onClick={save} aria-label={`Save level ${n}`}>
+      <div className="lv-acts">
+        <button type="button" className="hc-btn primary sm" disabled={saving || !parsed.success || problems.length > 0 || unchanged} onClick={save} aria-label={`Save level ${n}`}>
           {saving ? "Saving…" : "Save"}
-        </Button>
-        <Button variant="outline" disabled={saving || !dirty} onClick={() => { setDraft(toDraft(saved)); setServerErrors([]); }} aria-label={`Revert level ${n}`}>
+        </button>
+        <button type="button" className="hc-btn sm" disabled={saving || !dirty} onClick={() => { setDraft(toDraft(saved)); setServerErrors([]); }} aria-label={`Revert level ${n}`}>
           Revert
-        </Button>
-        <Button
-          variant="outline"
+        </button>
+        <button
+          type="button"
+          className="hc-btn sm"
           disabled={saving}
           title="Back to the default wording and colours"
           aria-label={`Default for level ${n}`}
           onClick={() => { setDraft(toDraft(defaults)); setServerErrors([]); setJustSaved(false); }}
         >
           Default
-        </Button>
-        {dirty && <span className="text-xs font-semibold text-rg-muted">Unsaved</span>}
-        {justSaved && !dirty && <span role="status" className="text-sm text-rg-success">Saved</span>}
+        </button>
+        {dirty && <span className="hint">Unsaved</span>}
+        {justSaved && !dirty && <span role="status" className="fok">Saved</span>}
       </div>
 
       {messages.length > 0 && (
-        <div id={messageId} role="alert" className="rounded-[var(--rg-radius-md)] bg-rg-danger-soft px-3 py-1.5 text-sm text-rg-danger lg:col-span-6">
+        <div id={messageId} role="alert" className="lv-errors">
           {messages.map((message) => (
             <p key={message}>{message}</p>
           ))}
@@ -240,29 +254,48 @@ function LevelRow({
 }
 
 /**
- * The Sensitivity Levels section of the Settings page (#291, design proposal A): a row per level with its label, description,
+ * The Sensitivity Levels lane of the Settings page (#291, design proposal A): a row per level with its label, description,
  * text and background colour, a live preview and the contrast, and a Save per row. The five levels can't be added,
  * removed or reordered. Dark mode colours are derived from the light pair. Edits are not Change Events.
  */
-export function SensitivityLevelsForm({ levels, defaults }: { levels: SensitivityLevelInfo[]; defaults: readonly SensitivityLevelInfo[] }) {
+export function SensitivityLevelsForm({
+  levels,
+  defaults,
+  usage,
+  isShown = () => true,
+  onSaved,
+}: {
+  levels: SensitivityLevelInfo[];
+  defaults: readonly SensitivityLevelInfo[];
+  usage?: Record<number, LevelUsage>;
+  /** The register's filter and search. A row left out is hidden, not unmounted, so its unsaved draft stays. */
+  isShown?: (level: SensitivityLevelInfo) => boolean;
+  onSaved?: (level: SensitivityLevelInfo) => void;
+}) {
   const [current, setCurrent] = useState(levels);
   return (
-    <section aria-labelledby="section-sensitivity-levels" className="rounded-2xl border border-rg-line bg-rg-surface p-5">
-      <h2 id="section-sensitivity-levels" className="mb-1 text-lg font-semibold text-rg-ink">
-        Sensitivity Levels
-      </h2>
-      <p className="mb-4 text-sm text-rg-muted">
+    <section aria-labelledby="section-sensitivity-levels" hidden={!current.some(isShown)}>
+      <div className="hc-lane-h">
+        <i style={{ background: "var(--rg-gold)" }} />
+        <h3 id="section-sensitivity-levels">Sensitivity Levels</h3>
+      </div>
+      <p className="lane-note">
         The five levels a System&apos;s owner picks from. Change the wording and the colours; the levels themselves stay fixed. A pair needs a contrast of at least 4.5:1
         (WCAG AA), and the dark mode colours are derived from it. These changes are not recorded in Recent activity, and show on the next page load.
       </p>
-      <ul className="flex flex-col">
+      <ul>
         {current.map((level) => (
           <LevelRow
             key={level.level}
             saved={level}
             siblings={current.filter((other) => other.level !== level.level)}
             defaults={defaults.find((row) => row.level === level.level) ?? level}
-            onSaved={(next) => setCurrent((rows) => rows.map((row) => (row.level === next.level ? next : row)))}
+            usage={usage?.[level.level]}
+            hidden={!isShown(level)}
+            onSaved={(next) => {
+              setCurrent((rows) => rows.map((row) => (row.level === next.level ? next : row)));
+              onSaved?.(next);
+            }}
           />
         ))}
       </ul>

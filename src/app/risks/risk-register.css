@@ -1,4 +1,6 @@
 /* The Risk register (#322), on the Home look (`src/app/home/home.css`): header, stat cards that filter, one card with a table. */
+/* Full width up to the page maximum: the body is a flex column, so the page would otherwise shrink to its content. */
+.hc.rr { width: 100%; }
 .rr .hc-toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
 .rr .rr-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--rg-muted); font-weight: 650; }
 .rr .rr-field select { border: 1px solid var(--rg-line); background: var(--rg-surface); color: var(--rg-ink); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 0.86rem; }
@@ -58,3 +60,13 @@
 .rr .rr-k.over { background: var(--rg-danger-soft); border-color: var(--rg-danger); }
 .rr .rr-k.near { background: var(--rg-gold-soft); }
 .rr .rr-k.ok { background: var(--rg-success-soft); }
+
+/* Organization Risks (#506): the switch between the two registers, and the panel beside the table. */
+.rr .rr-seg a, .rr .rr-seg span[aria-current] { padding: 5px 12px; font-size: 0.84rem; font-weight: 650; text-decoration: none; color: var(--rg-ink); background: var(--rg-surface); }
+.rr .rr-seg span[aria-current] { background: var(--rg-accent); color: var(--rg-on-accent); }
+.rr .rr-detail li { overflow-wrap: anywhere; }
+.rr .rr-detail input, .rr .rr-detail select, .rr .rr-detail textarea { max-width: 100%; }
+.rr .rr-cols > * { min-width: 0; }
+.rr .hc-hero > * { min-width: 0; }
+@media (max-width: 760px) { .rr .hc-hero { grid-template-columns: minmax(0, 1fr); } }
+.rr td.rr-date { white-space: nowrap; }

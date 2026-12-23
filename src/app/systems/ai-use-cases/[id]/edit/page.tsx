@@ -4,11 +4,12 @@ import { loadUseCaseChoices, readAiUseCaseFor } from "@/lib/ai-use-cases";
 import { AiUseCaseForm } from "../../AiUseCaseForm";
 import "@/app/home/home.css";
 import "../../ai-use-cases.css";
+import { accessState } from "@/components/access/access-state";
 
 /** Edits an AI Use Case (#654). Only who may change it opens the form; a reader who may not edit sees "not found". */
 export default async function EditAiUseCasePage({ params }: PageProps<"/systems/ai-use-cases/[id]/edit">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "ai-use-cases", state: "no-user" });
   const useCase = await readAiUseCaseFor(user, (await params).id);
   if (!useCase || !useCase.canEdit) notFound();
 

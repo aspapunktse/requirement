@@ -8,11 +8,12 @@ import { readRegulatoryChangeFor } from "@/lib/regulatory-changes";
 import { ChangeDetail } from "../ChangeDetail";
 import "@/app/home/home.css";
 import "../regulatory-changes.css";
+import { accessState } from "@/components/access/access-state";
 
 /** One Regulatory Change on its own page, the deep link target (#632). One the acting User may not read is a 404. */
 export default async function RegulatoryChangePage({ params }: PageProps<"/frameworks/regulatory-changes/[id]">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "regulatory-changes", state: "no-user" });
   const change = await readRegulatoryChangeFor(user, (await params).id);
   if (!change) notFound();
   const preview = change.linkedVersion?.visible ? await loadRegulatoryChangeImpact(user, change.id) : null;

@@ -49,7 +49,21 @@ export type ReviewRow = {
   effectiveSource: string | null;
   overridesInherited: boolean;
   entries: ReviewEntry[];
+  /** Who does the work, from the effective source; the System itself when the package names none. */
+  group: ReviewGroupKind;
+  /** The Providers (SSP components of type `service`) with an entry on the Control. */
+  providers: string[];
+  /** The effective status, or the first status the package states for the Control; null when it states none. */
+  status: string | null;
+  /** The Internal Auditor's findings on the Control, from the Assessment Results. */
+  findings: ReviewRowFinding[];
 };
+
+export type ReviewGroupKind = "SYSTEM" | "ORGANIZATION" | "PROVIDER";
+export type ReviewRowFinding = { uuid: string; audit: string; state: string; outcome: string | null; description: string; risks: string[] };
+export type ReviewGroup = { kind: ReviewGroupKind; providers: string[]; rows: ReviewRow[] };
+/** One thing worth a look before handing the package over: what it is, and the Control codes it is about. */
+export type ReviewNote = { key: "unfulfilled" | "no-entry" | "nonconformity" | "override"; codes: string[]; inPoam: boolean };
 
 export type ReviewModel = {
   systemName: string;
@@ -59,6 +73,12 @@ export type ReviewModel = {
   documentVersion: string;
   documentId: string | null;
   rows: ReviewRow[];
+  /** The rows grouped by who does the work, in the order System, Organization, Provider; empty groups are left out. */
+  groups: ReviewGroup[];
+  /** Computed from the package, never stored; a note with nothing to say is left out. */
+  notes: ReviewNote[];
+  /** How many Provider Component Definitions the package holds (the Organization's is always there). */
+  providerDefinitions: number;
   /** The Assessment Plan and Assessment Results (#454); null when the package has neither. */
   assessment: AssessmentReview | null;
   /** The Plan of Action and Milestones (#456); null when the package has none (no open or accepted Risk). */
@@ -76,7 +96,22 @@ export function buildReviewModel(pkg: OscalPackage, appNs: string): ReviewModel 
   const ssp = pkg.ssp["system-security-plan"];
   const catalogControls = pkg.catalog.catalog.controls as { id: string; title: string; props?: Prop[] }[];
   const controls = new Map(catalogControls.map((c) => [c.id, c]));
-  const components = new Map((ssp["system-implementation"].components as { uuid: string; title: string }[]).map((c) => [c.uuid, c.title]));
+  const sspComponents = ssp["system-implementation"].components as { uuid: string; title: string; type?: string }[];
+  const components = new Map(sspComponents.map((c) => [c.uuid, c.title]));
+  const providerIds = new Set(sspComponents.filter((c) => c.type === "service").map((c) => c.uuid));
+  const assessment = buildAssessmentReview(pkg, appNs);
+  const poam = buildPoamReview(pkg, appNs);
+  const findings = new Map<string, ReviewRowFinding[]>();
+  for (const result of assessment?.results?.results ?? []) {
+    // A self-assessment is not the Internal Auditor's word.
+    if (result.kind === "self-assessment") continue;
+    for (const f of result.findings) {
+      if (!f.control) continue;
+      const mine = findings.get(f.control.controlId) ?? [];
+      mine.push({ uuid: f.uuid, audit: result.title, state: f.state, outcome: f.outcome, description: f.description, risks: f.risks });
+      findings.set(f.control.controlId, mine);
+    }
+  }
   const requirements = ssp["control-implementation"]["implemented-requirements"] as unknown as {
     uuid: string;
     "control-id": string;
@@ -87,6 +122,20 @@ export function buildReviewModel(pkg: OscalPackage, appNs: string): ReviewModel 
 
   const rows = requirements.map((req): ReviewRow => {
     const control = controls.get(req["control-id"]);
+    const byComponent = req["by-components"] ?? [];
+    const effectiveStatus = appProp(req.props, appNs, "effective-status");
+    const effectiveSource = appProp(req.props, appNs, "effective-source");
+    const entries = byComponent.map((b) => ({
+      componentTitle: components.get(b["component-uuid"]) ?? b["component-uuid"],
+      componentUuid: b["component-uuid"],
+      implementationStatus: b["implementation-status"]?.state ?? null,
+      appStatus: ENTRY_STATUS_PROPS.map((name) => appProp(b.props, appNs, name)).find((v) => v !== null) ?? null,
+      inherited: b.inherited?.length ?? 0,
+      satisfied: b.satisfied?.length ?? 0,
+      risk: appProp(b.props, appNs, "risk"),
+      description: b.description ?? "",
+      remarks: b.remarks ?? null,
+    }));
     return {
       requirementUuid: req.uuid,
       controlId: req["control-id"],
@@ -94,21 +143,20 @@ export function buildReviewModel(pkg: OscalPackage, appNs: string): ReviewModel 
       title: control?.title ?? "",
       implementationStatus: req["implementation-status"]?.state ?? null,
       appStatus: appProp(req.props, appNs, APP_STATUS_PROP),
-      effectiveStatus: appProp(req.props, appNs, "effective-status"),
-      effectiveSource: appProp(req.props, appNs, "effective-source"),
+      effectiveStatus,
+      effectiveSource,
       overridesInherited: appProp(req.props, appNs, "overrides-inherited") === "true",
-      entries: (req["by-components"] ?? []).map((b) => ({
-        componentTitle: components.get(b["component-uuid"]) ?? b["component-uuid"],
-        componentUuid: b["component-uuid"],
-        implementationStatus: b["implementation-status"]?.state ?? null,
-        appStatus: ENTRY_STATUS_PROPS.map((name) => appProp(b.props, appNs, name)).find((v) => v !== null) ?? null,
-        inherited: b.inherited?.length ?? 0,
-        satisfied: b.satisfied?.length ?? 0,
-        risk: appProp(b.props, appNs, "risk"),
-        description: b.description ?? "",
-        remarks: b.remarks ?? null,
-      })),
+      entries,
+      group: effectiveSource === "ORGANIZATION" || effectiveSource === "PROVIDER" ? effectiveSource : "SYSTEM",
+      providers: byComponent.filter((e) => providerIds.has(e["component-uuid"])).map((e) => components.get(e["component-uuid"]) ?? e["component-uuid"]),
+      status: effectiveStatus ?? appProp(req.props, appNs, APP_STATUS_PROP) ?? entries.find((e) => e.appStatus !== null)?.appStatus ?? null,
+      findings: findings.get(req["control-id"]) ?? [],
     };
+  });
+
+  const groups = (["SYSTEM", "ORGANIZATION", "PROVIDER"] as const).flatMap((kind): ReviewGroup[] => {
+    const mine = rows.filter((r) => r.group === kind);
+    return mine.length === 0 ? [] : [{ kind, providers: kind === "PROVIDER" ? [...new Set(mine.flatMap((r) => r.providers))] : [], rows: mine }];
   });
 
   return {
@@ -118,9 +166,26 @@ export function buildReviewModel(pkg: OscalPackage, appNs: string): ReviewModel 
     documentVersion: ssp.metadata.version ?? "",
     documentId: ssp.metadata["document-ids"]?.[0]?.identifier ?? null,
     rows,
-    assessment: buildAssessmentReview(pkg, appNs),
-    poam: buildPoamReview(pkg, appNs),
+    groups,
+    notes: buildReviewNotes(rows, poam),
+    providerDefinitions: pkg.providerComponentDefinitions?.length ?? 0,
+    assessment,
+    poam,
   };
+}
+
+/** The notes worth a look, computed from the rows and the POA&M only. */
+export function buildReviewNotes(rows: ReviewRow[], poam: PoamReview | null): ReviewNote[] {
+  const inPoam = new Set((poam?.items ?? []).flatMap((i) => i.riskUuid ?? []));
+  const nonconforming = rows.filter((r) => r.findings.some((f) => f.state === "not-satisfied"));
+  const note = (key: ReviewNote["key"], matching: ReviewRow[], also = false): ReviewNote => ({ key, codes: matching.map((r) => r.code), inPoam: also });
+  return [
+    note("unfulfilled", rows.filter((r) => r.status === "NOT_STARTED" || r.status === "IN_PROGRESS")),
+    note("no-entry", rows.filter((r) => r.entries.length === 0)),
+    // "Also in the POA&M" is said only when every one of them relates a Risk the POA&M really lists.
+    note("nonconformity", nonconforming, nonconforming.every((r) => r.findings.filter((f) => f.state === "not-satisfied").every((f) => f.risks.some((u) => inPoam.has(u))))),
+    note("override", rows.filter((r) => r.overridesInherited)),
+  ].filter((n) => n.codes.length > 0);
 }
 
 type Obj = Record<string, unknown>;
@@ -283,6 +348,7 @@ export type PoamReviewItem = {
   milestones: { title: string; planned: string; completed: string | null }[];
   log: { start: string; title: string; state: string; by: string | null }[];
   findings: string[];
+  riskUuid: string | null;
 };
 export type PoamReview = { title: string; version: string; importSsp: string; items: PoamReviewItem[] };
 
@@ -304,6 +370,7 @@ export function buildPoamReview(pkg: OscalPackage, appNs: string): PoamReview | 
       const remediation = list(risk.remediations)[0] ?? {};
       return {
         uuid: text(item.uuid),
+        riskUuid: text(list(item["related-risks"])[0]?.["risk-uuid"]) || null,
         title: text(item.title),
         description: text(item.description),
         state: text(risk.status),

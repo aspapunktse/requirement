@@ -9,6 +9,7 @@ import { DraftAudit } from "./DraftAudit";
 import { WorkpaperPanel } from "./WorkpaperPanel";
 import { loadWorkpaperForAudit } from "@/lib/workpapers";
 import { ROLES_ALLOWED_TO_USE_WORKPAPERS } from "@/lib/workpaper-rules";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One Internal Audit, design proposal A "Command center" (#399, PRD 0001 F-IA.1 to F-IA.8). A draft shows its read view
@@ -23,17 +24,17 @@ export default async function InternalAuditPage({ params }: PageProps<"/internal
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "internal-audits", state: "no-user" });
   }
 
   if (!canReadInternalAudits(user)) {
-    return <p className="p-6 text-rg-muted">Internal Audits are not available to your role.</p>;
+    return accessState({ page: "internal-audits", state: "role", user, path: `/internal-audits/${id}` });
   }
 
   const page = await loadInternalAuditPage(id);
 
   if (!page) {
-    return <p className="p-6 text-rg-muted">Internal Audit not found.</p>;
+    return accessState({ page: "internal-audits", state: "missing", user, path: `/internal-audits/${id}`, thing: "Internal Audit", back: { href: "/internal-audits", label: "Internal Audits" } });
   }
 
   // The Workpaper is private to Internal Auditors (#639): it is read, and its section rendered, for them only.

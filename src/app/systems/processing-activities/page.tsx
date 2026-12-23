@@ -5,6 +5,7 @@ import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import "@/app/home/home.css";
 import "./processing.css";
 import { ProcessingRegister } from "./ProcessingRegister";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The processing register (#646, #648; design proposal A): the Processing Activities the acting User may read, in lanes by state, with
@@ -13,7 +14,7 @@ import { ProcessingRegister } from "./ProcessingRegister";
  */
 export default async function ProcessingActivitiesPage({ searchParams }: PageProps<"/systems/processing-activities">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "processing-activities", state: "no-user" });
 
   const params = await searchParams;
   const requested = typeof params.selected === "string" ? params.selected : null;

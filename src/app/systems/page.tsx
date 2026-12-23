@@ -1,6 +1,7 @@
 import { getActingUser } from "@/lib/acting-user";
 import { loadSystemsView } from "./systems-data";
 import { SystemsRegister } from "./SystemsRegister";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Systems list, design proposal A "Register table" in the Home look (issue #232): a hero with the
@@ -14,7 +15,7 @@ export default async function SystemsPage({ searchParams }: { searchParams: Prom
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "systems", state: "no-user" });
   }
 
   const params = new URLSearchParams();

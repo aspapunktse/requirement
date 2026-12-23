@@ -1,29 +1,19 @@
 import { getActingUser } from "@/lib/acting-user";
-import { BusinessRiskOwnerAssignments } from "@/components/BusinessRiskOwnerAssignments";
+import { loadRiskOwnerMatrix } from "./risk-owner-data";
+import { RiskOwnerMatrix } from "./RiskOwnerMatrix";
+import { ROLES_ALLOWED_TO_MANAGE_CATALOG } from "@/lib/catalog";
+import { accessState } from "@/components/access/access-state";
 
 export default async function BusinessRiskOwnersPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "business-risk-owner-assignments", state: "no-user" });
   }
 
-  if (user.role !== "ADMIN") {
-    return (
-      <p className="p-6 text-rg-muted">
-        Only Admins can manage Business Risk Owner assignments.
-      </p>
-    );
+  if (!ROLES_ALLOWED_TO_MANAGE_CATALOG.includes(user.role)) {
+    return accessState({ page: "business-risk-owner-assignments", state: "role", user, path: "/admin/business-risk-owners" });
   }
 
-  return (
-    <div className="mx-auto max-w-2xl p-6">
-      <h1 className="mb-1 text-2xl">Business Risk Owners</h1>
-      <p className="mb-4 text-sm text-rg-muted">
-        Assign each Business Risk Owner the Business Unit(s) and/or Framework(s) they see Risks and compliance
-        for. Independent axes — a Business Risk Owner may own either, both, or neither yet.
-      </p>
-      <BusinessRiskOwnerAssignments />
-    </div>
-  );
+  return <RiskOwnerMatrix key={user.id} data={await loadRiskOwnerMatrix()} />;
 }

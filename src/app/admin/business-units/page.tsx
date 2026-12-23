@@ -1,25 +1,19 @@
 import { getActingUser } from "@/lib/acting-user";
-import { BusinessUnitManager } from "@/components/BusinessUnitManager";
+import { loadBusinessUnitRegister } from "./business-unit-data";
+import { BusinessUnitRegister } from "./BusinessUnitRegister";
+import { ROLES_ALLOWED_TO_MANAGE_CATALOG } from "@/lib/catalog";
+import { accessState } from "@/components/access/access-state";
 
 export default async function BusinessUnitsPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "business-units", state: "no-user" });
   }
 
-  if (user.role !== "ADMIN") {
-    return (
-      <p className="p-6 text-rg-muted">
-        Only Admins can manage the Business Unit catalog.
-      </p>
-    );
+  if (!ROLES_ALLOWED_TO_MANAGE_CATALOG.includes(user.role)) {
+    return accessState({ page: "business-units", state: "role", user, path: "/admin/business-units" });
   }
 
-  return (
-    <div className="mx-auto max-w-2xl p-6">
-      <h1 className="mb-4 text-2xl">Business Units</h1>
-      <BusinessUnitManager />
-    </div>
-  );
+  return <BusinessUnitRegister key={user.id} units={await loadBusinessUnitRegister()} />;
 }

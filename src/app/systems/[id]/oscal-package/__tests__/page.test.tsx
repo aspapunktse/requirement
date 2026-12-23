@@ -6,9 +6,9 @@ const loadOscalPackage = vi.fn();
 const notFound = vi.fn(() => {
   throw new Error("NEXT_NOT_FOUND");
 });
-vi.mock("@/lib/acting-user", () => ({ getActingUser: () => getActingUser() }));
+vi.mock("@/lib/acting-user", () => ({ getActingUser: () => getActingUser(), isDevAuthStubEnabled: () => true }));
 vi.mock("@/lib/oscal/package-builder", () => ({ loadOscalPackage: (...args: unknown[]) => loadOscalPackage(...args), OSCAL_APP_NS: "ns" }));
-vi.mock("next/navigation", () => ({ notFound: () => notFound() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), notFound: () => notFound() }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("../OscalPackageReview", () => ({ OscalPackageReview: ({ systemId }: { systemId: string }) => <p>review of {systemId}</p> }));
 
@@ -28,7 +28,7 @@ describe("the OSCAL Package review page's access rules (#445), the download rout
   it("asks for a user to act as first, loading nothing", async () => {
     getActingUser.mockResolvedValue(null);
     await run();
-    expect(screen.getByText("Pick a user to act as first.")).toBeInTheDocument();
+    expect(screen.getByText(/Pick a user to act as first\./)).toBeInTheDocument();
     expect(loadOscalPackage).not.toHaveBeenCalled();
   });
 

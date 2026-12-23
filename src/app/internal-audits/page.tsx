@@ -3,6 +3,7 @@ import { canReadControlPacks, canReadInternalAudits, canWriteInternalAudits } fr
 import { ROLES_ALLOWED_TO_READ_AUDIT_PLANS } from "@/lib/audit-plan-rules";
 import { loadInternalAuditList } from "@/lib/internal-audit-list";
 import { AuditsCommandCenter } from "./AuditsCommandCenter";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Internal Audits list, design proposal A "Command center" (#398, PRD 0001 F-IA.1): a ring of the Check-ups in
@@ -14,11 +15,11 @@ export default async function InternalAuditsPage() {
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "internal-audits", state: "no-user" });
   }
 
   if (!canReadInternalAudits(user)) {
-    return <p className="p-6 text-rg-muted">Internal Audits are not available to your role.</p>;
+    return accessState({ page: "internal-audits", state: "role", user, path: "/internal-audits" });
   }
 
   const list = await loadInternalAuditList();

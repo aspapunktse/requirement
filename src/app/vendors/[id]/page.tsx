@@ -8,12 +8,13 @@ import "@/app/home/home.css";
 import "../vendors.css";
 import { VendorProfileView } from "./VendorProfileView";
 import { VendorReviewProgramme } from "./VendorReviewProgramme";
+import { accessState } from "@/components/access/access-state";
 
 /** One Vendor (#561): its details, the Systems linked to it that the viewer can see, and its history. */
 export default async function VendorPage({ params }: PageProps<"/vendors/[id]">) {
   const { id } = await params;
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "vendors", state: "no-user" });
 
   const profile = await getVendorProfile(user, id);
   if (!profile) {

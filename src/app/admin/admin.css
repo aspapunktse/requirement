@@ -1,0 +1,70 @@
+/* The Admin registers picked from design proposal A (#506): Review Groups, Settings, Business Units and Business Risk
+   Owners. Builds on the Home look (`src/app/home/home.css`: hero, ring, stat filters, buttons, search) and the Systems
+   register's toolbar, scroll container and footer (`src/app/systems/systems.css`). Theme tokens only. */
+/* Full width up to the page maximum: the body is a flex column, so the page would otherwise shrink to its content. */
+.hc.adm { width: 100%; }
+
+.adm .muted { color: var(--rg-muted); }
+.adm [hidden] { display: none !important; }
+.adm .hc-hero .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.adm .hc-move li i { flex: none; }
+.adm .hc-btn:disabled { opacity: 0.45; cursor: default; }
+.adm .hc-btn:disabled:hover { border-color: var(--rg-line); }
+.adm .hc-btn.sm { padding: 4px 10px; font-size: 0.8rem; }
+.adm .hc-btn.danger { color: var(--rg-danger); }
+.adm .hc-btn.danger:hover { border-color: var(--rg-danger); }
+
+/* Table: scrolls inside its own container (`.sy-tablewrap`), never the page. */
+.adm .sy-tablewrap { position: relative; }
+.adm table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 860px; }
+.adm thead th { background: var(--hc-raised); text-align: left; font-size: 0.72rem; font-weight: 750; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rg-muted); padding: 9px 12px; border-bottom: 1px solid var(--hc-line-soft); white-space: nowrap; }
+.adm tbody td, .adm tbody th { padding: 12px; border-bottom: 1px solid var(--hc-line-soft); vertical-align: top; text-align: left; font-weight: 400; }
+.adm thead th:first-child, .adm tbody td:first-child, .adm tbody th:first-child { padding-left: 18px; }
+.adm tbody tr.row:hover td { background: var(--hc-raised); }
+.adm tbody tr.row.click { cursor: pointer; }
+.adm td.empty { text-align: center; color: var(--rg-muted); padding: 24px; }
+.adm .acts { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.adm .nm { font-weight: 680; }
+.adm .nm a { color: var(--rg-ink); text-decoration: none; }
+.adm .nm a:hover { color: var(--rg-accent); text-decoration: underline; }
+.adm .sub { display: block; font-weight: 400; color: var(--rg-muted); font-size: 0.78rem; }
+.adm .nodesc { color: var(--rg-muted); font-style: italic; }
+.adm .pill { display: inline-block; font-size: 0.78rem; font-weight: 650; background: var(--rg-accent-soft); color: var(--rg-accent); border-radius: 99px; padding: 1px 9px; margin: 2px 4px 2px 0; }
+.adm .avs { display: flex; align-items: center; }
+.adm .av { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--rg-accent-soft); color: var(--rg-accent); font-size: 0.68rem; font-weight: 750; flex: none; }
+.adm .avs .av { margin-right: -6px; border: 2px solid var(--rg-surface); box-sizing: content-box; }
+.adm .avs .t { margin-left: 14px; font-size: 0.8rem; color: var(--rg-muted); white-space: nowrap; }
+.adm .avs .t:first-child { margin-left: 0; }
+
+/* Fields */
+.adm .field { display: grid; gap: 5px; font-size: 0.82rem; color: var(--rg-muted); font-weight: 600; }
+.adm .inp { border: 1px solid var(--rg-line); background: var(--rg-surface); color: var(--rg-ink); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 0.9rem; font-weight: 400; width: 100%; max-width: 100%; }
+.adm textarea.inp { min-height: 56px; resize: vertical; line-height: 1.5; }
+.adm .inp:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: 1px; }
+.adm .inp[aria-invalid="true"] { border-color: var(--rg-danger); }
+.adm .inp:disabled { opacity: 0.6; }
+.adm .ferr { color: var(--rg-danger); font-size: 0.82rem; font-weight: 650; }
+.adm .fok { color: var(--rg-success); font-size: 0.82rem; font-weight: 650; }
+.adm .hint { color: var(--rg-muted); font-size: 0.78rem; }
+.adm .banner { margin: 0 16px 10px; padding: 10px 12px; border-radius: 10px; font-size: 0.86rem; border: 1px solid var(--rg-line); background: var(--rg-accent-soft); }
+
+/* Dialog */
+.adm-dialog { border: 1px solid var(--rg-line); border-radius: 18px; padding: 0; width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow: auto; background: var(--rg-surface); color: var(--rg-ink); box-shadow: 0 24px 64px rgba(10, 25, 35, 0.3); margin: auto; }
+.adm-dialog::backdrop { background: rgba(10, 25, 35, 0.35); }
+.adm-dialog .in { padding: 20px; display: grid; gap: 12px; }
+.adm-dialog h2 { font-size: 1.1rem; }
+.adm-dialog .sec { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--hc-line-soft); }
+.adm-dialog h3 { font-size: 0.9rem; }
+.adm-dialog ul { list-style: none; margin: 0; padding: 0; }
+.adm-dialog .li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 0.88rem; flex-wrap: wrap; }
+.adm-dialog .addrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.adm-dialog .addrow .inp { flex: 1 1 200px; width: auto; min-width: 0; }
+.adm-dialog .foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+.adm-skeleton { border-radius: 16px; border: 1px solid var(--rg-line); background: var(--rg-surface); animation: adm-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes adm-pulse { to { opacity: 0.5; } }
+@media (max-width: 640px) {
+  .adm .sy-toolbar .hc-search { max-width: none; }
+  .adm .sy-tablewrap { max-height: none; }
+}
+@media (prefers-reduced-motion: reduce) { .adm-skeleton { animation: none; } }

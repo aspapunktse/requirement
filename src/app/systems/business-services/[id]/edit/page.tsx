@@ -2,11 +2,12 @@ import { notFound } from "next/navigation";
 import { getActingUser } from "@/lib/acting-user";
 import { loadServiceChoices, readBusinessServiceFor } from "@/lib/business-services";
 import { BusinessServiceForm } from "../../BusinessServiceForm";
+import { accessState } from "@/components/access/access-state";
 
 /** Edits a Business Service (#650). Only who may change it opens the form; a reader who may not edit sees "not found". */
 export default async function EditBusinessServicePage({ params }: PageProps<"/systems/business-services/[id]/edit">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "business-services", state: "no-user" });
   const service = await readBusinessServiceFor(user, (await params).id);
   if (!service || !service.canEdit) notFound();
 

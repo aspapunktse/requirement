@@ -2,6 +2,7 @@ import { getActingUser } from "@/lib/acting-user";
 import { loadWaiverQueue } from "@/lib/waiver-approval-queue";
 import { WAIVER_DECIDER_ROLES } from "@/lib/waiver-approval-rules";
 import { WaiverQueue } from "./WaiverQueue";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * The Waiver Approval queue (#606, slice 4 of #550; design proposal A "Approver's queue"). Open to anyone signed in, narrowed by System
@@ -11,7 +12,7 @@ import { WaiverQueue } from "./WaiverQueue";
  */
 export default async function WaiverApprovalQueuePage({ searchParams }: PageProps<"/waiver-approvals">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "waiver-approvals", state: "no-user" });
 
   const queue = await loadWaiverQueue(user);
   const requested = (await searchParams).selected;

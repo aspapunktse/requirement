@@ -1,5 +1,6 @@
 import { getActingUser } from "@/lib/acting-user";
 import { ComparisonPage } from "../ComparisonPage";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * One Comparison (#373), under Systems in the navigation. `GET /api/comparisons/[id]` supplies everything the client component
@@ -9,10 +10,12 @@ export default async function ComparisonRoute({ params }: PageProps<"/comparison
   const user = await getActingUser();
 
   if (!user) {
-    return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+    return accessState({ page: "comparisons", state: "no-user" });
   }
 
   const { id } = await params;
   // Keyed on the acting user and the Comparison, so a switch starts from a clean page.
-  return <ComparisonPage key={`${user.id}:${id}`} id={id} userId={user.id} role={user.role} />;
+  // The API answers 404 for a Comparison that is missing and for one the reader can't see; the client shows this for both.
+  const unavailable = await accessState({ page: "comparisons", state: "unavailable", user, thing: "Comparison", title: "Comparison not found", back: { href: "/comparisons", label: "Comparisons" } });
+  return <ComparisonPage key={`${user.id}:${id}`} id={id} userId={user.id} role={user.role} unavailable={unavailable} />;
 }

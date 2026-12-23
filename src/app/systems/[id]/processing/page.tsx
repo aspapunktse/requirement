@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getActingUser } from "@/lib/acting-user";
 import { loadActivityChoices, listProcessingActivitiesForSystem, readProcessingActivityFor } from "@/lib/processing-activities";
 import { prisma } from "@/lib/prisma";
@@ -6,6 +5,7 @@ import { visibleSystemsWhere } from "@/lib/system-visibility";
 import "@/app/home/home.css";
 import "@/app/systems/processing-activities/processing.css";
 import { SystemProcessing } from "../SystemProcessing";
+import { accessState } from "@/components/access/access-state";
 
 /**
  * A System's personal data (#648, design proposal C): the Processing Activities linked to it and their decisions, with the one in
@@ -15,21 +15,12 @@ import { SystemProcessing } from "../SystemProcessing";
 export default async function SystemProcessingPage({ params, searchParams }: PageProps<"/systems/[id]/processing">) {
   const { id } = await params;
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "system-processing", state: "no-user" });
 
   const system = await prisma.system.findFirst({ where: { AND: [{ id }, await visibleSystemsWhere(user)] }, select: { id: true, name: true, owner: { select: { name: true } } } });
   const activities = system ? await listProcessingActivitiesForSystem(user, id) : null;
   if (!system || !activities) {
-    return (
-      <div className="hc">
-        <div className="hc-card hc-done" role="status">
-          <h1 className="text-xl font-semibold">System not found</h1>
-          <p>
-            It doesn&apos;t exist, or you can&apos;t see it. <Link href="/systems">Back to the Systems list</Link>
-          </p>
-        </div>
-      </div>
-    );
+    return accessState({ page: "system-processing", state: "unavailable", user, thing: "System", title: "System not found", back: { href: "/systems", label: "Back to the Systems list" } });
   }
 
   const requested = (await searchParams).selected;

@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import type { UserRole } from "@prisma/client";
 
 const acting = vi.hoisted(() => ({ user: null as { id: string; role: UserRole } | null }));
-vi.mock("@/lib/acting-user", () => ({ getActingUser: async () => acting.user }));
+vi.mock("@/lib/acting-user", () => ({ getActingUser: async () => acting.user, isDevAuthStubEnabled: () => true }));
 const boundaries = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock("@/lib/compliance-boundary-data", () => ({ listBoundaries: async () => boundaries.rows }));
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: async (run: (tx: unknown) => unknown) => run({}) } }));
@@ -12,7 +12,7 @@ const redirectMock = vi.hoisted(() =>
     throw new Error(`NEXT_REDIRECT ${url}`);
   }),
 );
-vi.mock("next/navigation", () => ({ redirect: redirectMock }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), redirect: redirectMock }));
 
 import StatementOfApplicabilityPage from "../page";
 
@@ -32,7 +32,7 @@ describe("the old Statement of Applicability address (#420)", () => {
   it("asks for an acting user first", async () => {
     acting.user = null;
     render(await StatementOfApplicabilityPage());
-    expect(screen.getByText("Pick a user to act as first.")).toBeInTheDocument();
+    expect(screen.getByText(/Pick a user to act as first\./)).toBeInTheDocument();
   });
 
   it("redirects to the statement of the only active Boundary", async () => {

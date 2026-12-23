@@ -109,7 +109,7 @@ describe("Internal Audit pages (#152)", () => {
 
     it.each(["SYSTEM_OWNER", "VIEWER"])("tells the %s it is not available to their role, showing no audit", async (role) => {
       const markup = await html(role, InternalAuditsPage);
-      expect(markup).toContain("not available to your role");
+      expect(markup).toContain("Only Internal Auditors, Admins, Compliance Managers and Risk Owners can");
       expect(markup).not.toContain(TITLE);
     });
   });
@@ -151,7 +151,7 @@ describe("Internal Audit pages (#152)", () => {
 
     it.each(["SYSTEM_OWNER", "VIEWER"])("tells the %s it is not available to their role", async (role) => {
       const markup = await html(role, () => InternalAuditPage({ params: params(auditId) } as never));
-      expect(markup).toContain("not available to your role");
+      expect(markup).toContain("Only Internal Auditors, Admins, Compliance Managers and Risk Owners can");
       expect(markup).not.toContain(TITLE);
     });
 
@@ -171,10 +171,10 @@ describe("Internal Audit pages (#152)", () => {
 
     it.each(["ADMIN", "COMPLIANCE_MANAGER", "RISK_OWNER", "VIEWER"])("show the %s no form", async (role) => {
       const created = await html(role, NewInternalAuditPage);
-      expect(created).toContain("Only an Internal Auditor");
+      expect(created).toContain("Only Internal Auditors can");
       expect(created).not.toContain("<form");
       const edited = await html(role, () => EditInternalAuditPage({ params: params(auditId) } as never));
-      expect(edited).toContain("Only an Internal Auditor");
+      expect(edited).toContain("Only Internal Auditors can");
       expect(edited).not.toContain("<form");
     });
 

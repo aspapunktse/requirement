@@ -1,11 +1,12 @@
 import { getActingUser } from "@/lib/acting-user";
 import { loadActivityChoices } from "@/lib/processing-activities";
 import { ProcessingActivityForm } from "../ProcessingActivityForm";
+import { accessState } from "@/components/access/access-state";
 
 /** A new Processing Activity (#646). Any signed-in User may create one they own. */
 export default async function NewProcessingActivityPage({ searchParams }: PageProps<"/systems/processing-activities/new">) {
   const user = await getActingUser();
-  if (!user) return <p className="p-6 text-rg-muted">Pick a user to act as first.</p>;
+  if (!user) return accessState({ page: "processing-activities", state: "no-user" });
   const system = (await searchParams).system;
   const choices = await loadActivityChoices(user);
   return (

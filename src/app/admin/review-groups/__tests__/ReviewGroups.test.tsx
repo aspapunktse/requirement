@@ -1,12 +1,14 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ReviewGroupManager } from "../ReviewGroupManager";
+import { ReviewGroupRegister } from "../ReviewGroupRegister";
+import type { ReviewGroupRegisterData } from "../review-group-data";
 import { ReviewGroupEditor, type ReviewGroupDetail } from "../ReviewGroupEditor";
-import { FrameworkReviewGroup } from "../FrameworkReviewGroup";
+import { FrameworkReviewGroup } from "@/components/FrameworkReviewGroup";
 
-const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh }) }));
 
 const WARNING = /no members: only an Admin can decide its Review Step/;
 
@@ -33,99 +35,110 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  push.mockClear();
+  replace.mockClear();
+  refresh.mockClear();
 });
 
-describe("ReviewGroupManager", () => {
-  const groups = [
-    {
-      id: "g1",
-      name: "GDPR Review Group",
-      description: "Privacy",
-      members: [{ id: "u1" }],
-      frameworks: [{ id: "f1", name: "GDPR", version: "2016" }],
-    },
-    {
-      id: "g2",
-      name: "NIS2 Review Group",
-      description: null,
-      members: [],
-      frameworks: [{ id: "f2", name: "NIS2", version: "2022" }],
-    },
-    { id: "g3", name: "Spare Review Group", description: null, members: [], frameworks: [] },
-  ];
+const member = { id: "u1", name: "Rita Reviewer", email: "rita@example.com", role: "REVIEWER" as const };
+const framework = (id: string, name: string, version: string) => ({ id, name, version, status: "PUBLISHED" as const, isBase: false });
+const registerGroups: ReviewGroupRegisterData["groups"] = [
+  { id: "g1", name: "GDPR Review Group", description: "Privacy", createdAt: new Date(0), members: [member], frameworks: [framework("f1", "GDPR", "2016")] },
+  { id: "g2", name: "NIS2 Review Group", description: null, createdAt: new Date(0), members: [], frameworks: [framework("f2", "NIS2", "2022")] },
+  { id: "g3", name: "Spare Review Group", description: null, createdAt: new Date(0), members: [], frameworks: [] },
+];
+const registerData = (groups = registerGroups): ReviewGroupRegisterData => ({
+  groups,
+  users: [member],
+  frameworks: [
+    { id: "f1", name: "GDPR", version: "2016", reviewGroupId: "g1" },
+    { id: "f2", name: "NIS2", version: "2022", reviewGroupId: "g2" },
+    { id: "f3", name: "DORA", version: "2022", reviewGroupId: null },
+  ],
+  systemsByGroup: { g1: 4, g2: 1, g3: 0 },
+  systemsByFramework: { f1: 4, f2: 1, f3: 0 },
+});
+const rowOf = (name: string) => screen.getByRole("link", { name }).closest("tr")!;
 
-  it("lists groups with member counts and ties, and warns only on a tied group with no members", async () => {
-    stubFetch({ "GET /api/review-groups": () => json({ reviewGroups: groups }) });
-    render(<ReviewGroupManager />);
-
-    expect(await screen.findByRole("link", { name: "GDPR Review Group" })).toHaveAttribute("href", "/admin/review-groups/g1");
-    expect(screen.getByText(/1 member · tied to GDPR:2016/)).toBeInTheDocument();
-    expect(screen.getByText(/0 members · tied to NIS2:2022/)).toBeInTheDocument();
-    expect(screen.getByText(/0 members · not tied to a Framework/)).toBeInTheDocument();
-    expect(screen.getAllByRole("status")).toHaveLength(1);
-    expect(screen.getByRole("status")).toHaveTextContent(WARNING);
+describe("ReviewGroupRegister", () => {
+  it("lists groups with members, ties, Systems and state, and warns only on a tied group with no members", () => {
+    render(<ReviewGroupRegister data={registerData()} />);
+    expect(screen.getByRole("link", { name: "GDPR Review Group" })).toHaveAttribute("href", "/admin/review-groups/g1");
+    expect(rowOf("GDPR Review Group")).toHaveTextContent(/1 member.*GDPR:2016.*4.*Covering/);
+    expect(rowOf("NIS2 Review Group")).toHaveTextContent(/0 members.*NIS2:2022.*Needs members/);
+    expect(rowOf("Spare Review Group")).toHaveTextContent(/Not tied to a Framework.*Not tied/);
+    expect(screen.getAllByText(WARNING)).toHaveLength(1);
+    expect(screen.getByRole("img", { name: "1 of 3 non-base Frameworks covered by a group with members" })).toBeInTheDocument();
   });
 
-  it("creates a group and reloads the list", async () => {
-    let created = false;
-    const calls = stubFetch({
-      "GET /api/review-groups": () => json({ reviewGroups: created ? groups : [] }),
-      "POST /api/review-groups": () => {
-        created = true;
-        return json({ reviewGroup: groups[0] }, 201);
-      },
-    });
-    render(<ReviewGroupManager />);
-    await screen.findByText("No Review Groups yet.");
-
-    await userEvent.type(screen.getByLabelText("Name"), "GDPR Review Group");
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
-
-    expect(await screen.findByRole("link", { name: "GDPR Review Group" })).toBeInTheDocument();
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "GDPR Review Group" });
+  it("filters with the stat cards and the search", async () => {
+    render(<ReviewGroupRegister data={registerData()} />);
+    const need = screen.getByRole("button", { name: /Need members/ });
+    await userEvent.click(need);
+    expect(need).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("link", { name: "GDPR Review Group" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "NIS2 Review Group" })).toBeInTheDocument();
+    await userEvent.click(need);
+    await userEvent.type(screen.getByLabelText("Search Review Groups"), "gdpr:2016");
+    expect(screen.queryByRole("link", { name: "NIS2 Review Group" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "GDPR Review Group" })).toBeInTheDocument();
   });
 
-  it("shows the error when a create is refused", async () => {
-    stubFetch({
-      "GET /api/review-groups": () => json({ reviewGroups: [] }),
-      "POST /api/review-groups": () => json({ error: "A Review Group with that name already exists" }, 409),
-    });
-    render(<ReviewGroupManager />);
-    await screen.findByText("No Review Groups yet.");
+  it("creates a group in a dialog and adds it to the register", async () => {
+    const created = { id: "g4", name: "DORA Review Group", description: null, members: [], frameworks: [] };
+    const calls = stubFetch({ "POST /api/review-groups": () => json({ reviewGroup: created }, 201) });
+    render(<ReviewGroupRegister data={registerData([])} />);
+    expect(screen.getByText("No Review Groups yet.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "New Review Group" }));
+    const dialog = screen.getByRole("dialog", { name: "New Review Group" });
+    await userEvent.type(within(dialog).getByLabelText("Name"), "DORA Review Group");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(await screen.findByRole("link", { name: "DORA Review Group" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls[0].body).toEqual({ name: "DORA Review Group" });
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a refusal", () => Promise.resolve(json({ error: "A Review Group with that name already exists" }, 409)), /already exists/],
+    ["a network failure", () => Promise.reject(new TypeError("network")), /could not be reached/],
+  ])("keeps the create dialog open and says so after %s", async (_, result, message) => {
+    vi.stubGlobal("fetch", vi.fn(result));
+    render(<ReviewGroupRegister data={registerData([])} />);
+    await userEvent.click(screen.getByRole("button", { name: "New Review Group" }));
     await userEvent.type(screen.getByLabelText("Name"), "Dup");
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("already exists");
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("dialog", { name: "New Review Group" })).toBeInTheDocument();
   });
 
-  it("keeps the list and says so when the refresh after a create fails", async () => {
-    let created = false;
-    stubFetch({
-      "GET /api/review-groups": () => (created ? json({ error: "boom" }, 500) : json({ reviewGroups: [] })),
-      "POST /api/review-groups": () => {
-        created = true;
-        return json({ reviewGroup: groups[0] }, 201);
-      },
-    });
-    render(<ReviewGroupManager />);
-    await screen.findByText("No Review Groups yet.");
-    await userEvent.type(screen.getByLabelText("Name"), "GDPR Review Group");
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/created, but the list could not be refreshed/);
+  it("opens a group's editor from the register, updates the row, and offers only untied Frameworks", async () => {
+    stubFetch({ "DELETE /api/frameworks/f2/review-group": () => json({ framework: { reviewGroup: null } }) });
+    render(<ReviewGroupRegister data={registerData()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Edit NIS2 Review Group" }));
+    const dialog = screen.getByRole("dialog", { name: "NIS2 Review Group" });
+    const options = () => Array.from(within(dialog).getByLabelText("Framework to tie").querySelectorAll("option")).map((o) => o.textContent);
+    expect(options()).toEqual(["Tie a Framework…", "DORA:2022"]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Untie NIS2:2022" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(rowOf("NIS2 Review Group")).toHaveTextContent("Not tied to a Framework");
+    expect(replace).not.toHaveBeenCalled();
   });
 
-  it("shows an error when the create request fails to reach the server", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: string | URL | Request, init?: RequestInit) =>
-        init?.method === "POST" ? Promise.reject(new TypeError("network")) : Promise.resolve(json({ reviewGroups: [] })),
-      ),
-    );
-    render(<ReviewGroupManager />);
-    await screen.findByText("No Review Groups yet.");
-    await userEvent.type(screen.getByLabelText("Name"), "X");
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be reached/);
+  it("opens the deep-linked group, and closing it goes back to the register's address", async () => {
+    render(<ReviewGroupRegister data={registerData()} initialOpenId="g2" />);
+    expect(screen.getByRole("dialog", { name: "NIS2 Review Group" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/admin/review-groups", { scroll: false });
+  });
+
+  it("removes a deleted group from the register", async () => {
+    stubFetch({ "DELETE /api/review-groups/g3": () => new Response(null, { status: 204 }) });
+    render(<ReviewGroupRegister data={registerData()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Edit Spare Review Group" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete Review Group" }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Spare Review Group" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 
@@ -226,15 +239,16 @@ describe("ReviewGroupEditor", () => {
       "DELETE /api/review-groups/g1": () =>
         refuse ? json({ error: "This Review Group is tied to one or more Frameworks" }, 409) : new Response(null, { status: 204 }),
     });
-    render(<ReviewGroupEditor initialGroup={empty} users={users} frameworks={frameworks} />);
+    const onDeleted = vi.fn();
+    render(<ReviewGroupEditor initialGroup={empty} users={users} frameworks={frameworks} onDeleted={onDeleted} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Delete Review Group" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("tied to one or more Frameworks");
-    expect(push).not.toHaveBeenCalled();
+    expect(onDeleted).not.toHaveBeenCalled();
 
     refuse = false;
     await userEvent.click(screen.getByRole("button", { name: "Delete Review Group" }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/review-groups"));
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled());
   });
 
   it("renames the group", async () => {

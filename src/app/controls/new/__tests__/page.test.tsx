@@ -46,7 +46,7 @@ describe("the New Control page", { timeout: 30_000 }, () => {
 
   it.each(ROLES.filter((role) => !CURATORS.includes(role)))("refuses the %s and links back to the Control Library", async (role) => {
     const markup = await html(role);
-    expect(markup).toContain("Only Compliance Managers and Admins can create Controls.");
+    expect(markup).toContain("Only Admins and Compliance Managers can create a Control.");
     expect(markup).toContain('href="/controls"');
     expect(markup).not.toContain("Create Control");
     expect(markup).not.toContain('aria-label="Code"');
