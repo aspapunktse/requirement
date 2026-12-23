@@ -15,8 +15,10 @@ import { canBeControlOwner } from "@/lib/system-permissions";
  *   is not the base. An Admin role alone writes nothing (unlike Framework curation).
  * - **Read:** those writers, the change's owner and Admins. Anyone else gets "not found", exactly as for an id that doesn't exist.
  * - **Owner** of a change: an active User who could write it. Being the owner gives no right of its own once they are neither.
- * - **Decision:** once, with a reason, never changed. NOT_APPLICABLE closes the change; APPLIES stays open (slice 2, #631, closes it by
- *   setting `closedAt`).
+ * - **Decision:** once, with a reason, never changed. NOT_APPLICABLE closes the change; APPLIES stays open.
+ * - **Answering version** (#631): while open and APPLIES, a writer may link one Draft Framework that supersedes the change's Framework,
+ *   replace it or unlink it. Publishing it closes the change (`regulatory-change-closure.ts`). A link to a Draft the User can't see
+ *   reads as a marker only, and they can't replace or remove it.
  * - A closed change can't be edited.
  */
 
@@ -57,6 +59,11 @@ export type RegulatoryChangeView = {
   updatedAt: string;
   canEdit: boolean;
   canDecide: boolean;
+  /** The answering version: null when none is linked, `visible: false` for a Draft the viewer can't see (nothing else is told). */
+  linkedVersion: { visible: true; id: string; label: string; published: boolean } | { visible: false } | null;
+  canLink: boolean;
+  /** The Drafts the viewer may link, when they can link. */
+  linkableVersions: { id: string; label: string }[];
   /** Newest first. */
   history: { id: string; kind: RegulatoryChangeHistoryKind; detail: string; actorName: string | null; createdAt: string }[];
 };
@@ -76,17 +83,33 @@ const CHANGE_INCLUDE = {
   framework: { select: { id: true, name: true, version: true, isBase: true, ownerId: true } },
   owner: { select: { id: true, name: true, deactivatedAt: true } },
   decidedBy: { select: { name: true } },
+  answeringFramework: { select: { id: true, name: true, version: true, status: true } },
 } satisfies Prisma.RegulatoryChangeInclude;
 
 type ChangeRow = Prisma.RegulatoryChangeGetPayload<{ include: typeof CHANGE_INCLUDE }>;
 
 const toDay = (date: Date) => date.toISOString().slice(0, 10);
 
+/** Whether the User can open the Framework: the Framework pages' rule. */
+export async function seesFramework(tx: Db, user: Actor, frameworkId: string): Promise<boolean> {
+  return (await tx.framework.count({ where: { id: frameworkId, ...visibleOrOwnedFrameworksWhere(user) } })) > 0;
+}
+
 async function toView(tx: Db, user: Actor, row: ChangeRow, now: Date): Promise<RegulatoryChangeView> {
   const history = await tx.regulatoryChangeHistory.findMany({ where: { changeId: row.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
   const actors = await tx.user.findMany({ where: { id: { in: [...new Set(history.map((entry) => entry.actorId))] } }, select: { id: true, name: true } });
   const actorName = new Map(actors.map((actor) => [actor.id, actor.name]));
   const writer = canActOnRegulatoryChange(user, row.framework);
+  const answering = row.answeringFramework;
+  const linkedVisible = answering !== null && (await seesFramework(tx, user, answering.id));
+  const canLink = writer && row.status === "APPLIES" && row.closedAt === null && (answering === null || linkedVisible);
+  const linkable = canLink
+    ? await tx.framework.findMany({
+        where: { supersedesId: row.frameworkId, status: "DRAFT", ...visibleOrOwnedFrameworksWhere(user) },
+        select: { id: true, name: true, version: true },
+        orderBy: [{ name: "asc" }, { version: "asc" }, { id: "asc" }],
+      })
+    : [];
   return {
     id: row.id,
     framework: { id: row.framework.id, label: frameworkLabel(row.framework) },
@@ -104,6 +127,14 @@ async function toView(tx: Db, user: Actor, row: ChangeRow, now: Date): Promise<R
     updatedAt: row.updatedAt.toISOString(),
     canEdit: writer && row.closedAt === null,
     canDecide: writer && row.status === "AWAITING_DECISION",
+    linkedVersion:
+      answering === null
+        ? null
+        : linkedVisible
+          ? { visible: true, id: answering.id, label: frameworkLabel(answering), published: answering.status === "PUBLISHED" }
+          : { visible: false },
+    canLink,
+    linkableVersions: linkable.map((framework) => ({ id: framework.id, label: frameworkLabel(framework) })),
     history: history.map((entry) => ({ id: entry.id, kind: entry.kind, detail: entry.detail, actorName: actorName.get(entry.actorId) ?? null, createdAt: entry.createdAt.toISOString() })),
   };
 }
@@ -298,6 +329,45 @@ export async function decideRegulatoryChange(user: Actor, id: string, input: Dec
     await tx.regulatoryChangeHistory.create({
       data: { changeId: id, kind: "DECIDED", detail: `Decided ${STATUS_LABELS[input.decision]}: ${input.reason}`, actorId: user.id },
     });
+    return readBack(tx, user, id, true);
+  });
+}
+
+const HIDDEN_LINK_REFUSAL = "A Draft version you can't see is linked, so someone who can see it has to change the link";
+
+/**
+ * Links, replaces (`frameworkId`) or unlinks (`null`) the answering version of an open change that APPLIES, with one history row; the
+ * same version again writes nothing. History text never names the Framework: readers of the change may not see a Draft.
+ *
+ * Lock order: the Framework being linked first, then the change, as publishing takes them. So a link racing the Draft's publication
+ * either commits first (and publishing then closes the change) or finds it Published and is refused.
+ */
+export async function setRegulatoryChangeVersion(user: Actor, id: string, frameworkId: string | null): Promise<ChangeWriteResult> {
+  return prisma.$transaction(async (tx) => {
+    if (frameworkId !== null) await tx.$queryRaw`SELECT "id" FROM "Framework" WHERE "id" = ${frameworkId} FOR SHARE`;
+    const locked = await lockForWrite(tx, user, id);
+    if (!("row" in locked)) return locked;
+    const { row } = locked;
+    if (row.closedAt !== null) return refuse(409, "This Regulatory Change is closed and can't be changed");
+    if (row.status !== "APPLIES") return refuse(409, "A version can be linked only once the change is decided to apply");
+    const current = row.answeringFrameworkId;
+    if (current !== null && !(await seesFramework(tx, user, current))) return refuse(409, HIDDEN_LINK_REFUSAL);
+    if (frameworkId === current) return readBack(tx, user, id, false);
+
+    if (frameworkId !== null) {
+      // Read after the lock, so a publication that committed while we waited shows.
+      const target = await tx.framework.findFirst({
+        where: { id: frameworkId, ...visibleOrOwnedFrameworksWhere(user) },
+        select: { status: true, supersedesId: true },
+      });
+      if (!target) return refuse(400, "The Framework does not exist");
+      if (target.status !== "DRAFT") return refuse(409, "Only a Draft Framework can be linked");
+      if (target.supersedesId !== row.frameworkId) return refuse(400, "Only a Framework that supersedes this change's Framework can be linked");
+    }
+
+    await tx.regulatoryChange.update({ where: { id }, data: { answeringFrameworkId: frameworkId } });
+    const detail = frameworkId === null ? "Unlinked the revised version" : current === null ? "Linked a revised version" : "Replaced the linked version";
+    await tx.regulatoryChangeHistory.create({ data: { changeId: id, kind: "VERSION_LINKED", detail, actorId: user.id } });
     return readBack(tx, user, id, true);
   });
 }

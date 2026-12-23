@@ -72,6 +72,9 @@ export const decisionSchema = z
   })
   .strict();
 
+/** Linking the answering Framework version (#631). Unlinking has no body. */
+export const versionLinkSchema = z.object({ frameworkId: id("A Framework") }).strict();
+
 export type ChangeCreateInput = z.infer<typeof changeCreateSchema>;
 export type ChangeUpdateInput = z.infer<typeof changeUpdateSchema>;
 export type DecisionInput = z.infer<typeof decisionSchema>;

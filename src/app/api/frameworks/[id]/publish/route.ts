@@ -4,6 +4,7 @@ import { authorizeFrameworkCuration } from "@/lib/framework-curation";
 import { logChangeEvent } from "@/lib/change-events";
 import { frameworkLabel } from "@/lib/framework-label";
 import { onFrameworkPublished } from "@/lib/frameworks";
+import { closeRegulatoryChangesOnPublication } from "@/lib/regulatory-change-closure";
 
 /**
  * Publishes a Draft Framework (Draft -> Published, one-way in v1: there is
@@ -11,7 +12,8 @@ import { onFrameworkPublished } from "@/lib/frameworks";
  * Event with the acting user as actor, then calls `onFrameworkPublished`, which
  * recomputes applicability for every System that already has the Framework in
  * scope (synchronously, so the Assessments are in place when the response
- * returns). See #73, #87, PRD 0001 F-FW.4-5.
+ * returns). The same transaction closes the Regulatory Changes this version
+ * answers (#631). See #73, #87, PRD 0001 F-FW.4-5.
  */
 export async function POST(request: NextRequest, ctx: RouteContext<"/api/frameworks/[id]/publish">) {
   const { id } = await ctx.params;
@@ -34,6 +36,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/framewo
     // Guarded on the status so two concurrent publishes can't both log an event.
     const { count } = await tx.framework.updateMany({ where: { id, status: "DRAFT" }, data: { status: "PUBLISHED" } });
     if (count === 0) return null;
+    await closeRegulatoryChangesOnPublication(tx, id, auth.user.id);
     await logChangeEvent(
       null,
       "FRAMEWORK_PUBLISHED",

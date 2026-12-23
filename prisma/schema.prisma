@@ -918,7 +918,9 @@ model Framework {
   // Compliance Boundaries that hold this Framework (#418). Restrict: a Framework a Boundary holds can't be deleted.
   boundaries                  ComplianceBoundaryFramework[]
   // Regulatory Changes recorded against this Framework (#630). Restrict: a Framework with any can't be deleted.
-  regulatoryChanges           RegulatoryChange[]
+  regulatoryChanges           RegulatoryChange[]            @relation("RegulatoryChangeFramework")
+  // Regulatory Changes that this version answers (#631). Restrict, as above.
+  answeredRegulatoryChanges   RegulatoryChange[]            @relation("RegulatoryChangeAnsweringFramework")
   // Daily compliance snapshots of Systems and Boundaries for this Framework (#466); deleting the Framework removes them.
   complianceSnapshots         ComplianceSnapshot[]
   boundaryComplianceSnapshots BoundaryComplianceSnapshot[]
@@ -3968,6 +3970,8 @@ enum RegulatoryChangeHistoryKind {
   CREATED
   EDITED
   DECIDED
+  VERSION_LINKED
+  CLOSED
 }
 
 // A change to a law, standard or framework, entered by hand against one Framework (#630; working name). Who may read and write it is
@@ -3975,31 +3979,35 @@ enum RegulatoryChangeHistoryKind {
 // is never blank; the decision fields are all set exactly when a decision is made; AWAITING_DECISION is never closed and NOT_APPLICABLE
 // always is.
 model RegulatoryChange {
-  id              String                 @id @default(cuid())
-  frameworkId     String
-  framework       Framework              @relation(fields: [frameworkId], references: [id], onDelete: Restrict)
-  sourceUrl       String
-  title           String
-  summary         String
-  publicationDate DateTime               @db.Date
-  effectiveDate   DateTime               @db.Date
-  ownerId         String
-  owner           User                   @relation("RegulatoryChangeOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  actionDeadline  DateTime               @db.Date
-  status          RegulatoryChangeStatus @default(AWAITING_DECISION)
-  decisionReason  String?
-  decidedById     String?
-  decidedBy       User?                  @relation("RegulatoryChangeDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
-  decidedAt       DateTime?
-  closedAt        DateTime?
-  createdById     String
-  createdAt       DateTime               @default(now())
-  updatedAt       DateTime               @updatedAt
+  id                   String                 @id @default(cuid())
+  frameworkId          String
+  framework            Framework              @relation("RegulatoryChangeFramework", fields: [frameworkId], references: [id], onDelete: Restrict)
+  // The Framework version that answers a change that Applies (#631): linked while Draft, and publishing it closes the change.
+  answeringFrameworkId String?
+  answeringFramework   Framework?             @relation("RegulatoryChangeAnsweringFramework", fields: [answeringFrameworkId], references: [id], onDelete: Restrict)
+  sourceUrl            String
+  title                String
+  summary              String
+  publicationDate      DateTime               @db.Date
+  effectiveDate        DateTime               @db.Date
+  ownerId              String
+  owner                User                   @relation("RegulatoryChangeOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  actionDeadline       DateTime               @db.Date
+  status               RegulatoryChangeStatus @default(AWAITING_DECISION)
+  decisionReason       String?
+  decidedById          String?
+  decidedBy            User?                  @relation("RegulatoryChangeDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt            DateTime?
+  closedAt             DateTime?
+  createdById          String
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
 
   history RegulatoryChangeHistory[]
 
   @@index([frameworkId])
   @@index([ownerId])
+  @@index([answeringFrameworkId])
 }
 
 // The change's own history (#630): who created, edited or decided it, when and what. Append-only, written in the same transaction as the

@@ -212,6 +212,9 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/frame
   // Regulatory Changes are kept as records (#630); the foreign key restricts the delete.
   const changesRefusal = NextResponse.json({ error: "This Framework has Regulatory Changes, which are kept as records, so it can't be retired" }, { status: 409 });
   if ((await prisma.regulatoryChange.count({ where: { frameworkId: id } })) > 0) return changesRefusal;
+  // So is the version a change links as its answer (#631).
+  const answerRefusal = NextResponse.json({ error: "This Framework is linked as the revised version of a Regulatory Change, so it can't be retired" }, { status: 409 });
+  if ((await prisma.regulatoryChange.count({ where: { answeringFrameworkId: id } })) > 0) return answerRefusal;
 
   const [systemsUsingIt, requirements, supplementaryControls, boundaries] = await Promise.all([
     prisma.system.count({ where: { frameworkScopes: { some: { id } } } }),
@@ -240,6 +243,9 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/frame
     // A change recorded between the count above and the delete.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003" && (await prisma.regulatoryChange.count({ where: { frameworkId: id } })) > 0) {
       return changesRefusal;
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003" && (await prisma.regulatoryChange.count({ where: { answeringFrameworkId: id } })) > 0) {
+      return answerRefusal;
     }
     throw error;
   }
