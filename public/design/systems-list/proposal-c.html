@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Systems list proposal C: a question you fill in, over every System from A to Z on one page.">
+<title>Systems Look It Up</title>
+<script src="../shared/themes.js"></script>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../landing/land.css">
+<link rel="stylesheet" href="list.css">
+<style>
+/* The question is the filter; the answer lights up in an index where every name keeps its place */
+.ask-line { font-size: var(--text-xl); line-height: 2; max-width: 46ch; margin-bottom: var(--space-4); }
+.ask-line select { font-size: inherit; font-weight: 650; padding-block: 0; min-height: 44px; vertical-align: baseline; border-color: transparent; border-bottom-color: var(--accent); border-radius: var(--r-control) var(--r-control) 0 0; background-color: var(--accent-soft); color: var(--accent); }
+.answer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); padding-block: var(--space-4); border-top: 1px solid var(--line); }
+.answer h2 { font-size: var(--text-xl); }
+.az { columns: 3 13rem; column-gap: var(--space-5); }
+.az section { margin-bottom: var(--space-4); }
+.az h3 { font-size: var(--text-l); color: var(--muted); padding-inline: var(--space-2); break-after: avoid; }
+.az ul { list-style: none; margin: 0; padding: 0; }
+.az li { break-inside: avoid; }
+.name { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); width: 100%; min-height: 32px; padding: var(--space-1) var(--space-2); border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.name.hit { color: var(--ink); font-weight: 650; }
+.name .small { font-weight: 400; white-space: nowrap; }
+.name:hover { background: var(--raised); }
+.name[aria-current] { background: var(--accent-soft); color: var(--accent); }
+@media (max-width: 1000px) {
+  .az { columns: 2 14rem; }
+  .name { min-height: 44px; align-items: center; }
+  .az .under { margin-block: var(--space-2); }
+}
+@media (max-width: 640px) {
+  .az { columns: 1; }
+  .ask-line { font-size: var(--text-l); }
+  /* On a phone only the answer is listed */
+  .asked .miss, .asked .no-hit { display: none; }
+}
+</style>
+</head>
+<body>
+<script src="../shared/appbar.js"></script>
+<script src="../systems/data.js"></script>
+<script src="sys.js"></script>
+<script>
+const { esc, plural, record, several, select, search, clear, filtered, intro, none, mq, visible, hit, STATUS, role } = Sys;
+Sys.init({
+  proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+  rows: () => visible().filter(hit),
+  render: ({ all, rows, open }) => {
+    const found = new Set(rows), asked = filtered();
+    const cur = all.find((x) => x.id === open) || (asked ? rows[0] : null);
+    const letters = [...new Set(all.map((x) => (/[a-z]/i.test(x.name[0]) ? x.name[0].toUpperCase() : '0–9')))];
+    const own = all.filter((x) => x.owner === role().person).length;
+    return `${intro(`What do you want to know about ${all.length} Systems?`)}
+    <p class="ask-line">Which Systems hold ${select('type', 'any information', 'Information Type')}, are used by ${select('unit', 'any Business Unit', 'Business Unit')}, belong to ${select('owner', 'anyone', 'Owner')} and are ${select('status', 'at any status', 'Status')}?</p>
+    <div class="tools">${search('Or find one by name, vendor or owner')}${clear()}</div>
+    <div class="answer"><h2 role="status">${asked ? (rows.length ? `${rows.length} of ${all.length} Systems` : 'No System matches') : `All ${all.length} Systems`}</h2>${rows.length ? several(rows, asked ? 'With this answer' : 'With all of them') : ''}</div>
+    ${rows.length ? `<div class="split"><div class="az${asked ? ' asked' : ''}">${letters.map((l) => {
+      const a = all.filter((x) => (/[a-z]/i.test(x.name[0]) ? x.name[0].toUpperCase() : '0–9') === l);
+      return `<section class="${a.some((x) => found.has(x)) ? '' : 'no-hit'}"><h3>${l}</h3><ul>${a.map((x) => { const y = asked && found.has(x), on = x === cur && (!mq.matches || open);
+        return `<li class="${found.has(x) ? '' : 'miss'}"><button type="button" class="name${y || !asked ? ' hit' : ''}" id="row-${x.id}" data-open="${x.id}"${on ? ' aria-current="true"' : ''}><span>${esc(x.name)}${asked && !y ? '<span class="sr"> (not in the answer)</span>' : ''}</span>${y ? `<span class="small">${STATUS[x.status]}</span>` : ''}</button>${mq.matches && on ? `<div class="under sheet">${record(x)}</div>` : ''}</li>`; }).join('')}</ul></section>`;
+    }).join('')}</div>${mq.matches ? '' : `<aside class="sheet beside" aria-label="Open System">${cur ? record(cur) : `<div class="rec-in"><h2>Pick a System</h2><p class="todo">You see who owns it, what it holds and what happens next.</p>${own ? `<p class="small">${plural(own, 'System')} here ${own === 1 ? 'is' : 'are'} yours. Choose your own name in the question to see ${own === 1 ? 'it' : 'them'}.</p>` : ''}</div>`}</aside>`}</div>` : none()}`;
+  },
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Systems list proposal B: how long each System has spent in every stage on its way to Onboarded.">
+<title>Systems Where It Stops</title>
+<script src="../shared/themes.js"></script>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../landing/land.css">
+<link rel="stylesheet" href="list.css">
+<style>
+/* The way to Onboarded, drawn in days: finished stages quiet, the running one in the accent */
+.stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: var(--space-5); }
+.stages button { display: grid; gap: var(--space-1); align-content: start; text-align: left; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--r-control); background: none; color: inherit; font: inherit; cursor: pointer; }
+.stages button:hover { background: var(--raised); }
+.stages button[aria-pressed="true"] { background: var(--surface); border-color: var(--accent); }
+.stages b { font-weight: 700; }
+.key { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-size: var(--text-s); color: var(--muted); margin-bottom: var(--space-3); }
+.key span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.key i { width: 20px; height: 10px; border-radius: 3px; }
+.run { list-style: none; margin: 0 0 var(--space-6); padding: 0; }
+.run li { border-top: 1px solid var(--line-soft); }
+.way { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 5.5rem; gap: var(--space-1) var(--space-4); align-items: center; width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--r-control); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.way:hover { background: var(--raised); }
+.way[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--accent); }
+.way b { font-weight: 650; overflow-wrap: anywhere; }
+.way .small { grid-column: 2 / -1; }
+.way > .days { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; }
+.track { display: flex; gap: 2px; height: 14px; }
+.track i, .key i { display: block; background: var(--line); }
+.track i { width: calc(var(--d) * 100% / var(--max)); min-width: 3px; border-radius: 3px; }
+.track i.s1, .key i.s1 { background: var(--faint); }
+.track i.now, .key i.now { background: var(--accent); }
+.track i.back, .key i.back { background: var(--bad); }
+.group > h2 { margin-bottom: var(--space-3); }
+@media (max-width: 760px) { .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .way { grid-template-columns: minmax(0, 1fr) auto; }
+  .way .track { grid-column: 1 / -1; grid-row: 2; }
+  .way .small { grid-column: 1 / -1; }
+}
+</style>
+</head>
+<body>
+<script src="../shared/appbar.js"></script>
+<script src="../systems/data.js"></script>
+<script src="sys.js"></script>
+<script>
+const { esc, plural, step, mine, role, record, several, select, search, clear, f, intro, none, byId, mq, visible, hit, STATUS } = Sys;
+let stage = 'ALL', long = false;
+const FLOW = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'REJECTED'];
+const going = (x) => x.status !== 'ONBOARDED';
+const total = (x) => x.stages.reduce((a, b) => a + b, 0);
+const middle = (a) => { const s = [...a].sort((p, q) => p - q), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
+const NAME = ['Draft', 'In review', 'ATO'];
+const shownRows = () => { const r = visible().filter(hit); return stage === 'ALL' ? r : r.filter((x) => x.status === stage); };
+Sys.init({
+  proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+  rows: shownRows,
+  reset: () => { stage = 'ALL'; long = false; },
+  act: (a) => { if (a === 'long') long = true; else { stage = stage === a ? 'ALL' : a; long = false; } },
+  render: ({ all, rows, open }) => {
+    const way = all.filter(going), slow = [...way].filter((x) => x.status !== 'REJECTED').sort((p, q) => q.since - p.since)[0];
+    const head = slow ? `${slow.name} has stood still the longest: ${plural(slow.since, 'day')} ${slow.status === 'DRAFT' ? 'as a Draft' : slow.status === 'IN_REVIEW' ? 'in review' : 'since its ATO'}.` : way.length ? `${plural(way.length, 'System')} on the way to Onboarded.` : `All ${all.length} Systems you see are Onboarded.`;
+    const list = rows.filter((x) => going(x) && (stage === 'ALL' || x.status === stage)).sort((p, q) => q.since - p.since || p.name.localeCompare(q.name));
+    const max = Math.max(60, ...way.map(total));
+    const done = stage === 'ALL' ? rows.filter((x) => !going(x)) : [];
+    const cur = rows.find((x) => x.id === open) || list[0] || done[0];
+    const cut = !long && list.length > 16, seen = cut ? list.filter((x, i) => i < 16 || x === cur) : list;
+    const under = (x) => mq.matches && x === cur && open ? `<div class="under sheet">${record(x)}</div>` : '';
+    const here = (x) => x === cur && (!mq.matches || open) ? ' aria-current="true"' : '';
+    const line = (x) => { const s = step(x), back = x.status === 'REJECTED';
+      return `<li><button type="button" class="way" id="row-${x.id}" data-open="${x.id}"${here(x)}><b>${esc(x.name)}</b>
+        <span class="track" style="--max:${max}" aria-hidden="true">${x.stages.map((d, i) => `<i class="s${i}${i === x.stages.length - 1 ? (back ? ' back' : ' now') : ''}" style="--d:${d}"></i>`).join('')}</span>
+        <span class="days">${plural(x.since, 'day')}</span><span class="small">${back ? 'Rejected' : NAME[x.stages.length - 1]}. ${s ? `${esc(mine(x) ? 'You' : s.who)}: ${esc(s.text)}` : ''}</span></button>${under(x)}</li>`; };
+    return `${intro(head)}
+    ${way.length ? `<div class="stages" role="group" aria-label="Show one stage">${FLOW.map((k) => { const a = way.filter((x) => x.status === k);
+      return `<button type="button" id="stage-${k}" data-act="${k}" aria-pressed="${stage === k}"><b>${STATUS[k]}</b><span class="small">${a.length ? `${plural(a.length, 'System')}, ${a.length === 1 ? plural(a[0].since, 'day') + ' so far' : `half of them over ${plural(middle(a.map((x) => x.since)), 'day')}`}` : 'No Systems'}</span></button>`; }).join('')}</div>` : ''}
+    <div class="tools">${search('Find a System, vendor or owner')}${select('owner', 'Any owner', 'Owner')}${select('unit', 'Any Business Unit', 'Business Unit')}${select('type', 'Any information', 'Information Type')}${clear()}</div>
+    ${list.length + done.length ? `<div class="split"><div>
+      ${list.length ? `<section class="group"><h2>On the way</h2><div class="key" aria-hidden="true"><span><i></i>Draft</span><span><i class="s1"></i>In review</span><span><i class="now"></i>Where it is now</span>${list.some((x) => x.status === 'REJECTED') ? '<span><i class="back"></i>Ended in a rejection</span>' : ''}</div>
+        <ul class="run">${seen.map(line).join('')}</ul>${cut ? `<p><button type="button" class="btn" data-act="long">Show all ${list.length}</button></p>` : ''}</section>` : ''}
+      ${done.length ? `<section class="group"><h2>Onboarded</h2><ul class="run">${done.map((x) => { const s = step(x); return `<li><button type="button" class="way" id="row-${x.id}" data-open="${x.id}"${here(x)}><b>${esc(x.name)}</b><span class="say">${s ? `${esc(mine(x) ? 'You' : s.who)}: ${esc(s.text)}` : 'Nothing to do.'}</span></button>${under(x)}</li>`; }).join('')}</ul></section>` : ''}
+      ${several(shownRows(), `${plural(list.length + done.length, 'System')} in this list`)}
+    </div>${mq.matches ? '' : `<aside class="sheet beside" aria-label="Open System">${record(cur)}</aside>`}</div>` : none()}`;
+  },
+});
+</script>
+</body>
+</html>

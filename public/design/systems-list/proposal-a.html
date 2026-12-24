@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Systems list proposal A: every System with the next step it needs, in words, and who takes it.">
+<title>Systems Next Step</title>
+<script src="../shared/themes.js"></script>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="../landing/land.css">
+<link rel="stylesheet" href="list.css">
+<style>
+/* A ledger: each line says what happens next; a line opens in place */
+.group { margin-bottom: var(--space-6); }
+.group > h2 { display: flex; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-2); }
+.ledger { list-style: none; margin: 0; padding: 0; }
+.ledger > li { display: grid; grid-template-columns: 40px minmax(0, 1fr); border-top: 1px solid var(--line-soft); }
+.ledger > li:last-child { border-bottom: 1px solid var(--line-soft); }
+.ledger > li.is-open { background: var(--surface); border-color: transparent; border-radius: var(--r-card); outline: 1px solid var(--line); margin-block: var(--space-3); }
+.ledger > li.is-open + li { border-top-color: transparent; }
+.tick { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
+.tick input { width: 18px; height: 18px; accent-color: var(--accent); }
+.line { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) 9rem 6.5rem; gap: var(--space-4); align-items: baseline; width: 100%; min-height: 48px; padding: var(--space-3) var(--space-4) var(--space-3) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.line b { font-weight: 650; overflow-wrap: anywhere; }
+.line:hover b { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.line .say { color: var(--muted); }
+.yours .line .say { color: var(--ink); }
+.line .tag { justify-self: start; }
+.ledger .rec-in { grid-column: 2; padding: var(--space-2) var(--space-5) var(--space-5) 0; }
+.more { margin-top: var(--space-3); }
+.bar { position: sticky; bottom: var(--space-4); z-index: 20; padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--accent); border-radius: var(--r-card); }
+@media (max-width: 860px) {
+  .line { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); }
+  .line .say { grid-column: 1 / -1; grid-row: 2; }
+  .line .who { grid-column: 1 / -1; grid-row: 3; }
+}
+@media (max-width: 640px) { .bar .btn { flex: 1 1 40%; justify-content: center; } }
+</style>
+</head>
+<body>
+<script src="../shared/appbar.js"></script>
+<script src="../systems/data.js"></script>
+<script src="sys.js"></script>
+<script>
+const { esc, plural, step, mine, role, record, several, select, search, clear, filtered, tag, intro, none, picked, byId } = Sys;
+const wide = new Set(), SHORT = 10;
+const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+// The longest wait first; a rejected System before the rest
+const urgent = (x) => (x.status === 'REJECTED' ? 1000 : 0) + (x.status === 'ONBOARDED' ? 0 : x.since);
+Sys.init({
+  proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+  toggles: true,
+  rows: () => [...picked].map(byId),
+  reset: () => wide.clear(),
+  act: (a) => { if (a.startsWith('more:')) wide.add(a.slice(5)); else picked.clear(); },
+  render: ({ all, rows, open }) => {
+    const sort = (a) => a.sort((p, q) => urgent(q) - urgent(p) || p.name.localeCompare(q.name));
+    const yours = sort(rows.filter(mine)), other = sort(rows.filter((x) => step(x) && !mine(x))), calm = rows.filter((x) => !step(x));
+    const y = sort(all.filter(mine)), waits = all.filter(step).length;
+    const head = y.length ? `${words[y.length] || y.length} ${y.length === 1 ? 'System needs' : 'Systems need'} you. ${y[0].name} ${y.length === 1 ? 'is the one' : 'comes first'}.` : `${waits} of ${all.length} Systems wait for somebody. None waits for you.`;
+    const at = open || (y.length && !filtered() ? y[0].id : null);
+    const group = (key, title, note, list) => {
+      if (!list.length) return '';
+      const cut = !wide.has(key) && !filtered() && key !== 'yours' && list.length > SHORT + 2;
+      const shown = cut ? list.filter((x, i) => i < SHORT || x.id === at) : list;
+      return `<section class="group ${key}"><h2>${title}<span class="small">${note(list.length)}</span></h2><ul class="ledger">${shown.map((x) => {
+        const s = step(x), on = x.id === at;
+        return `<li${on ? ' class="is-open"' : ''}><label class="tick"><input type="checkbox" id="pick-${x.id}" data-pick="${x.id}" aria-label="Select ${esc(x.name)}"${picked.has(x.id) ? ' checked' : ''}></label>
+          <button type="button" class="line" id="row-${x.id}" data-open="${x.id}" aria-expanded="${on}"><b>${esc(x.name)}</b><span class="say">${on ? '' : esc(s ? s.text : `Last changed ${Sys.ago(x.changed)}.`)}</span><span class="small who">${esc(key === 'yours' ? (x.status === 'ONBOARDED' ? '' : `Waited ${plural(x.since, 'day')}`) : s ? s.who : x.owner)}</span>${tag(x)}</button>${on ? record(x, false) : ''}</li>`;
+      }).join('')}</ul>${cut ? `<p class="more"><button type="button" class="btn" data-act="more:${key}">Show all ${list.length}</button></p>` : ''}</section>`;
+    };
+    return `${intro(head)}
+    <div class="tools">${search('Find a System, vendor or owner')}${select('status', 'Any status', 'Status')}${select('owner', 'Any owner', 'Owner')}${select('unit', 'Any Business Unit', 'Business Unit')}${select('type', 'Any information', 'Information Type')}${clear()}</div>
+    ${rows.length ? group('yours', 'Your next steps', (n) => plural(n, 'System'), yours) + group('others', yours.length ? 'With someone else' : 'Waiting for somebody', (n) => plural(n, 'System'), other) + group('calm', 'Nothing to do', (n) => plural(n, 'System'), calm) : none()}
+    ${picked.size ? `<div class="bar several-bar">${several([...picked].map(byId), `${plural(picked.size, 'System')} selected`).replace('</div>', '<button type="button" class="textbtn" data-act="unpick">Clear selection</button></div>')}</div>` : ''}`;
+  },
+});
+</script>
+</body>
+</html>

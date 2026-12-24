@@ -26,7 +26,7 @@
 // beside the Mode switch with mount({ barExtra: () => '<button ...>' })  (a function, or a string); the header
 // re-renders on a role change and then fires 'appbar:render' on window so the page can re-bind it.
 // Four more people (EXTRA_ROLES below) have work only in the landing proposals. mount({ extraRoles: true }) puts them all in
-// the acting-user menu; any other page knows the one named in the hash, so following a link never changes who is acting.
+// the acting-user menu, a list of keys puts only those; any other page knows the one named in the hash, so following a link never changes who is acting.
 (function () {
   const SELF = document.currentScript && document.currentScript.src;
   // themes.js arrives after this script when the page did not load it, so the header draws the Theme menu once it has
@@ -118,7 +118,7 @@
   ];
   const EXTRA_HOME = '/design/landing/proposal-a.html';
   const hashRole = () => (location.hash.match(/role=([A-Z_]+)/) || [])[1];
-  const addExtra = (all) => EXTRA_ROLES.forEach((r) => { if ((all || r.key === hashRole()) && !ROLES.includes(r)) ROLES.push(r); });
+  const addExtra = (add) => EXTRA_ROLES.forEach((r) => { if ((add === true || (add && add.includes(r.key)) || r.key === hashRole()) && !ROLES.includes(r)) ROLES.push(r); });
   addExtra();
   addEventListener('hashchange', () => addExtra()); // registered before any page's own listener, so they all see the role
 
@@ -355,7 +355,7 @@
 
   function mount(o) {
     opts = o || {};
-    if (opts.extraRoles) addExtra(true);
+    if (opts.extraRoles) addExtra(opts.extraRoles);
     render(); renderProto(); mountPal(); bindTheme(); mounted = true;
     addEventListener('resize', fit);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
@@ -380,5 +380,5 @@
     addEventListener('hashchange', () => { render(); renderProto(); dispatchEvent(new CustomEvent('appbar:role', { detail: role() })); });
   }
 
-  window.Appbar = { mount, mode, setMode, role, roleKey, setRole, withRole, icon, NAV, ROLES, open: openPal };
+  window.Appbar = { mount, mode, setMode, role, roleKey, setRole, withRole, icon, NAV, ROLES, EXTRA_ROLES, open: openPal };
 })();
