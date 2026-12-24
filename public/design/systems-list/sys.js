@@ -145,12 +145,12 @@
       <main class="wrap" id="page"></main><div class="undo" id="undo" role="status" hidden></div>`);
     Appbar.mount({ current: 'systems', proposal: o.proposal, extraRoles: ['RISK_FACILITATOR', 'VIEWER'],
       items: () => visible().map((x) => ({ group: 'Systems', label: x.name, sub: STATUS[x.status], icon: 'system', run: () => show(x.id) })) });
-    const show = (id) => { state = 'full'; F.forEach((k) => { f[k] = ''; }); open = id; render(); const el = document.getElementById('row-' + id); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } };
+    const show = (id) => { state = 'full'; F.forEach((k) => { f[k] = ''; }); if (o.reset) o.reset(); open = id; render(); const el = document.getElementById('row-' + id); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } };
     addEventListener('appbar:role', () => { picked.clear(); open = null; F.forEach((k) => { f[k] = ''; }); document.getElementById('undo').hidden = true; if (o.reset) o.reset(); render(); });
     mq.addEventListener('change', () => render(true));
     document.getElementById('pRole').addEventListener('change', (e) => Appbar.setRole(e.target.value));
     document.getElementById('pState').addEventListener('change', (e) => { state = e.target.value; render(); });
-    document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.f; if (k) { f[k] = e.target.value; if (o.reset) o.reset(); render(true); } });
+    document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.f; if (k) { f[k] = e.target.value; render(true); } });
     document.addEventListener('change', (e) => {
       const d = e.target.dataset; if (!d) return;
       if (d.pick) { e.target.checked ? picked.add(d.pick) : picked.delete(d.pick); render(true); }

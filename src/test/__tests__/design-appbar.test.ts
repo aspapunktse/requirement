@@ -10,7 +10,7 @@ import path from "path";
 
 type Item = { group: string; label: string; sub?: string; icon?: string; href?: string; run?: () => void };
 type AppbarApi = {
-  mount: (o: { current: string; proposal?: { label: string; siblings: [string, string][] }; items?: () => Item[] }) => void;
+  mount: (o: { current: string; proposal?: { label: string; siblings: [string, string][] }; items?: () => Item[]; extraRoles?: boolean | string[] }) => void;
   roleKey: () => string;
 };
 
@@ -159,5 +159,41 @@ describe("design proposal header", () => {
     dispatchEvent(new HashChangeEvent("hashchange"));
     expect(Appbar.roleKey()).toBe("SYSTEM_OWNER");
     expect(document.querySelector('.ab-nav a[href^="/design/home/"]')).not.toBeNull();
+  });
+});
+
+describe("extraRoles", () => {
+  /** A fresh page load: the script keeps its roles in its own scope, so each case evaluates it again. */
+  const rolesInMenu = (hash: string, extraRoles?: boolean | string[]) => {
+    history.replaceState(null, "", `/design/systems-list/proposal-a.html${hash}`);
+    document.body.innerHTML = '<header id="appbar"></header>';
+    new Function(readFileSync(path.resolve(__dirname, "../../../public/design/shared/appbar.js"), "utf8"))();
+    const bar = (window as unknown as { Appbar: AppbarApi }).Appbar;
+    bar.mount({ current: "systems", extraRoles });
+    const keys = [...document.querySelectorAll<HTMLElement>("#abUser [data-role]")].map((x) => x.dataset.role!);
+    return { acting: bar.roleKey(), extra: keys.filter((k) => EXTRA.includes(k)).sort(), keys };
+  };
+  const EXTRA = ["EXTERNAL_AUDITOR", "RISK_FACILITATOR", "VENDOR_CONTACT", "VIEWER"];
+
+  it("adds only the listed roles, after the ones every page has", () => {
+    const usual = rolesInMenu("");
+    expect(usual.extra).toEqual([]);
+    const listed = rolesInMenu("", ["RISK_FACILITATOR", "VIEWER"]);
+    expect(listed.extra).toEqual(["RISK_FACILITATOR", "VIEWER"]);
+    expect(listed.keys.slice(0, usual.keys.length)).toEqual(usual.keys);
+    expect(listed.acting).toBe("SYSTEM_OWNER");
+  });
+
+  it("still adds all of them for true", () => {
+    expect(rolesInMenu("", true).extra).toEqual(EXTRA);
+  });
+
+  it("keeps a role named in the hash that the list leaves out, and adds a listed one only once", () => {
+    const outside = rolesInMenu("#role=VENDOR_CONTACT", ["VIEWER"]);
+    expect(outside.acting).toBe("VENDOR_CONTACT");
+    expect(outside.extra).toEqual(["VENDOR_CONTACT", "VIEWER"]);
+    const inside = rolesInMenu("#role=VIEWER", ["VIEWER"]);
+    expect(inside.acting).toBe("VIEWER");
+    expect(inside.extra).toEqual(["VIEWER"]);
   });
 });
