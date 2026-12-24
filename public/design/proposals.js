@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "systems-list",
+    name: "Systems list, new version",
+    added: "2026-12-24",
+    question: "How should the Systems list answer each role's own question about 100+ Systems in words, instead of starting from counts and a wide table?",
+    proposals: [
+      {
+        id: "systems-list-a",
+        label: "A",
+        title: "Next step",
+        href: "/design/systems-list/proposal-a.html",
+        summary: "Written for people with Systems to act on: every line says what the System needs next and who does it, your own first, and a line opens in place. Select several to export, compare or add to an Internal Audit.",
+      },
+      {
+        id: "systems-list-b",
+        label: "B",
+        title: "Where it stops",
+        href: "/design/systems-list/proposal-b.html",
+        summary: "Written for people who follow the flow: the days each System has spent as a Draft, in review and with an ATO, the longest standstill first, with what it waits for and the Onboarded ones below.",
+      },
+      {
+        id: "systems-list-c",
+        label: "C",
+        title: "Look it up",
+        href: "/design/systems-list/proposal-c.html",
+        summary: "Written for occasional readers: one question to fill in (what it holds, who uses it, who owns it, its status) over every System from A to Z on one page, where the answer lights up and the rest keep their place.",
+      },
+    ],
+  },
+  {
     id: "landing",
     name: "Landing page after sign-in",
     added: "2026-12-23",
