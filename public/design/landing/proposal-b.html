@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Landing page proposal B: Ten weeks of dates for each role, with the work behind them.">
+<title>Landing Ten Weeks</title>
+<script src="../shared/themes.js"></script>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="land.css">
+<style>
+/* Ten weeks as columns, one lane per kind of date; dates already missed sit in their own column first */
+.cal { display: grid; grid-template-columns: 132px 200px minmax(0, 1fr); overflow: clip; }
+.cal > * { border-top: 1px solid var(--line-soft); padding: var(--space-3); min-width: 0; }
+.cal > .h { border-top: 0; font-size: var(--text-s); color: var(--muted); font-weight: 650; }
+.cal .lane { font-weight: 650; padding-left: var(--space-5); }
+.cal .past { background: var(--raised); display: grid; gap: var(--space-2); align-content: start; }
+.weeks { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); row-gap: var(--space-2); padding-inline: 0; align-content: start;
+  background-image: linear-gradient(to right, var(--line-soft) 1px, transparent 1px); background-size: 10% 100%; }
+.weeks.h { background-image: none; }
+.weeks.h span { padding-left: var(--space-2); white-space: nowrap; }
+.mark { display: grid; text-align: left; width: 100%; min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: var(--text-s); line-height: 1.35; min-width: 0; }
+.mark b, .mark span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mark b { font-variant-numeric: tabular-nums; }
+.weeks .mark { grid-column: var(--w) / span 2; grid-row: var(--r); }
+.weeks .mark.end { text-align: right; }
+button.mark { cursor: pointer; border-color: var(--accent); background: var(--accent-soft); }
+button.mark:hover { background: var(--surface); }
+button.mark[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.past button.mark { border-color: var(--bad); background: var(--bad-soft); }
+.past button.mark[aria-pressed="true"] { background: var(--bad); color: var(--surface); }
+.below { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-5); margin-top: var(--space-5); align-items: start; }
+.open > header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-5); }
+.open > header h2 { font-size: var(--text-xl); }
+.open > .work { padding: var(--space-3) var(--space-5) var(--space-5); }
+.rail { display: grid; gap: var(--space-5); }
+.undated { padding: 0 var(--space-5) var(--space-4); display: grid; gap: var(--space-2); }
+@media (max-width: 1000px) {
+  .cal { display: block; padding: var(--space-2) 0; } .cal > .h, .cal .none { display: none; }
+  .cal > .lane { padding: var(--space-3) var(--space-4) var(--space-1); }
+  .cal > .past, .cal > .weeks { border-top: 0; background: none; padding: var(--space-1) var(--space-4); }
+  .weeks { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .weeks .mark { grid-column: auto; grid-row: auto; } .weeks .mark.end { text-align: left; }
+  .mark b, .mark span { white-space: normal; }
+  .below { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script src="land.js"></script>
+<script>
+const { esc, date, tag, dueTag, plural, work, links, access, intro, nothing } = Land;
+const WEEKS = 10;
+// Marks in one lane take the first grid row where their two weeks are free
+function pack(list) {
+  const rows = [];
+  return list.slice().sort((a, b) => a.due - b.due).map((i) => {
+    const wk = Math.min(WEEKS - 1, Math.floor(i.due / 7)), start = Math.min(wk, WEEKS - 2);
+    let r = rows.findIndex((end) => end <= start); if (r < 0) r = rows.length;
+    rows[r] = start + 2;
+    return { i, start, row: r + 1, end: wk !== start };
+  });
+}
+Land.init({
+  proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+  onSelect: (id) => { const b = document.querySelector(`[data-sel="${id}"]`); if (b) b.focus({ preventScroll: true }); document.getElementById('open').scrollIntoView({ block: 'nearest' }); },
+  render: ({ role, you, waiting, sel }) => {
+    const mark = (i, p) => {
+      const at = p ? ` style="--w:${p.start + 1};--r:${p.row}"` : '', end = p && p.end ? ' end' : '', body = `<b>${date(i.due)}</b><span>${esc(i.title)}</span>`;
+      return i.lane === 'you' ? `<button type="button" class="mark${end}"${at} title="${esc(i.title)}" data-sel="${i.id}" aria-pressed="${i === sel}">${body}</button>` : `<div class="mark${end}"${at} title="${esc(i.title)}">${body}</div>`;
+    };
+    const lanes = [['Your move', you], ['With others', waiting]];
+    role.dates.forEach((d) => { let l = lanes.find(([n]) => n === d.lane); if (!l) lanes.push(l = [d.lane, []]); l[1] = l[1].concat(d); });
+    const row = ([name, all]) => {
+      const list = all.filter((i) => i.due != null); if (!list.length) return '';
+      const past = list.filter((i) => i.due < 0);
+      return `<h3 class="lane">${esc(name)}</h3><div class="past${past.length ? '' : ' none'}">${past.map((i) => mark(i)).join('')}</div><div class="weeks">${pack(list.filter((i) => i.due >= 0)).map((p) => mark(p.i, p)).join('')}</div>`;
+    };
+    const late = you.filter((i) => i.due != null && i.due < 0), next = you.concat(role.dates).filter((i) => i.due >= 0 && i.due != null).sort((a, b) => a.due - b.due)[0];
+    const head = `${late.length ? `${plural(late.length, 'date')} passed. ` : ''}${next ? `Next is ${date(next.due, true)}.` : 'No dates ahead.'}`;
+    const undated = you.filter((i) => i.due == null);
+    return `${intro(head, next ? `${next.title}. ${role.scope}` : role.scope)}
+    <section class="sheet cal" aria-label="Your dates for the next ten weeks">
+      <div class="h"></div><div class="h past">Passed</div><div class="h weeks">${Array.from({ length: WEEKS }, (_, w) => `<span>${w ? date(w * 7) : 'This week'}</span>`).join('')}</div>
+      ${lanes.map(row).join('')}
+    </section>
+    <div class="below">
+      <section class="sheet open" id="open">${sel ? `<header><div><h2>${esc(sel.title)}</h2><p class="small">${esc(sel.kind)}${sel.on ? ' on ' + esc(sel.on) : ''}</p></div><div>${tag(sel)} ${dueTag(sel)}</div></header>${work(sel)}` : nothing()}</section>
+      <div class="rail">
+        ${undated.length ? `<section class="sheet"><header><h2>Yours, with no date</h2></header><div class="undated">${undated.map((i) => `<button type="button" class="mark" data-sel="${i.id}" aria-pressed="${i === sel}"><b>${esc(i.title)}</b><span>Asked ${plural(i.asked, 'day')} ago by ${esc(i.from)}</span></button>`).join('')}</div></section>` : ''}
+        ${links('Shared with you', role.shared)}${links('Go to', role.go)}${role.external ? '' : access()}
+      </div>
+    </div>`;
+  },
+});
+</script>
+</body>
+</html>

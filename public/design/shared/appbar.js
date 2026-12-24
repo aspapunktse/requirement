@@ -25,6 +25,8 @@
 // A page that shows its own picker opts out with mount({ themePicker: false }). A page can also add an item
 // beside the Mode switch with mount({ barExtra: () => '<button ...>' })  (a function, or a string); the header
 // re-renders on a role change and then fires 'appbar:render' on window so the page can re-bind it.
+// Four more people (EXTRA_ROLES below) have work only in the landing proposals. mount({ extraRoles: true }) puts them all in
+// the acting-user menu; any other page knows the one named in the hash, so following a link never changes who is acting.
 (function () {
   const SELF = document.currentScript && document.currentScript.src;
   // themes.js arrives after this script when the page did not load it, so the header draws the Theme menu once it has
@@ -107,8 +109,20 @@
     { key: 'INTERNAL_AUDITOR', label: 'Internal Auditor', person: 'Eva Nyström' },
     { key: 'ADMIN', label: 'Admin', person: 'Default Admin' },
   ];
+  // `nav` (keys) lists the only items such a role sees. The Home proposals have no page for them, so their Home is the landing page.
+  const EXTRA_ROLES = [
+    { key: 'RISK_FACILITATOR', label: 'Risk Facilitator', person: 'Nils Aronsson', nav: ['home', 'systems', 'information-types', 'controls', 'risks', 'help'] },
+    { key: 'VIEWER', label: 'Viewer', person: 'Pia Strand', nav: ['home', 'systems', 'information-types', 'controls', 'boundaries', 'soa', 'frameworks', 'help'] },
+    { key: 'EXTERNAL_AUDITOR', label: 'External auditor', person: 'Karin Dahl', nav: ['home', 'soa', 'help'] },
+    { key: 'VENDOR_CONTACT', label: 'Vendor contact', person: 'Tom Reyes', nav: ['home', 'help'] },
+  ];
+  const EXTRA_HOME = '/design/landing/proposal-a.html';
+  const hashRole = () => (location.hash.match(/role=([A-Z_]+)/) || [])[1];
+  const addExtra = (all) => EXTRA_ROLES.forEach((r) => { if ((all || r.key === hashRole()) && !ROLES.includes(r)) ROLES.push(r); });
+  addExtra();
+  addEventListener('hashchange', () => addExtra()); // registered before any page's own listener, so they all see the role
 
-  const roleKey = () => { const m = location.hash.match(/role=([A-Z_]+)/); return m && ROLES.some((r) => r.key === m[1]) ? m[1] : ROLES[0].key; };
+  const roleKey = () => { const k = hashRole(); return ROLES.some((r) => r.key === k) ? k : ROLES[0].key; };
   const role = () => ROLES.find((r) => r.key === roleKey());
   const withRole = (href) => href.split('#')[0] + '#role=' + roleKey();
   function setRole(key) {
@@ -116,8 +130,10 @@
     dispatchEvent(new HashChangeEvent('hashchange'));
   }
 
-  // Nav items the acting role sees: an item with `only` shows to that role alone
-  const visibleNav = () => NAV.filter((n) => !n.only || n.only === roleKey());
+  const homeHref = () => (role().nav ? EXTRA_HOME : NAV[0].href);
+  // Nav items the acting role sees: an item with `only` shows to that role alone, and a role with `nav` (keys) sees only those
+  const visibleNav = () => NAV.filter((n) => (!n.only || n.only === roleKey()) && (!role().nav || role().nav.includes(n.key)))
+    .map((n) => (n.key === 'home' ? { ...n, href: homeHref() } : n));
 
   let opts = {};
   const $ = (id) => document.getElementById(id);
@@ -225,7 +241,7 @@
     const cur = NAV.find((n) => n.key === opts.current) || NAV[0];
     $('appbar').className = 'appbar' + (visibleNav().length > 8 ? ' ab-many' : '') + (opts.barExtra ? ' ab-extra' : '');
     $('appbar').innerHTML = `
-      <a class="ab-brand" href="${withRole(NAV[0].href)}" data-keep-role aria-label="ISMS - system onboarding, Home">
+      <a class="ab-brand" href="${withRole(homeHref())}" data-keep-role aria-label="ISMS - system onboarding, Home">
         <span class="ab-mark" aria-hidden="true"><span></span></span>
         <span class="ab-word"><b>ISMS</b><small>System onboarding</small></span>
       </a>
@@ -339,6 +355,7 @@
 
   function mount(o) {
     opts = o || {};
+    if (opts.extraRoles) addExtra(true);
     render(); renderProto(); mountPal(); bindTheme(); mounted = true;
     addEventListener('resize', fit);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);

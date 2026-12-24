@@ -3,6 +3,35 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "landing",
+    name: "Landing page after sign-in",
+    added: "2026-12-23",
+    question: "What should every user, internal or external, land on after sign-in so that their role's next step is clear without reading a dashboard?",
+    proposals: [
+      {
+        id: "landing-a",
+        label: "A",
+        title: "Open work",
+        href: "/design/landing/proposal-a.html",
+        summary: "Written for people who decide often: the first piece of work is already open, with what was asked, what is still unsettled, the decision and what happens next, beside a short queue, kept drafts and what you have done in this visit.",
+      },
+      {
+        id: "landing-b",
+        label: "B",
+        title: "Ten weeks",
+        href: "/design/landing/proposal-b.html",
+        summary: "Written for people who plan: the next ten weeks in lanes that differ per role, with passed dates in their own column; picking a date opens its work below.",
+      },
+      {
+        id: "landing-c",
+        label: "C",
+        title: "Who is waiting",
+        href: "/design/landing/proposal-c.html",
+        summary: "Written for occasional and external users: the people waiting for you, in their own words, each opening into the answer they need, beside who you are waiting for and what your role can do.",
+      },
+    ],
+  },
+  {
     id: "ai-use-cases",
     name: "AI use cases",
     added: "2026-12-19",
