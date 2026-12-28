@@ -1,4 +1,4 @@
-import type { UserRole } from "@prisma/client";
+import type { Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { READ_SNAPSHOT } from "@/lib/read-transaction";
 import { canWriteInternalAudits } from "@/lib/internal-audit-rules";
@@ -21,15 +21,13 @@ export async function caseDeskExtraTasks(user: { id: string; role: UserRole }, n
   return [];
 }
 
+/** The open Risks without a Risk owner that `user` sees in the register (`loadRiskRegister`): System Risks on visible Systems. Exported for the tests. */
+export async function ownerlessRiskWhere(user: { id: string; role: UserRole }, db: Prisma.TransactionClient = prisma): Promise<Prisma.RiskWhereInput> {
+  return { ...SYSTEM_RISK_WHERE, system: await visibleSystemsWhere(user, db), status: { in: [...OWNER_REQUIRED_RISK_STATUSES] }, ownerId: null };
+}
+
 async function ownerlessRiskTasks(user: { id: string; role: UserRole }): Promise<HomeTask[]> {
-  // The register's visibility (`loadRiskRegister`): System Risks on Systems the user may see.
-  const count = await prisma.$transaction(
-    async (tx) =>
-      tx.risk.count({
-        where: { ...SYSTEM_RISK_WHERE, system: await visibleSystemsWhere(user, tx), status: { in: [...OWNER_REQUIRED_RISK_STATUSES] }, ownerId: null },
-      }),
-    READ_SNAPSHOT,
-  );
+  const count = await prisma.$transaction(async (tx) => tx.risk.count({ where: await ownerlessRiskWhere(user, tx) }), READ_SNAPSHOT);
   if (count === 0) return [];
   return [
     {
