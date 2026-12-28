@@ -104,6 +104,30 @@ export function currentNavKey(pathname: string, role: UserRole | null | undefine
   return item?.key ?? null;
 }
 
+/**
+ * The named groups of the navigation while the new Home is on (#721): the header's menus and the new Home's "All
+ * areas" map share them. Every `NAV_ITEMS` key is in exactly one place; a place without a label is a single link.
+ */
+export const NAV_LAYOUT: { label?: string; keys: NavKey[] }[] = [
+  { keys: ["home"] },
+  { label: "Systems and data", keys: ["systems", "information-types", "document-requirements"] },
+  { label: "Rules we follow", keys: ["frameworks", "controls", "soa", "boundaries"] },
+  { label: "Risks and checks", keys: ["risks", "check-ups", "internal-audits", "corrective-actions", "business-risk-owner"] },
+  { keys: ["help"] },
+  { keys: ["admin"] },
+];
+
+export type NavSection = { label?: string; items: NavItem[] };
+
+/** `NAV_LAYOUT` with the items the role may open; the role rules stay those of `navItemsFor`. Empty places are left out. */
+export function navSectionsFor(role: UserRole | null | undefined): NavSection[] {
+  const allowed = navItemsFor(role);
+  return NAV_LAYOUT.map(({ label, keys }) => ({
+    ...(label && { label }),
+    items: keys.flatMap((key) => allowed.filter((item) => item.key === key)),
+  })).filter((section) => section.items.length > 0);
+}
+
 /** The group name of the navigation pages in the Ctrl+K palette. */
 export const GO_TO_GROUP = "Go to";
 

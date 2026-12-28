@@ -9,40 +9,24 @@ import { SHOW_ACTIVITY, SHOW_JUMP_PALETTE, SHOW_STAT_TRENDS } from "./home-confi
 import { Icon, kindOf, Ring, Spark } from "@/components/HomeGraphics";
 import { ago, initialsOf } from "./home-format";
 import { HomePictureView } from "./HomePictures";
+import { visibleTasks, type TaskSort } from "./task-order";
 import { usePagePalette } from "@/components/PaletteProvider";
 import { paletteItems, useSearchHotkey } from "@/components/JumpPalette";
 import "./home.css";
 
 const LANE_COLOR: Record<HomeLane, string> = { you: "var(--rg-accent)", waiting: "var(--rg-muted)", soon: "var(--rg-gold)" };
-const TONE_RANK: Record<string, number> = { danger: 0, warn: 1, accent: 2, success: 3, neutral: 4 };
 const ACTIVITY_COLOR = { ok: "var(--rg-success)", warn: "var(--rg-gold)", danger: "var(--rg-danger)", accent: "var(--rg-accent)" };
 const STAT_COLOR: Record<string, string> = { warn: "var(--rg-gold)", danger: "var(--rg-danger)", ok: "var(--rg-success)" };
 
 /** How many tasks a lane (or the unlaned list) shows before "Show all" (#699). */
 const LANE_LIMIT = 8;
 
-export { ago };
-
-export type TaskSort = "lane" | "new" | "old";
+export { ago, visibleTasks };
+export type { TaskSort };
 
 export const greetingFor = (hour: number) => (hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
 
 const noopSubscribe = () => () => {};
-
-/** The tasks that match the filters, in the chosen order; `ids` are a pressed stat card's tasks. Exported for the tests. */
-export function visibleTasks(tasks: HomeTask[], filters: { kind: string; ids?: string[]; q: string; sort: TaskSort }): HomeTask[] {
-  const q = filters.q.trim().toLowerCase();
-  const ids = filters.ids && new Set(filters.ids);
-  let list = tasks.filter((task) => (!filters.kind || task.kind === filters.kind) && (!ids || ids.has(task.id)));
-  if (q) list = list.filter((task) => `${task.kind} ${task.title} ${task.subtitle ?? ""} ${task.status}`.toLowerCase().includes(q));
-  // A task with no date sorts last in every order.
-  const byDays = (direction: 1 | -1) => (a: HomeTask, b: HomeTask) =>
-    a.days === null || b.days === null ? Number(a.days === null) - Number(b.days === null) : direction * (a.days - b.days);
-  if (filters.sort === "new") return [...list].sort(byDays(1));
-  if (filters.sort === "old") return [...list].sort(byDays(-1));
-  // By urgency, a Risk Owner's own Risks (`ownRisk`) come before everything else in their lane (#699).
-  return [...list].sort((a, b) => Number(b.ownRisk ?? false) - Number(a.ownRisk ?? false) || (TONE_RANK[a.tone] ?? 9) - (TONE_RANK[b.tone] ?? 9) || byDays(-1)(a, b));
-}
 
 export function HomeCommandCenter({ view }: { view: HomeView }) {
   const [kind, setKind] = useState("");
