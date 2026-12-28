@@ -288,7 +288,7 @@ function MainNav({ items, currentKey, pathname }: { items: NavItem[]; currentKey
  */
 function GroupedNav({ sections, currentKey, pathname }: { sections: NavSection[]; currentKey: string | null; pathname: string }) {
   return (
-    <nav aria-label="Main" className="hidden min-w-0 flex-wrap items-center gap-0.5 min-[1241px]:flex">
+    <nav aria-label="Main" className="hidden min-w-0 flex-wrap items-center gap-0.5 min-[1401px]:flex">
       {sections.map(({ label, items }) => {
         if (!label) {
           return items.map((item) =>
@@ -335,7 +335,7 @@ function GroupedNav({ sections, currentKey, pathname }: { sections: NavSection[]
  * marked, "Jump to" (Ctrl+K) and the acting user. Items a role can't open are left out. Up to 1400px wide the
  * navigation collapses into a menu button showing the current page; wider, items that don't fit go under "More". The header owns the one Ctrl+K palette:
  * a page's own items (registered through `PaletteProvider`) come first, then the "Go to" pages.
- * `grouped` (the new Home is on, #721) puts the same items in named groups instead, inline from 1241px.
+ * `grouped` (the new Home is on, #721) puts the same items in named groups instead, inline from 1401px.
  * On the sign-in page (`/`) only the wordmark shows, so the tile picker is the single way to choose a user there.
  */
 export function AppHeader({ devStub, user, grouped = false }: { devStub: boolean; user: PublicUser | null; grouped?: boolean }) {
@@ -404,7 +404,7 @@ ${user?.id ?? ""}`;
       <div
         className={
           grouped
-            ? "flex min-w-0 items-center gap-3 min-[1241px]:gap-5"
+            ? "flex min-w-0 items-center gap-3 min-[1401px]:gap-5"
             : "flex min-w-0 items-center gap-3 min-[1401px]:min-w-[270px] min-[1401px]:flex-1 min-[1401px]:gap-5"
         }
       >
@@ -430,7 +430,7 @@ ${user?.id ?? ""}`;
               <MainNav items={items} currentKey={currentKey} pathname={pathname} />
             )}
 
-            <div className={grouped ? "min-w-0 min-[1241px]:hidden" : "min-w-0 min-[1401px]:hidden"}>
+            <div className={grouped ? "min-w-0 min-[1401px]:hidden" : "min-w-0 min-[1401px]:hidden"}>
               <PopoverMenu
                 id="go-to-menu"
                 buttonClassName={`${BUTTON} max-w-full`}

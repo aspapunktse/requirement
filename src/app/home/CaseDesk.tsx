@@ -188,58 +188,75 @@ export function CaseDesk({ view }: { view: HomeView }) {
           )}
         </div>
 
-        <div className="cd-now">
-          {selected ? (
-            <section className="cd-sheet cd-open" ref={openRef} aria-labelledby="cd-open-h">
-              <header>
+        <div className="cd-right">
+          <div className="cd-now">
+            {selected ? (
+              <section className="cd-sheet cd-open" ref={openRef} aria-labelledby="cd-open-h">
+                <header>
+                  <div>
+                    <h2 id="cd-open-h" ref={titleRef} tabIndex={-1}>
+                      {selected.title}
+                    </h2>
+                    <p className="cd-small">{selected.kind}</p>
+                  </div>
+                  <StatusChip tone={selected.tone}>{selected.status}</StatusChip>
+                </header>
+                {(selected.subtitle || selected.days !== null) && (
+                  <dl className="cd-facts">
+                    {selected.subtitle && (
+                      <div>
+                        <dt>About</dt>
+                        <dd>{selected.subtitle}</dd>
+                      </div>
+                    )}
+                    {selected.days !== null && (
+                      <div>
+                        <dt>Last changed</dt>
+                        <dd>{ago(selected.days)}</dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
                 <div>
-                  <h2 id="cd-open-h" ref={titleRef} tabIndex={-1}>
-                    {selected.title}
-                  </h2>
-                  <p className="cd-small">{selected.kind}</p>
+                  <Link href={selected.href} className="cd-btn" aria-label={`${selected.action}: ${selected.title}`}>
+                    {selected.action}
+                  </Link>
                 </div>
-                <StatusChip tone={selected.tone}>{selected.status}</StatusChip>
-              </header>
-              {(selected.subtitle || selected.days !== null) && (
-                <dl className="cd-facts">
-                  {selected.subtitle && (
-                    <div>
-                      <dt>About</dt>
-                      <dd>{selected.subtitle}</dd>
-                    </div>
-                  )}
-                  {selected.days !== null && (
-                    <div>
-                      <dt>Last changed</dt>
-                      <dd>{ago(selected.days)}</dd>
-                    </div>
-                  )}
-                </dl>
-              )}
-              <div>
-                <Link href={selected.href} className="cd-btn" aria-label={`${selected.action}: ${selected.title}`}>
-                  {selected.action}
-                </Link>
-              </div>
-              {steps.length > 0 && (
-                <div className="cd-after">
-                  <h3>What happens next</h3>
-                  <ol className="cd-path">
-                    {steps.map((step) => (
-                      <li key={step}>{step}</li>
-                    ))}
-                  </ol>
-                </div>
-              )}
-            </section>
-          ) : (
-            <section className="cd-sheet cd-lead" aria-labelledby="cd-lead-h">
-              <h2 id="cd-lead-h" className="sr-only">
-                {view.roleLabel} shortcuts
-              </h2>
-              {shortcuts}
-            </section>
-          )}
+                {steps.length > 0 && (
+                  <div className="cd-after">
+                    <h3>What happens next</h3>
+                    <ol className="cd-path">
+                      {steps.map((step) => (
+                        <li key={step}>{step}</li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+              </section>
+            ) : (
+              <section className="cd-sheet cd-lead" aria-labelledby="cd-lead-h">
+                <h2 id="cd-lead-h" className="sr-only">
+                  {view.roleLabel} shortcuts
+                </h2>
+                {shortcuts}
+              </section>
+            )}
+          </div>
+
+          <section className="cd-areas" aria-labelledby="cd-areas-h">
+            <h2 id="cd-areas-h">All areas</h2>
+            <div className="cd-sheet cd-map">
+              {sections
+                .filter((section) => section.label)
+                .map((section) => (
+                  <div key={section.label}>
+                    <h3>{section.label}</h3>
+                    <ul className="cd-plain">{section.items.map(area)}</ul>
+                  </div>
+                ))}
+              <ul className="cd-plain cd-rest">{sections.filter((section) => !section.label).flatMap((section) => section.items).map(area)}</ul>
+            </div>
+          </section>
         </div>
 
         <div className="cd-side cd-often">
@@ -250,21 +267,6 @@ export function CaseDesk({ view }: { view: HomeView }) {
             </section>
           )}
         </div>
-
-        <section className="cd-areas" aria-labelledby="cd-areas-h">
-          <h2 id="cd-areas-h">All areas</h2>
-          <div className="cd-sheet cd-map">
-            {sections
-              .filter((section) => section.label)
-              .map((section) => (
-                <div key={section.label}>
-                  <h3>{section.label}</h3>
-                  <ul className="cd-plain">{section.items.map(area)}</ul>
-                </div>
-              ))}
-            <ul className="cd-plain cd-rest">{sections.filter((section) => !section.label).flatMap((section) => section.items).map(area)}</ul>
-          </div>
-        </section>
 
         <div className="cd-low">
           {view.stats.length > 0 && (
