@@ -41,7 +41,7 @@
 <script>
 const { esc, tag, dueTag, face, first, names, plural, work, links, access, intro, nothing, by } = Land;
 Land.init({
-  proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html']] },
+  proposal: { label: 'C', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html'], ['D', 'proposal-d.html']] },
   onSelect: (id) => { const b = document.querySelector(`[data-sel="${id}"]`); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); } },
   render: ({ role, you, waiting, sel }) => {
     const who = [...new Set(you.map((i) => i.from).filter((n) => n !== role.person))].map((n) => n === 'Default Admin' ? 'the Admin' : first(n));

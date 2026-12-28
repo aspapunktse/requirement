@@ -65,7 +65,7 @@ function pack(list) {
   });
 }
 Land.init({
-  proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html']] },
+  proposal: { label: 'B', siblings: [['A', 'proposal-a.html'], ['C', 'proposal-c.html'], ['D', 'proposal-d.html']] },
   onSelect: (id) => { const b = document.querySelector(`[data-sel="${id}"]`); if (b) b.focus({ preventScroll: true }); document.getElementById('open').scrollIntoView({ block: 'nearest' }); },
   render: ({ role, you, waiting, sel }) => {
     const mark = (i, p) => {

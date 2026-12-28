@@ -143,6 +143,15 @@
   .appbar.ab-many .ab-nav { display: none; }
   .appbar.ab-many .ab-menu { display: block; }
 }
+/* Grouped navigation: menus named by what they hold. Mode lives in the Theme menu here, so the names fit */
+.ab-group { position: relative; }
+.ab-group > button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: .86rem; font-weight: 620; white-space: nowrap; cursor: pointer; transition: background-color .15s, color .15s; }
+.ab-group > button:hover, .ab-group > button[aria-expanded="true"] { background: var(--raised); color: var(--ink); }
+.ab-group .ab-pop { left: 0; width: 280px; }
+.ab-grouped .ab-label { text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 600; color: var(--muted); }
+.ab-rule { height: 1px; margin: 6px 8px; background: var(--line-soft); }
+.ab-grouped .ab-menu .ab-pop { max-height: calc(100vh - 80px); overflow-y: auto; }
+@media (min-width: 641px) { .ab-grouped .ab-mode-bar { display: none; } }
 /* The nav pills collapse to the menu when they don't fit; appbar.js measures and sets ab-collapsed */
 .appbar.ab-collapsed .ab-nav { display: none; }
 .appbar.ab-collapsed .ab-menu { display: block; }

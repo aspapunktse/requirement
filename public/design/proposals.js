@@ -58,6 +58,13 @@ window.DESIGN_PARTS = [
         href: "/design/landing/proposal-c.html",
         summary: "Written for occasional and external users: the people waiting for you, in their own words, each opening into the answer they need, beside who you are waiting for and what your role can do.",
       },
+      {
+        id: "landing-d",
+        label: "D",
+        title: "Case desk",
+        href: "/design/landing/proposal-d.html",
+        summary: "Replaces Home and builds on A: the most urgent task is open with the path it takes after you act, every internal role gets its real tasks, and all areas are grouped in plain words, the same on the page and in the header.",
+      },
     ],
   },
   {
