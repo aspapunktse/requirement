@@ -21,9 +21,18 @@ export async function caseDeskExtraTasks(user: { id: string; role: UserRole }, n
   return [];
 }
 
-/** The open Risks without a Risk owner that `user` sees in the register (`loadRiskRegister`): System Risks on visible Systems. Exported for the tests. */
+/**
+ * The open and accepted Risks without a Risk owner that `user` can assign one to: System Risks on visible Systems, less the two
+ * cases the Risk PATCH route refuses, a closed System (`refuseIfSystemClosed`) and a System the user owns (`canAssignRiskOwner`,
+ * which holds for a Risk Facilitator, the only role this row is for). Exported for the tests.
+ */
 export async function ownerlessRiskWhere(user: { id: string; role: UserRole }, db: Prisma.TransactionClient = prisma): Promise<Prisma.RiskWhereInput> {
-  return { ...SYSTEM_RISK_WHERE, system: await visibleSystemsWhere(user, db), status: { in: [...OWNER_REQUIRED_RISK_STATUSES] }, ownerId: null };
+  return {
+    ...SYSTEM_RISK_WHERE,
+    system: { AND: [await visibleSystemsWhere(user, db), { evaluationClosedAt: null, ownerId: { not: user.id } }] },
+    status: { in: [...OWNER_REQUIRED_RISK_STATUSES] },
+    ownerId: null,
+  };
 }
 
 async function ownerlessRiskTasks(user: { id: string; role: UserRole }): Promise<HomeTask[]> {

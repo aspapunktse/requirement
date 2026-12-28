@@ -51,6 +51,13 @@ describe("the new Home's own tasks (#721)", () => {
     oneRiskSystemId = single.id;
     await prisma.risk.create({ data: { systemId: single.id, title: `single ${suffix}`, description: "d", severity: "LOW", likelihood: "LOW" } });
 
+    // Ownerless Risks the facilitator can't assign an owner to: on a closed System, and on a System they own.
+    for (const [title, ownerId, evaluationClosedAt] of [["closed-system", owner.id, new Date()], ["own-system", facilitator.id, null]] as const) {
+      const other = await prisma.system.create({ data: { name: `Test Case Desk ${title} ${suffix}`, ownerId, evaluationClosedAt } });
+      systemIds.push(other.id);
+      await prisma.risk.create({ data: { systemId: other.id, title: `${title} ${suffix}`, description: "d", severity: "LOW", likelihood: "LOW" } });
+    }
+
     const audit = async (title: string, createdById: string, status: "DRAFT" | "LAUNCHED") => {
       const row = await prisma.internalAudit.create({ data: { title: `Test Case Desk ${title} ${suffix}`, createdById, status, dueDate: new Date("2030-01-01") } });
       auditIds.push(row.id);
@@ -74,6 +81,14 @@ describe("the new Home's own tasks (#721)", () => {
       select: { title: true },
     });
     expect(found.map((risk) => risk.title.split(" ")[0]).sort()).toEqual(["accepted", "open"]);
+  });
+
+  it("leaves out Risks on a closed System and on the facilitator's own", async () => {
+    const found = await prisma.risk.findMany({
+      where: { AND: [await ownerlessRiskWhere(facilitator), { title: { in: [`closed-system ${suffix}`, `own-system ${suffix}`] } }] },
+      select: { title: true },
+    });
+    expect(found).toEqual([]);
   });
 
   it("gives a Risk Facilitator one row for them, which roleView does not have", async () => {
