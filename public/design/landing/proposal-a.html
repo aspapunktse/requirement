@@ -43,7 +43,7 @@
 <script>
 const { esc, tag, dueTag, plural, words, work, links, access, intro, nothing, first, names, handled, saved, drafts } = Land;
 Land.init({
-  proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+  proposal: { label: 'A', siblings: [['B', 'proposal-b.html'], ['C', 'proposal-c.html'], ['D', 'proposal-d.html']] },
   skeleton: `<div class="desk" aria-hidden="true"><div class="skel">${'<i></i>'.repeat(4)}</div><div class="sheet skel">${'<i></i>'.repeat(8)}</div></div>`,
   onSelect: () => document.getElementById('open').scrollIntoView({ block: 'nearest' }),
   render: ({ role, you, waiting, sel }) => {

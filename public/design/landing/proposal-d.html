@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Landing page proposal D: a new Home with the first task open, the path it takes after you act, and every area of the app in plain words.">
+<title>Home, Case desk</title>
+<script src="../shared/themes.js"></script>
+<link rel="stylesheet" href="../systems/systems.css">
+<link rel="stylesheet" href="../shared/appbar.css">
+<link rel="stylesheet" href="land.css">
+<style>
+/* Replaces Home. One task open, the pile beside it, and the areas of the app under it on the same two columns. */
+:root { --ease: cubic-bezier(0.22, 1, 0.36, 1); }
+body { font-variant-numeric: tabular-nums; }
+h1 { font-size: var(--text-xl); font-weight: 600; letter-spacing: -.01em; }
+h2 { font-weight: 600; } h3 { font-weight: 600; }
+.wrap { padding-top: var(--space-5); }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-5); }
+.head p { color: var(--muted); }
+.desk { display: grid; grid-template-columns: 304px minmax(0, 1fr); align-items: start; gap: var(--space-6) var(--space-5); }
+.side { display: grid; gap: var(--space-5); }
+.side h2, .low h2 { font-size: var(--text-m); }
+.side section > h2 { padding: 0 var(--space-4); margin-bottom: var(--space-2); }
+.btn { transition: background-color .15s var(--ease), border-color .15s var(--ease); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+.tag, .late { font-weight: 600; }
+
+.queue, .still, .plain { list-style: none; margin: 0; padding: 0; }
+.queue { display: grid; gap: var(--space-1); }
+.queue button { width: 100%; text-align: left; display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid transparent; border-radius: var(--r-control); background: none; color: inherit; font: inherit; cursor: pointer; transition: background-color .15s var(--ease), border-color .15s var(--ease); }
+.queue button:hover { background: var(--raised); border-color: var(--line-soft); }
+.queue button[aria-current] { background: var(--surface); border-color: var(--accent); }
+.queue b, .still b { font-weight: 600; }
+.queue .meta { display: flex; justify-content: space-between; gap: var(--space-3); }
+.queue .meta > :last-child { white-space: nowrap; }
+.still { display: grid; gap: var(--space-3); padding: 0 var(--space-4); }
+.fin { display: flex; justify-content: space-between; gap: var(--space-3); }
+
+.open { padding: var(--space-5); display: grid; gap: var(--space-5); }
+.open > header { padding: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--space-3); }
+.open > header h2 { font-size: var(--text-xl); letter-spacing: -.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.open blockquote { margin: 0; font-size: var(--text-l); line-height: 1.45; max-width: 56ch; text-wrap: pretty; }
+.said { color: var(--muted); font-size: var(--text-s); margin-top: var(--space-1); }
+.facts dd { font-weight: 600; }
+.decide label { font-weight: 600; }
+
+/* The path: your move, then everyone it passes on the way to done. The one drawn thing on the page. */
+.after .path { list-style: none; margin: 0; padding: 0; gap: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.path li { position: relative; padding: var(--space-5) var(--space-4) 0 0; font-size: var(--text-s); color: var(--muted); line-height: 1.4; }
+.path li::before { content: ""; position: absolute; top: 0; left: 0; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); background: var(--surface); z-index: 1; box-sizing: border-box; }
+.path li::after { content: ""; position: absolute; top: 5px; left: 12px; right: 0; height: 2px; background: var(--line); }
+.path li:last-child::after { display: none; }
+.path li:first-child { color: var(--ink); font-weight: 600; }
+.path li:first-child::before { background: var(--accent); border-color: var(--accent); }
+.path li:first-child::after { background: var(--accent); }
+
+.map { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); padding: var(--space-5); }
+.map h3 { font-size: var(--text-s); color: var(--muted); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line-soft); }
+.plain a, .plain .none { display: grid; gap: 2px; padding: var(--space-3) 0; color: inherit; text-decoration: none; }
+.plain b { font-weight: 600; }
+.plain a:hover b { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.map .rest { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; border-top: 1px solid var(--line-soft); padding-top: var(--space-2); }
+.main > h2, .low > h2 { margin-bottom: var(--space-3); }
+.side .plain { padding: 0 var(--space-4); }
+.side .plain li + li { border-top: 1px solid var(--line-soft); }
+.lead { padding: var(--space-3) var(--space-5); }
+.lead li + li { border-top: 1px solid var(--line-soft); }
+.lead a { padding: var(--space-4) 0; } .lead b { font-size: var(--text-l); }
+
+.low { grid-column: 1 / -1; display: grid; grid-template-columns: 304px repeat(2, minmax(0, 1fr)); gap: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--line); }
+.low section { padding: 0 var(--space-4); } .low h2 { margin-bottom: var(--space-3); }
+.bars, .days { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); font-size: var(--text-s); }
+.bars li { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-3); }
+.bars i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--line-soft); }
+.bars i::before { content: ""; display: block; height: 100%; width: var(--w); border-radius: 2px; background: var(--faint); }
+.bars li:first-child i::before { background: var(--accent); }
+.days li { display: flex; justify-content: space-between; gap: var(--space-4); }
+.days span:last-child { color: var(--muted); white-space: nowrap; }
+
+@media (max-width: 1100px) { .map { grid-template-columns: repeat(2, minmax(0, 1fr)); } .low { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  /* The open task, the pile, then where to go */
+  .desk, .low { grid-template-columns: minmax(0, 1fr); }
+  .now { order: 0; } .side.pile { order: 1; } .side.often { order: 2; } .areas { order: 3; } .low { order: 4; }
+  .side section > h2, .side .plain, .still, .low section { padding-inline: 0; }
+}
+@media (max-width: 640px) {
+  .open, .map { padding: var(--space-4); }
+  .map { grid-template-columns: minmax(0, 1fr); }
+  .after .path { grid-auto-flow: row; }
+  .path li { padding: 0 0 var(--space-4) var(--space-5); }
+  .path li::before { top: 3px; }
+  .path li::after { top: 15px; bottom: -3px; left: 5px; right: auto; width: 2px; height: auto; }
+  .path li:last-child { padding-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .btn, .queue button { transition: none; } }
+</style>
+</head>
+<body>
+<script src="../shared/appbar.js"></script>
+<script src="data.js"></script>
+<script src="home-data.js"></script>
+<script src="land.js"></script>
+<script>
+const { esc, tag, date, dueTag, plural, handled, saved, drafts } = Land;
+const areas = () => LANDING.areas(Appbar.roleKey());
+const entry = (n) => { const t = `<b>${esc(n.label)}</b><span class="small">${esc(n.sub)}</span>`; return `<li>${n.href ? `<a href="${Appbar.withRole(n.href)}">${t}</a>` : `<span class="none">${t}</span>`}</li>`; };
+const go = (r) => r.go.map(([label, sub, href]) => entry({ label, sub, href })).join('');
+const yourMove = (i) => i.you || (i.open ? i.open[0] : i.act.length > 1 && !/later|draft/i.test(i.act[1]) ? 'You decide' : i.act[0]);
+
+function task(i) {
+  const f = 'f-' + i.id, main = i.act.length === 1 || /later|draft|again/i.test(i.act[1] || '');
+  return `<header><div><h2>${esc(i.title)}</h2><p class="small">${esc(i.kind)}${i.on ? ' on ' + esc(i.on) : ''}</p></div><div>${tag(i)} ${dueTag(i)}</div></header>
+    <div><blockquote>${esc(i.ask)}</blockquote><p class="said">${i.system ? `From the ${esc(i.from.toLowerCase())}` : i.from === Appbar.role().person ? 'Your own work' : `${esc(i.from)}, ${esc(i.role)}`}, ${i.asked === 1 ? 'yesterday' : i.asked + ' days ago'}</p></div>
+    <dl class="facts">${i.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    ${i.check ? `<section class="check"><h3>Before you act</h3><ul>${i.check.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></section>` : ''}
+    <form class="decide" data-form="${i.id}" novalidate>
+      ${i.need ? `<label for="${f}">${esc(i.need)}</label><textarea id="${f}" aria-describedby="${f}-e">${esc(drafts.get(i.id) || '')}</textarea><p class="err" id="${f}-e" role="alert"></p>` : ''}
+      <div class="acts">${i.open ? `<a class="btn primary" href="${Appbar.withRole(i.open[1])}">${esc(i.open[0])}</a>` : ''}${i.act.map((a, n) => `<button type="button" class="btn${!n && main ? ' primary' : ''}" data-act="${esc(a)}">${esc(a)}</button>`).join('')}</div>
+    </form>
+    <section class="after"><h3>What happens next</h3><ol class="path"><li>${esc(yourMove(i))}</li>${i.next.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></section>`;
+}
+
+Land.init({
+  proposal: { label: 'D', siblings: [['A', 'proposal-a.html'], ['B', 'proposal-b.html'], ['C', 'proposal-c.html']] },
+  extraRoles: ['RISK_FACILITATOR', 'VIEWER'],
+  groups: () => areas().map((g) => (g.home ? { items: g.items } : g)),
+  skeleton: `<div class="desk" aria-hidden="true"><div class="skel">${'<i></i>'.repeat(6)}</div><div class="sheet skel">${'<i></i>'.repeat(9)}</div></div>`,
+  onSelect: () => document.getElementById('open').scrollIntoView({ block: 'nearest' }),
+  render: ({ role, you, waiting, sel }) => {
+    const finished = handled(), late = you.filter((i) => i.due != null && i.due < 0).length, reads = !role.items.length;
+    const map = areas().filter((g) => !g.home);
+    const pile = `${you.length ? `<section><h2>For you to do</h2><ul class="queue">${you.map((i) => `<li><button type="button" data-sel="${i.id}"${i === sel ? ' aria-current="true"' : ''}><b>${esc(i.title)}</b><span class="meta"><span class="small">${saved.has(i.id) || (drafts.get(i.id) || '').trim() ? 'Draft kept' : esc(i.on || i.kind)}</span>${dueTag(i)}</span></button></li>`).join('')}</ul></section>` : ''}
+        ${finished.length ? `<section><h2>Done in this visit</h2><ul class="still">${finished.map(({ i, act }) => `<li class="fin"><span><b>${esc(i.title)}</b><br><span class="small">${esc(act)}</span></span><button type="button" class="textbtn" data-undo="${i.id}" aria-label="Undo ${esc(act)}, ${esc(i.title)}">Undo</button></li>`).join('')}</ul></section>` : ''}
+        ${waiting.length ? `<section><h2>Waiting for someone else</h2><ul class="still">${waiting.map((i) => `<li><b>${esc(i.title)}</b><br><span class="small">${esc(i.ask)}</span></li>`).join('')}</ul></section>` : ''}`;
+    const often = `<div class="side often"><section><h2>${esc(role.label)} shortcuts</h2><ul class="plain">${go(role)}</ul></section></div>`;
+    const now = you.length ? `<section class="sheet open" id="open">${task(sel)}</section>`
+      : `<section class="sheet lead" id="open"><ul class="plain">${go(role)}</ul></section>`;
+    return `<div class="head"><h1 id="head" tabindex="-1">${you.length ? `${plural(you.length, 'task')} for you${late ? `, ${late} late` : ''}` : reads ? 'Find what you need' : 'No tasks for you right now'}</h1><p>${esc(you.length || reads ? role.scope : 'New tasks open here. Until then, these are the pages you use most.').replace(/^([^.]*)\.$/, '$1')}</p></div>
+    <div class="desk">
+      ${pile.trim() ? `<div class="side pile">${pile}</div>` : `<div class="side pile"><section><h2>What you can do here</h2><p class="small" style="padding:0 var(--space-4)">${esc(role.access)}</p></section></div>`}
+      <div class="main now">${now}</div>
+      ${you.length ? often : '<div class="side often"></div>'}
+      <section class="main areas"><h2>All areas</h2><div class="sheet map">${map.filter((g) => g.label).map((g) => `<div><h3>${esc(g.label)}</h3><ul class="plain">${g.items.map(entry).join('')}</ul></div>`).join('')}
+        <ul class="plain rest">${map.filter((g) => !g.label).flatMap((g) => g.items).map(entry).join('')}</ul></div></section>
+      <div class="low">
+        <section><h2>${esc(role.standing[0])}</h2><ul class="bars">${role.standing[1].map(([k, n]) => `<li><span>${esc(k)}</span><span>${n}</span><i style="--w:${Math.round(100 * n / Math.max(...role.standing[1].map((x) => x[1])))}%"></i></li>`).join('')}</ul></section>
+        ${role.dates && role.dates.length ? `<section><h2>Coming up</h2><ul class="days">${role.dates.map((x) => `<li><span>${esc(x.title)}</span><span>${date(x.due)}</span></li>`).join('')}</ul></section>` : ''}
+        <section><h2>Latest changes</h2><ul class="days">${role.changes.map(([t, n]) => `<li><span>${esc(t)}</span><span>${date(-n)}</span></li>`).join('')}</ul></section>
+      </div>
+    </div>`;
+  },
+});
+</script>
+</body>
+</html>

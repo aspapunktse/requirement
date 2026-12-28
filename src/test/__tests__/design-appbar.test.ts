@@ -197,3 +197,33 @@ describe("extraRoles", () => {
     expect(inside.extra).toEqual(["VIEWER"]);
   });
 });
+
+describe("grouped navigation", () => {
+  it("draws a menu per named group, plain links for the rest, and the same groups in the compact menu", () => {
+    history.replaceState(null, "", "/design/landing/proposal-d.html");
+    document.body.innerHTML = '<header id="appbar"></header>';
+    new Function(readFileSync(path.resolve(__dirname, "../../../public/design/shared/appbar.js"), "utf8"))();
+    const bar = (window as unknown as { Appbar: { mount: (o: unknown) => void } }).Appbar;
+    bar.mount({
+      current: "home",
+      groups: () => [
+        { items: [{ key: "home", label: "Home", icon: "home", href: "/design/landing/proposal-d.html" }] },
+        { label: "Risks and checks", items: [{ label: "Check-ups", icon: "checkup", href: "/design/check-ups/proposal-a.html" }, { label: "Risks", icon: "risk", href: null }] },
+        { label: "Nothing here", items: [] },
+      ],
+    });
+
+    expect(document.querySelector('.ab-nav > a[aria-current="page"]')).toHaveTextContent("Home");
+    const buttons = [...document.querySelectorAll<HTMLElement>("[data-ab-group]")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Risks and checks▾"]);
+    const pop = $(buttons[0].dataset.abGroup!);
+    expect(pop.hidden).toBe(true);
+    click(buttons[0]);
+    expect(pop.hidden).toBe(false);
+    expect(buttons[0]).toHaveAttribute("aria-expanded", "true");
+    expect(pop.querySelector("a")!.getAttribute("href")).toMatch(/check-ups\/proposal-a\.html#role=SYSTEM_OWNER$/);
+    expect(pop.querySelector(".ab-soon")).toHaveTextContent("Risks");
+    expect($("abMenu")).toHaveTextContent("Risks and checks");
+    expect($("abMenu")).not.toHaveTextContent("Nothing here");
+  });
+});

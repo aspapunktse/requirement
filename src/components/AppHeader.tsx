@@ -6,7 +6,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { Icon } from "@/components/HomeGraphics";
 import { JumpPalette, usePaletteToggle, type PaletteItem } from "@/components/JumpPalette";
 import type { PublicUser } from "@/lib/acting-user";
-import { ADMIN_PAGES, GO_TO_GROUP, currentNavKey, goToPaletteItems, navItemsFor, type NavItem } from "@/components/app-nav";
+import { ADMIN_PAGES, GO_TO_GROUP, currentNavKey, goToPaletteItems, navItemsFor, navSectionsFor, type NavItem, type NavSection } from "@/components/app-nav";
 import { fitNavItems } from "@/components/nav-fit";
 import { usePageRegistration, type PageRegistration } from "@/components/PaletteProvider";
 import { RoleSwitcher, UserChip } from "@/components/RoleSwitcher";
@@ -113,9 +113,10 @@ function Chevron() {
   );
 }
 
-function MenuLink({ href, label, current }: { href: string; label: string; current: boolean }) {
+function MenuLink({ href, label, current, icon }: { href: string; label: string; current: boolean; icon?: NavItem["icon"] }) {
   return (
     <Link href={href} aria-current={current ? "page" : undefined} className={PANEL_LINK}>
+      {icon && <Icon name={icon} size={16} />}
       {label}
     </Link>
   );
@@ -127,11 +128,15 @@ function AdminPageLinks({ pathname }: { pathname: string }) {
   return ADMIN_PAGES.map((page) => <MenuLink key={page.href} href={page.href} label={page.label} current={onAdminPage(pathname, page.href)} />);
 }
 
+/** A heading in the compact menu; `plain` is the sentence-case one of the grouped navigation (#721). */
+const MENU_LABEL = "text-[11px] font-bold tracking-wider text-rg-muted uppercase";
+const PLAIN_MENU_LABEL = "text-[13px] font-semibold text-rg-muted";
+
 /** The Admin pages under an "Admin" heading, in a menu that lists other pages too. */
-function AdminGroup({ pathname }: { pathname: string }) {
+function AdminGroup({ pathname, plain }: { pathname: string; plain?: boolean }) {
   return (
     <nav aria-label="Admin pages" className="mt-1 grid gap-0.5 border-t border-rg-line pt-1">
-      <span className="px-2.5 pt-1 pb-0.5 text-[11px] font-bold tracking-wider text-rg-muted uppercase">Admin</span>
+      <span className={`px-2.5 pt-1 pb-0.5 ${plain ? PLAIN_MENU_LABEL : MENU_LABEL}`}>Admin</span>
       <AdminPageLinks pathname={pathname} />
     </nav>
   );
@@ -278,13 +283,62 @@ function MainNav({ items, currentKey, pathname }: { items: NavItem[]; currentKey
 }
 
 /**
+ * The navigation in named groups, while the new Home is on (#721): a menu per group, a link for the rest and the
+ * Admin menu as usual. The group that holds the current page is marked. When the row is too narrow it wraps.
+ */
+function GroupedNav({ sections, currentKey, pathname }: { sections: NavSection[]; currentKey: string | null; pathname: string }) {
+  return (
+    <nav aria-label="Main" className="hidden min-w-0 flex-wrap items-center gap-0.5 min-[1401px]:flex">
+      {sections.map(({ label, items }) => {
+        if (!label) {
+          return items.map((item) =>
+            item.href ? (
+              <Link key={item.key} href={item.href} aria-current={item.key === currentKey ? "page" : undefined} className={NAV_ITEM}>
+                {item.label}
+              </Link>
+            ) : (
+              <AdminMenu key={item.key} item={item} current={item.key === currentKey} pathname={pathname} />
+            ),
+          );
+        }
+        const holdsCurrent = items.some((item) => item.key === currentKey);
+        return (
+          <PopoverMenu
+            key={label}
+            id={`group-menu-${label}`}
+            current={holdsCurrent}
+            buttonClassName={`${NAV_ITEM} cursor-pointer`}
+            panelClassName={`${PANEL} left-0 w-72`}
+            label={
+              <>
+                {label}
+                <Chevron />
+                {holdsCurrent && <span className="sr-only">, holds the current page</span>}
+              </>
+            }
+          >
+            <nav aria-label={label} className="grid gap-0.5">
+              {items.map(
+                (item) =>
+                  item.href && <MenuLink key={item.key} href={item.href} icon={item.icon} label={item.title ?? item.label} current={item.key === currentKey} />,
+              )}
+            </nav>
+          </PopoverMenu>
+        );
+      })}
+    </nav>
+  );
+}
+
+/**
  * The app header (#65, #256): the wordmark on the left, the main navigation with the current part of the app
  * marked, "Jump to" (Ctrl+K) and the acting user. Items a role can't open are left out. Up to 1400px wide the
  * navigation collapses into a menu button showing the current page; wider, items that don't fit go under "More". The header owns the one Ctrl+K palette:
  * a page's own items (registered through `PaletteProvider`) come first, then the "Go to" pages.
+ * `grouped` (the new Home is on, #721) puts the same items in named groups instead, inline from 1401px.
  * On the sign-in page (`/`) only the wordmark shows, so the tile picker is the single way to choose a user there.
  */
-export function AppHeader({ devStub, user }: { devStub: boolean; user: PublicUser | null }) {
+export function AppHeader({ devStub, user, grouped = false }: { devStub: boolean; user: PublicUser | null; grouped?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const isSignIn = pathname === "/";
@@ -347,7 +401,13 @@ ${user?.id ?? ""}`;
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2 border-b border-rg-line bg-rg-surface px-4 py-2.5 sm:px-5 sm:py-3">
       {/* From 1401px this takes what the controls leave; its minimum (logo and "More") is what wraps them. */}
-      <div className="flex min-w-0 items-center gap-3 min-[1401px]:min-w-[270px] min-[1401px]:flex-1 min-[1401px]:gap-5">
+      <div
+        className={
+          grouped
+            ? "flex min-w-0 items-center gap-3 min-[1401px]:gap-5"
+            : "flex min-w-0 items-center gap-3 min-[1401px]:min-w-[270px] min-[1401px]:flex-1 min-[1401px]:gap-5"
+        }
+      >
         <Link
           href={isSignIn ? "/" : "/home"}
           className={`flex shrink-0 items-center gap-3 rounded-[10px] text-rg-ink no-underline ${FOCUS}`}
@@ -364,13 +424,17 @@ ${user?.id ?? ""}`;
 
         {!isSignIn && items.length > 0 && (
           <>
-            <MainNav items={items} currentKey={currentKey} pathname={pathname} />
+            {grouped ? (
+              <GroupedNav sections={navSectionsFor(role)} currentKey={currentKey} pathname={pathname} />
+            ) : (
+              <MainNav items={items} currentKey={currentKey} pathname={pathname} />
+            )}
 
-            <div className="min-w-0 min-[1401px]:hidden">
+            <div className={grouped ? "min-w-0 min-[1401px]:hidden" : "min-w-0 min-[1401px]:hidden"}>
               <PopoverMenu
                 id="go-to-menu"
                 buttonClassName={`${BUTTON} max-w-full`}
-                panelClassName={`${PANEL} left-0 w-[min(300px,calc(100vw-32px))]`}
+                panelClassName={`${PANEL} left-0 w-[min(300px,calc(100vw-32px))]${grouped ? " max-h-[calc(100vh-80px)] overflow-y-auto" : ""}`}
                 label={
                   <>
                     <Icon name={currentItem?.icon ?? "grid"} size={16} />
@@ -380,21 +444,38 @@ ${user?.id ?? ""}`;
                 }
               >
                 <nav aria-label="Go to" className="grid gap-0.5">
-                  {items.map(
-                    (item) =>
-                      item.href && <MenuLink key={item.key} href={item.href} label={item.title ?? item.label} current={item.key === currentKey} />,
-                  )}
+                  {grouped
+                    ? navSectionsFor(role).map(({ label, items: inSection }) => {
+                        const links = inSection.map(
+                          (item) =>
+                            item.href && <MenuLink key={item.key} href={item.href} label={item.title ?? item.label} current={item.key === currentKey} />,
+                        );
+                        return label ? (
+                          <div key={label} role="group" aria-label={label} className="grid gap-0.5">
+                            <span aria-hidden className={`px-2.5 pt-2 pb-0.5 ${PLAIN_MENU_LABEL}`}>
+                              {label}
+                            </span>
+                            {links}
+                          </div>
+                        ) : (
+                          links
+                        );
+                      })
+                    : items.map(
+                        (item) =>
+                          item.href && <MenuLink key={item.key} href={item.href} label={item.title ?? item.label} current={item.key === currentKey} />,
+                      )}
                 </nav>
                 <div className="mt-1 grid gap-1.5 border-t border-rg-line px-2.5 pt-2 sm:hidden">
-                  <span className="text-[11px] font-bold tracking-wider text-rg-muted uppercase">Mode</span>
+                  <span className={grouped ? PLAIN_MENU_LABEL : MENU_LABEL}>Mode</span>
                   <ModeSwitch className="flex w-full [&>button]:flex-1" />
-                  <span className="mt-1 text-[11px] font-bold tracking-wider text-rg-muted uppercase">Theme</span>
+                  <span className={`mt-1 ${grouped ? PLAIN_MENU_LABEL : MENU_LABEL}`}>Theme</span>
                   <button type="button" onClick={() => setThemeOpen(true)} aria-haspopup="dialog" className={`${BUTTON} w-full justify-between`}>
                     {savedPalette.name}
                     <Chevron />
                   </button>
                 </div>
-                {items.some((item) => item.key === "admin") && <AdminGroup pathname={pathname} />}
+                {items.some((item) => item.key === "admin") && <AdminGroup pathname={pathname} plain={grouped} />}
               </PopoverMenu>
             </div>
           </>
@@ -402,7 +483,7 @@ ${user?.id ?? ""}`;
       </div>
 
       {!isSignIn && (
-        <div className="flex min-w-0 items-center gap-2.5 min-[1401px]:ml-auto">
+        <div className={grouped ? "ml-auto flex min-w-0 items-center gap-2.5" : "flex min-w-0 items-center gap-2.5 min-[1401px]:ml-auto"}>
           {user && (
             <button type="button" onClick={openJump} aria-keyshortcuts="Control+K" aria-label="Jump to" className={BUTTON}>
               <Icon name="search" size={16} />
@@ -413,7 +494,8 @@ ${user?.id ?? ""}`;
             </button>
           )}
           <ThemeMenu open={themeOpen} onOpenChange={setThemeOpen} />
-          <ModeSwitch className="hidden sm:inline-flex" />
+          {/* Grouped, the Theme menu (and the compact menu on phones) holds Mode. */}
+          {!grouped && <ModeSwitch className="hidden sm:inline-flex" />}
           {devStub ? (
             <RoleSwitcher />
           ) : (

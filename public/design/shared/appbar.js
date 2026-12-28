@@ -27,6 +27,9 @@
 // re-renders on a role change and then fires 'appbar:render' on window so the page can re-bind it.
 // Four more people (EXTRA_ROLES below) have work only in the landing proposals. mount({ extraRoles: true }) puts them all in
 // the acting-user menu, a list of keys puts only those; any other page knows the one named in the hash, so following a link never changes who is acting.
+// A page can group the main navigation by passing mount({ groups: () => [{ label, items: [{ label, sub, icon, href }] }] }).
+// A group without a label puts its items in the bar as plain links; the others become menus, and the compact menu and
+// the palette use the same groups. Items marked `quiet` are left out of the bar and its menus.
 (function () {
   const SELF = document.currentScript && document.currentScript.src;
   // themes.js arrives after this script when the page did not load it, so the header draws the Theme menu once it has
@@ -150,6 +153,18 @@
   }
 
 
+  // Grouped navigation (opts.groups): plain links and menus in the bar, the same groups under headings in the compact menu
+  const groups = () => (opts.groups ? opts.groups().map((g) => ({ ...g, items: g.items.filter((n) => !n.quiet) })).filter((g) => g.items.length) : null);
+  function groupLink(n, inPop) {
+    const cur = n.key && n.key === opts.current ? ' aria-current="page"' : '';
+    if (!n.href) return `<span class="ab-soon" aria-disabled="true" title="No design proposal yet">${inPop ? `<span class="ab-ib">${icon(n.icon, 17)}</span>` : ''}<span>${esc(n.label)}</span></span>`;
+    return `<a href="${esc(n.href)}" data-keep-role${cur}>${inPop ? `<span class="ab-ib">${icon(n.icon, 17)}</span>` : ''}<span>${esc(n.label)}</span></a>`;
+  }
+  const groupNav = (gs) => gs.map((g, i) => !g.label ? g.items.map((n) => groupLink(n, false)).join('')
+    : `<div class="ab-group"><button type="button" id="abG${i}" data-ab-group="abGp${i}" aria-expanded="false" aria-controls="abGp${i}">${esc(g.label)}<span class="ab-caret" aria-hidden="true">▾</span></button>
+        <div class="ab-pop" id="abGp${i}" hidden>${g.items.map((n) => groupLink(n, true)).join('')}</div></div>`).join('');
+  const groupMenu = (gs) => gs.map((g, i) => `${g.label ? `<span class="ab-label">${esc(g.label)}</span>` : i ? '<span class="ab-rule" aria-hidden="true"></span>' : ''}${g.items.map((n) => groupLink(n, true)).join('')}`).join('');
+
   // Theme menu (#286). Swatches show the mode in effect: System follows the OS.
   const effectiveMode = () => { const m = mode(); return m === 'light' || m === 'dark' ? m : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); };
   const swatch = (id) => `<span class="sw" aria-hidden="true">${window.Themes.get(id).swatch[effectiveMode()].map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
@@ -239,7 +254,8 @@
   function render() {
     const r = role();
     const cur = NAV.find((n) => n.key === opts.current) || NAV[0];
-    $('appbar').className = 'appbar' + (visibleNav().length > 8 ? ' ab-many' : '') + (opts.barExtra ? ' ab-extra' : '');
+    const gs = groups();
+    $('appbar').className = 'appbar' + (gs ? ' ab-grouped' : visibleNav().length > 8 ? ' ab-many' : '') + (opts.barExtra ? ' ab-extra' : '');
     $('appbar').innerHTML = `
       <a class="ab-brand" href="${withRole(homeHref())}" data-keep-role aria-label="ISMS - system onboarding, Home">
         <span class="ab-mark" aria-hidden="true"><span></span></span>
@@ -247,9 +263,9 @@
       </a>
       <div class="ab-menu">
         <button type="button" id="abMenuBtn" aria-expanded="false" aria-controls="abMenu">${icon('menu')}<span class="ab-menu-l">${esc(cur.label)}</span><span class="ab-caret">▾</span></button>
-        <div class="ab-pop" id="abMenu" hidden><span class="ab-label">Go to</span>${visibleNav().map((n) => navLink(n, true)).join('')}<span class="ab-label ab-mode-label">Mode</span>${modeGroup('ab-mode-menu')}</div>
+        <div class="ab-pop" id="abMenu" hidden>${gs ? groupMenu(gs) : `<span class="ab-label">Go to</span>${visibleNav().map((n) => navLink(n, true)).join('')}`}<span class="ab-label ab-mode-label">Mode</span>${modeGroup('ab-mode-menu')}</div>
       </div>
-      <nav class="ab-nav" aria-label="Main">${visibleNav().map((n) => navLink(n, false)).join('')}</nav>
+      <nav class="ab-nav" aria-label="Main">${gs ? groupNav(gs) : visibleNav().map((n) => navLink(n, false)).join('')}</nav>
       <span class="ab-spacer"></span>
       <button type="button" class="ab-search" id="abJump" aria-label="Jump to (Ctrl+K)">${icon('search')}<span>Jump to…</span><kbd>Ctrl K</kbd></button>
       ${typeof opts.barExtra === 'function' ? opts.barExtra() : (opts.barExtra || '')}
@@ -300,7 +316,8 @@
   // Palette
   let palItems = [], palSel = 0;
   function allItems() {
-    const pages = visibleNav().filter((n) => n.href && n.key !== opts.current).map((n) => ({ group: 'Go to', label: n.long || n.label, icon: n.icon, href: withRole(n.href), sub: 'page' }));
+    const pages = opts.groups ? opts.groups().flatMap((g) => g.items.filter((n) => n.href && (!n.key || n.key !== opts.current)).map((n) => ({ group: g.label || 'Go to', label: n.label, icon: n.icon, href: withRole(n.href), sub: n.sub || 'page' })))
+      : visibleNav().filter((n) => n.href && n.key !== opts.current).map((n) => ({ group: 'Go to', label: n.long || n.label, icon: n.icon, href: withRole(n.href), sub: 'page' }));
     const own = (opts.items ? opts.items() : []);
     const themes = themeOn() ? window.Themes.list.map((x) => ({ group: 'Theme', label: 'Theme: ' + x.name, sub: x.id === window.Themes.saved() ? 'Current' : x.sans, icon: 'grid', run: () => { window.Themes.set(x.id); themeRefresh(); } })) : [];
     return own.concat(pages, themes);
@@ -363,6 +380,8 @@
       if (e.target.closest('#abMenuBtn')) return toggle('abMenuBtn', 'abMenu');
       if (e.target.closest('#abUserBtn')) return toggle('abUserBtn', 'abUser');
       if (e.target.closest('#abJump')) return openPal();
+      const gb = e.target.closest('[data-ab-group]');
+      if (gb) return toggle(gb.id, gb.dataset.abGroup);
       const tb = e.target.closest('[data-mode-set]');
       if (tb) { setMode(tb.dataset.modeSet); return; }
       const rb = e.target.closest('[data-role]');

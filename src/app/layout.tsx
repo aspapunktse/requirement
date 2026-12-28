@@ -3,6 +3,7 @@ import { AiAssistant } from "@/components/AiAssistant";
 import { AppHeader } from "@/components/AppHeader";
 import { PaletteProvider } from "@/components/PaletteProvider";
 import { getActingUser, isDevAuthStubEnabled } from "@/lib/acting-user";
+import { newHomeChosen } from "@/lib/home-layout-server";
 import { FONT_VARIABLE_CLASSES } from "@/app/theme-fonts";
 import { MODE_INIT_SCRIPT } from "@/lib/mode";
 import { PALETTE_INIT_SCRIPT } from "@/lib/palette";
@@ -27,6 +28,8 @@ async function readSensitivityTokenCss(): Promise<string> {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const user = await getActingUser();
   const sensitivityCss = await readSensitivityTokenCss();
+  // A browser that chose the new Home gets the grouped navigation on every page (#721).
+  const grouped = await newHomeChosen();
 
   return (
     <html lang="en" className={`h-full antialiased ${FONT_VARIABLE_CLASSES}`} suppressHydrationWarning>
@@ -36,7 +39,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <PaletteProvider>
-          <AppHeader devStub={isDevAuthStubEnabled()} user={user} />
+          <AppHeader devStub={isDevAuthStubEnabled()} user={user} grouped={grouped} />
           {user && <AiAssistant key={user.id} />}
           {children}
         </PaletteProvider>
