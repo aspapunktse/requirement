@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="GRC and ISMS proposal B: a defence enterprise’s 93 Annex A controls and 8 defence requirements on one map, opened for each kind of work and responsibility.">
+<title>The map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400;600;700&family=Reddit+Sans+Condensed:wght@600&display=swap">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="b.css">
+</head>
+<body>
+<a class="skip" href="#view" onclick="event.preventDefault();document.getElementById('view').focus()">Skip to the map</a>
+<header class="top">
+  <nav aria-label="Main"><button type="button" data-view="map">Map</button><button type="button" data-view="year">Year</button><button type="button" data-view="list">List</button><button type="button" data-view="work">Workforce</button></nav>
+  <label class="lens-sel"><span>Seen from</span><select id="lensSel"><option value="everyone">Everyone</option><optgroup label="My work" id="myWork"></optgroup><optgroup label="My responsibility"><option value="owner">System Owner</option><option value="leader">Leadership</option><option value="auditor">Auditor</option><option value="programme">Compliance</option></optgroup></select></label>
+</header>
+<main>
+  <div class="field">
+    <h1 aria-live="polite"></h1>
+    <div id="legend"><div id="states" role="group" aria-label="Show one state"></div><label class="find"><span class="visually-hidden">Find a control</span><input id="q" type="search" autocomplete="off" placeholder="Find: backup, password, 8.13"></label><p id="hits" role="status"></p></div>
+    <div id="view" tabindex="-1"></div>
+    <footer><p>Design prototype with sample data. Control names follow ISO 27001:2022, Annex A. The D rows are examples of what defence work adds, not a legal list.</p><a href="/design">All design proposals</a></footer>
+  </div>
+  <aside id="sheet" aria-label="Details"></aside>
+</main>
+<script src="data.js"></script><script src="b.js"></script>
+</body>
+</html>

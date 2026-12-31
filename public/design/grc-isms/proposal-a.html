@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="GRC and ISMS proposal A: a plain-language handbook where every work group in a defence enterprise, from office to production line, finds what to do.">
+<title>Handbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rethink+Sans:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="a.css">
+</head>
+<body>
+<a class="skip" href="#main" onclick="event.preventDefault();document.getElementById('main').focus()">Skip to content</a>
+<header class="top"><div class="wrap">
+  <a class="mark" data-nav="handbook" href="#/">Handbook</a>
+  <nav aria-label="Main"><a data-nav="guide" href="#/guide">Handling guide</a><a data-nav="mine" href="#/mine">My part <span id="open" class="num"></span></a><a data-nav="records" href="#/records">Records</a></nav>
+  <label class="as"><span>Viewing as</span><select id="as"><option value="everyone">Karin, employee</option><option value="owner">Marcus, System Owner</option><option value="leader">Lena, leadership</option><option value="auditor">Eva, auditor</option><option value="programme">Anna, compliance</option></select></label>
+  <button type="button" class="btn alarm" data-report>Report a concern</button>
+</div></header>
+<main id="main" tabindex="-1"></main>
+<footer class="wrap foot"><p>Design prototype with sample data. Holds no real rules, markings or licences.</p><a href="/design">All design proposals</a></footer>
+<dialog id="dlg" aria-labelledby="dt"><form id="dform" novalidate><h2 id="dt"></h2>
+  <fieldset id="kinds"><legend>What is it about?</legend><label><input type="radio" name="k" checked> A message or link</label><label><input type="radio" name="k"> A person, a visitor or a drone</label><label><input type="radio" name="k"> A lost badge, device or document</label><label><input type="radio" name="k"> Something else</label></fieldset>
+  <p class="care">Write nothing Sensitive or higher here. Say that it exists, and we call you.</p>
+  <label id="dl" for="dtext"></label><textarea id="dtext" name="text" rows="4" aria-describedby="derr"></textarea><p id="derr" role="status"></p>
+  <label id="anon"><input type="checkbox" name="anon"> Send without my name</label>
+  <div class="acts"><button type="submit" class="btn" id="dsend"></button><button type="button" class="btn quiet" id="dclose">Close</button></div></form></dialog>
+<script src="data.js"></script><script src="a-rules.js"></script><script src="a.js"></script>
+</body>
+</html>

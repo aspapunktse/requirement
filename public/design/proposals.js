@@ -3,6 +3,28 @@
 // `id` is the vote key: keep it stable once people have voted, or the votes are orphaned.
 window.DESIGN_PARTS = [
   {
+    id: "grc-isms",
+    name: "GRC and ISMS, a new look",
+    added: "2026-12-31",
+    question: "What would one tool look like if it served everyone in a defence enterprise, from the production line, sales, finance and developers to leadership, the auditor and the compliance team?",
+    proposals: [
+      {
+        id: "grc-isms-a",
+        label: "A",
+        title: "Handbook",
+        href: "/design/grc-isms/proposal-a.html",
+        summary: "Starts from what people are about to do, and your kind of work picks the situations. The production line gets large tiles for a shared screen. Each rule reads four ways, from what to do to what proves it, and a handling guide answers what you may do at each Sensitivity Level.",
+      },
+      {
+        id: "grc-isms-b",
+        label: "B",
+        title: "The map",
+        href: "/design/grc-isms/proposal-b.html",
+        summary: "Starts from the whole. The 93 Annex A controls and 8 defence requirements are on one screen, and the ones that concern your work or your responsibility open up large. The same controls read as a year or a list, and a workforce view compares ten kinds of work.",
+      },
+    ],
+  },
+  {
     id: "systems-list",
     name: "Systems list, new version",
     added: "2026-12-24",

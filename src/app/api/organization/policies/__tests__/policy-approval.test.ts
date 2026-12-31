@@ -7,7 +7,7 @@ import { ACTING_USER_COOKIE } from "@/lib/acting-user";
 import { requestAs } from "@/test/provider-fixtures";
 import { MAX_DOCUMENT_FILE_BYTES } from "@/lib/system-document-file";
 import { createDraft, createPolicy, listPolicies, loadPolicyView } from "@/lib/organization-policies";
-import { dayOf } from "@/lib/organization-policy-rules";
+import { addMonths, dayOf } from "@/lib/organization-policy-rules";
 import { PATCH as PATCH_DRAFT, POST as POST_DRAFT } from "../[id]/draft/route";
 import { DELETE as DELETE_FILE, GET as GET_FILE, PUT as PUT_FILE } from "../[id]/versions/[versionId]/file/route";
 import { POST as SUBMIT } from "../[id]/versions/[versionId]/submit/route";
@@ -250,9 +250,8 @@ describe("the Admin's decision (#611)", { timeout: 30_000 }, () => {
     expect(entry.detail).toContain("Approved version 1.0 as a major revision");
     const view = await loadPolicyView({ id: users.cm, role: "COMPLIANCE_MANAGER" }, id);
     expect(view?.current).toMatchObject({ label: "1.0", status: "CURRENT", approvedByName: "Test 611 admin2", publishedOn: dayOf(version.publishedOn!) });
-    const review = new Date(version.publishedOn!);
-    review.setUTCMonth(review.getUTCMonth() + 6);
-    expect(view?.current?.nextReviewOn).toBe(dayOf(review));
+    // addMonths keeps to the month's last day (31 December + 6 months is 30 June); setUTCMonth would roll over to 1 July.
+    expect(view?.current?.nextReviewOn).toBe(dayOf(addMonths(version.publishedOn!, 6)));
     // A policy touches no System, Control status or score: no Change Event.
     expect(await events()).toBe(before);
   });
