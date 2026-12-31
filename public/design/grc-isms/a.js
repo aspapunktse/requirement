@@ -116,7 +116,9 @@
       <aside><h2>Behind this rule</h2><dl><div><dt>Concerns</dt><dd>${esc(concerns(r.id) || 'Everyone')}</dd></div><div><dt>Policy</dt><dd>${esc(r.policy)}, version ${r.v}</dd></div><div><dt>In force since</dt><dd class="num">${fmt(r.from)}</dd></div><div><dt>Next review</dt><dd class="num">${fmt(r.next)}</dd></div><div><dt>Controls</dt><dd class="num">${r.controls.join(', ')}</dd></div><div><dt>State</dt><dd>${tag(r.state)}</dd></div></dl></aside></div></article>`;
   }
   function mine(s) {
-    const p = D.PEOPLE[s.as], read = R.filter((r) => (s.as !== 'everyone' || D.SITUATIONS[s.at].includes(r.id)) && !tasksOf(s).some((t) => t[0] === r.id && !done.has(key(s, t[0]))));
+    const p = D.PEOPLE[s.as], assigned = tasksOf(s).map((t) => t[0]);
+    // Settled: what this person's work or role covers, plus their assigned tasks once those are done.
+    const read = R.filter((r) => assigned.includes(r.id) ? done.has(key(s, r.id)) : s.as !== 'everyone' || D.SITUATIONS[s.at].includes(r.id));
     $('#main').innerHTML = `<div class="wrap page"><h1>${esc(p.person)}</h1><p class="lead">What the handbook asks of you${s.as === 'everyone' ? ` in ${esc(G[s.at].name)}` : ` as ${esc(p.role)}`}.</p><h2>Waiting for you</h2>${taskList(s)}
       <h2>Settled</h2><ul class="lines">${read.map((r) => `<li><a href="${link('rule/' + r.id)}"><strong>${esc(r.q)}</strong></a><span>${esc(r.policy)}, version ${r.v}</span>${tag('ok', 'Read')}</li>`).join('')}</ul></div>`;
   }
